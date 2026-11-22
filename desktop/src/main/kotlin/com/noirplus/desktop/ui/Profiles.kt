@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +75,7 @@ fun ProfileAvatar(p: Store.Profile, size: Int, hovered: Boolean = false, current
 fun WhoIsWatching(onDone: () -> Unit) {
     val list = remember(Store.changes.intValue) { Store.profiles() }
     KeyHandler { e ->
-        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape) { onDone(); true } else false
+        if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) { onDone(); true } else false
     }
     Box(
         Modifier.fillMaxSize().background(Col.Bg)
