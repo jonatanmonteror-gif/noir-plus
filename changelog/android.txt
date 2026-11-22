@@ -23,3 +23,5 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - «¿Quién está viendo?» más cuidada: a pantalla completa, con el logo, avatares grandes con degradado, el perfil en uso marcado y la etiqueta «NIÑOS» en el infantil.
 - Nueva pestaña «Programación»: parrilla de TV de tus canales (Movistar+, favoritos y por temática) con lo que hacen ahora y las próximas 26 horas, la línea de «ahora», colores por tipo (cine, series, deportes, noticias…) y arriba la ficha del programa (horario, género, año, edad, nota y sinopsis). Tele: OK pone el canal. Móvil: toca un programa para ver su ficha y otra vez (o «Ver») para ponerlo.
 - Directo: cada canal enseña lo que está echando ahora, con una barrita de lo que lleva.
+- Tele: arreglado «Añadir perfil»: la ventana ya se puede usar con el mando (nombre, infantil, guardar…); antes el mando se quedaba en los ajustes de detrás.
+- Al abrir la app con más de un perfil sale siempre «¿Quién está viendo?» (también si vuelves tras más de 15 minutos fuera). Con un solo perfil entra directo al tuyo.

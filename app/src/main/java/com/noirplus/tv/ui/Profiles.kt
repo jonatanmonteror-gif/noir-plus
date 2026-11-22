@@ -105,11 +105,15 @@ fun WhoIsWatching(onDone: () -> Unit) {
     var pinFor by remember { mutableStateOf<Prefs.Profile?>(null) }
     val firstFr = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }
-    androidx.activity.compose.BackHandler { onDone() }
     fun pick(p: Prefs.Profile) {
         if (needsPinToSwitch(p)) pinFor = p else { switchProfile(p.id); onDone() }
     }
     val size = if (d.compact) 104 else 128
+    // Ventana propia: así el mando de la tele no se escapa a lo de detrás
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { if (pinFor != null) pinFor = null else onDone() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
     Box(
         Modifier.fillMaxSize().background(Col.Bg)
             .background(androidx.compose.ui.graphics.Brush.radialGradient(
@@ -153,5 +157,6 @@ fun WhoIsWatching(onDone: () -> Unit) {
         PinDialog("PIN para salir del perfil infantil", onCancel = { pinFor = null }) { pin ->
             if (pin == prefs.pin) { pinFor = null; switchProfile(target.id); onDone(); null } else "PIN incorrecto"
         }
+    }
     }
 }

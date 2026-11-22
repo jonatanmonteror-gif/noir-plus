@@ -198,8 +198,28 @@ fun App() {
             if (top == Screen.Main) NewEpisodeNotice()
             CrashNotice()
             // Varios perfiles: al abrir la app se elige quién está viendo
-            var gate by remember { mutableStateOf(!ProfileGate.asked && Repo.prefs.hasAccount() && Repo.prefs.profiles().size > 1) }
-            if ((gate && top == Screen.Main) || ProfileGate.open.value) WhoIsWatching { ProfileGate.asked = true; gate = false; ProfileGate.open.value = false }
+            // (también al volver a la app tras más de 15 min fuera; no si se estaba viendo algo)
+            LaunchedEffect(top == Screen.Main) {
+                if (top == Screen.Main && !ProfileGate.asked && Repo.prefs.hasAccount() && Repo.prefs.profiles().size > 1) ProfileGate.open.value = true
+                if (top == Screen.Main) ProfileGate.asked = true
+            }
+            val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+            androidx.compose.runtime.DisposableEffect(owner) {
+                var stoppedAt = 0L
+                val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                    when (e) {
+                        androidx.lifecycle.Lifecycle.Event.ON_STOP -> stoppedAt = System.currentTimeMillis()
+                        androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                            if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 15 * 60_000L && Repo.prefs.hasAccount() &&
+                                Repo.prefs.profiles().size > 1 && nav.top !is Screen.Player) ProfileGate.open.value = true
+                        }
+                        else -> {}
+                    }
+                }
+                owner.lifecycle.addObserver(obs)
+                onDispose { owner.lifecycle.removeObserver(obs) }
+            }
+            if (ProfileGate.open.value && Repo.prefs.hasAccount()) WhoIsWatching { ProfileGate.asked = true; ProfileGate.open.value = false }
         }
     }
 }

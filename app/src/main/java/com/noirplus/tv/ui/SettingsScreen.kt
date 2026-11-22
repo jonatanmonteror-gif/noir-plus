@@ -519,7 +519,13 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     var name by remember { mutableStateOf(cur?.name?.takeIf { id != 0 || prefs.name.isNotBlank() } ?: "") }
     var kids by remember { mutableStateOf(cur?.kids ?: false) }
     var confirmDel by remember { mutableStateOf(false) }
-    androidx.activity.compose.BackHandler { onClose() }
+    val nameFr = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); runCatching { nameFr.requestFocus() } }
+    // Ventana propia: en la tele el mando se queda dentro (antes se iba a los ajustes de detrás)
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = 420.dp).padding(16.dp).clip(RoundedCornerShape(16.dp)).background(Col.Surface2).padding(22.dp),
@@ -529,7 +535,7 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
             OutlinedTextField(
                 value = name, onValueChange = { name = it.take(20) }, singleLine = true, placeholder = { Text("Nombre", color = Col.Sub) },
                 keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
-                modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
+                modifier = Modifier.fillMaxWidth().focusRequester(nameFr), colors = fieldColors(),
             )
             if (id != 0) ChoiceRow("Perfil infantil", listOf("Sí", "No"), if (kids) 0 else 1, "prof-kids") { kids = it == 0 }
             if (confirmDel) {
@@ -554,4 +560,5 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
             }
         }
     }
+}
 }
