@@ -141,6 +141,9 @@ object MovistarDial {
     /** Un canal del dial: la versión que se usa y todas las que hay (para poder cambiarla a mano). */
     class Entry(val dial: Int, val channel: LiveIndex.Channel, val variants: List<LiveIndex.Channel>)
 
+    /** Nombre y otros nombres de un número del dial (para encontrar su guía de programación). */
+    fun names(dial: Int): List<String> = DIAL.firstOrNull { it.first == dial }?.let { listOf(it.second) + it.third } ?: emptyList()
+
     /**
      * Canales del dial que hay en tu lista. [picks] son las versiones elegidas a mano (dial → clave del canal);
      * si no hay elección, la versión más rápida.

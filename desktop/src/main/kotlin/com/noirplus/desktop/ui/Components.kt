@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 sealed interface Screen {
     data object Home : Screen
     data object Live : Screen
+    data object Guide : Screen
     data object Movies : Screen
     data object Series : Screen
     data object Upcoming : Screen

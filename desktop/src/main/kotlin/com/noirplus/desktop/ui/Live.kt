@@ -57,6 +57,10 @@ fun LiveScreen() {
             }
         } catch (t: Throwable) { error = friendlyError(t); LiveIndex.Index(emptyList()) }
     }
+    // Guía: «Ahora» en cada canal (se baja de GitHub, no del proveedor)
+    val epgV = Epg.version.intValue
+    LaunchedEffect(Unit) { Epg.ensure() }
+    val clock by produceState(System.currentTimeMillis()) { while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() } }
     val favs = remember(changes) { Store.favorites().filter { it.kind == Kind.LIVE } }
     val favKeys = remember(favs) { favs.map { it.key }.toSet() }
     val idx = index
@@ -154,7 +158,9 @@ fun LiveScreen() {
                     asList -> LazyColumn(contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 6.dp, bottom = 30.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         itemsIndexed(shown, key = { i, it -> "$i:${it.key}" }) { i, ch ->
-                            withMenu(ch) { ChannelCard(ch, if (sel == MPLUS) dialOf[ch.key] ?: (i + 1) else i + 1, ch.alts.any { it.key in favKeys }) { open(i) } }
+                            val dial = if (sel == MPLUS) dialOf[ch.key] else null
+                            val onAir = remember(ch.key, epgV, clock / 60_000) { Epg.of(ch, dial?.let { MovistarDial.names(it) } ?: emptyList())?.at(clock) }
+                            withMenu(ch) { ChannelCard(ch, dial ?: (i + 1), ch.alts.any { it.key in favKeys }, onAir, clock) { open(i) } }
                         }
                     }
                     else -> LazyVerticalGrid(
@@ -200,7 +206,7 @@ private fun ChannelBox(ch: LiveIndex.Channel, number: Int, fav: Boolean, onClick
 
 /** Canal en lista: número, logo, nombre, país. */
 @Composable
-private fun ChannelCard(ch: LiveIndex.Channel, number: Int, fav: Boolean, onClick: () -> Unit) {
+private fun ChannelCard(ch: LiveIndex.Channel, number: Int, fav: Boolean, onAir: Epg.Prog? = null, clock: Long = 0L, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     Row(
@@ -214,8 +220,18 @@ private fun ChannelCard(ch: LiveIndex.Channel, number: Int, fav: Boolean, onClic
         Box(Modifier.size(width = 64.dp, height = 44.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2A2A2E)), contentAlignment = Alignment.Center) {
             ch.main.image?.let { AsyncImage(it, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp)) }
         }
-        Text(ch.name, color = if (hovered) Color.Black else Col.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp).weight(1f))
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            Text(ch.name, color = if (hovered) Color.Black else Col.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            if (onAir != null) {
+                Text("${hhmm(onAir.start)}  ${onAir.title}", color = if (hovered) Color.Black.copy(alpha = 0.65f) else Col.Sub, fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                Box(Modifier.padding(top = 4.dp).width(110.dp).height(2.dp).clip(RoundedCornerShape(50))
+                    .background(if (hovered) Color.Black.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.15f))) {
+                    Box(Modifier.fillMaxWidth(onAir.progress(clock)).fillMaxHeight().background(if (hovered) Color.Black else Color.White))
+                }
+            }
+        }
         ch.country?.let { Text(it, color = if (hovered) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
         if (fav) Text("★", color = if (hovered) Color.Black else Color(0xFFF5C518), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
     }

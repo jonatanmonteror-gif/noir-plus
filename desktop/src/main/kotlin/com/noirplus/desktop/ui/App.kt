@@ -120,6 +120,7 @@ private fun Shell() {
                     when (s) {
                         Screen.Home -> HomeScreen()
                         Screen.Live -> LiveScreen()
+                        Screen.Guide -> GuideScreen()
                         Screen.Movies -> BrowseScreen(com.noirplus.desktop.data.Kind.MOVIE)
                         Screen.Series -> BrowseScreen(com.noirplus.desktop.data.Kind.SERIES)
                         Screen.Upcoming -> UpcomingScreen()
@@ -161,6 +162,7 @@ private fun Sidebar(nav: Nav) {
         Box(Modifier.padding(start = 10.dp, bottom = 30.dp)) { Logo(30) }
         NavItem(Icons.Outlined.Home, Icons.Filled.Home, "Inicio", root == Screen.Home) { nav.tab(Screen.Home) }
         NavItem(Icons.Outlined.LiveTv, Icons.Filled.LiveTv, "Directo", root == Screen.Live) { nav.tab(Screen.Live) }
+        NavItem(Icons.Outlined.Schedule, Icons.Filled.Schedule, "Programación", root == Screen.Guide) { nav.tab(Screen.Guide) }
         NavItem(Icons.Outlined.Movie, Icons.Filled.Movie, "Películas", root == Screen.Movies) { nav.tab(Screen.Movies) }
         NavItem(Icons.Outlined.Tv, Icons.Filled.Tv, "Series", root == Screen.Series) { nav.tab(Screen.Series) }
         NavItem(Icons.Outlined.Event, Icons.Filled.Event, "Próximos", root == Screen.Upcoming) { nav.tab(Screen.Upcoming) }
