@@ -29,6 +29,26 @@ function link_for(string $action, string $dev = ''): string {
 }
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
+/** Ubicación aproximada de una IP (ciudad, provincia, país y compañía de internet). Solo orientativa. */
+function geo(string $ip): array {
+    if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return [];
+    $ctx = stream_context_create(['http' => ['timeout' => 4]]);
+    $j = @file_get_contents('http://ip-api.com/json/' . rawurlencode($ip) . '?fields=status,country,regionName,city,isp,org,hosting,mobile&lang=es', false, $ctx);
+    $g = $j ? json_decode($j, true) : null;
+    if (!is_array($g) || ($g['status'] ?? '') !== 'success') return [];
+    unset($g['status']);
+    return $g;
+}
+
+function geo_text(array $d): string {
+    $g = $d['geo'] ?? [];
+    if (!$g) return '';
+    $place = implode(', ', array_filter([$g['city'] ?? '', $g['regionName'] ?? '', $g['country'] ?? '']));
+    $net = $g['isp'] ?? ($g['org'] ?? '');
+    $kind = !empty($g['hosting']) ? ' · ⚠️ servidor o centro de datos (no es una casa)' : (!empty($g['mobile']) ? ' · datos móviles' : '');
+    return 'Ubicación aproximada: <b>' . h($place) . '</b><br>Internet: ' . h($net) . h($kind) . '<br>';
+}
+
 /** Lee y escribe el registro de aparatos con bloqueo (dos peticiones a la vez no se pisan). */
 function with_db(string $file, callable $fn) {
     $fp = fopen($file, 'c+');
