@@ -199,6 +199,11 @@ fun SettingsContent() {
         ) {
             if (changes < 0) Spacer(Modifier)
 
+            if (com.noirplus.tv.data.DeviceGate.admin.value) Section("Desarrollador · Aparatos") {
+                Note("Quién usa Noir+ y desde dónde (ubicación aproximada). Elige uno para permitirlo o bloquearlo.")
+                DevicesAdmin()
+            }
+
             Section("Perfiles") {
                 Column {
                     if (prefs.isKids) {

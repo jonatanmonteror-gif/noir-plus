@@ -32,3 +32,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Permiso por aparato: cada ordenador nuevo necesita tu aprobación para usar Noir+. Los que ya la usaban siguen funcionando.
 - Reproductor: Audio y Subtítulos van juntos en un solo botón y un solo panel (teclas A o S).
 - Ajustes → Sincronización: ya no se enseña la dirección del servidor.
+- Desarrollador: en tus aparatos, Ajustes → «Desarrollador · Aparatos» enseña quién usa Noir+, desde dónde y te deja permitir o bloquear. Si alguien espera permiso, sale un aviso arriba.

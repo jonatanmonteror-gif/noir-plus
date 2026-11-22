@@ -37,6 +37,7 @@ fun SettingsScreen() {
         Text("Ajustes", color = Col.Text, fontSize = 34.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 18.dp))
 
+        if (com.noirplus.desktop.data.DeviceGate.admin.value) Card("Desarrollador · Aparatos") { DevicesAdmin() }
         Card("Perfiles") { ProfilesSettings() }
         Card("Cuenta") {
             Row2("Tipo", if (Store.type == "xtream") "Xtream Codes" else "Lista M3U")

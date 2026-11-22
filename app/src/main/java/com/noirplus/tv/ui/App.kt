@@ -189,6 +189,7 @@ fun App() {
                 mem.restore = false
             }
             if (top == Screen.Main) UpdateNotice()
+            if (top == Screen.Main) DevPendingNotice()
             // Actualización automática de las listas a horas fijas (8:00, 14:00, 20:00 y 2:00)
             val resumes = Repo.resumeCount.intValue
             LaunchedEffect(resumes) {

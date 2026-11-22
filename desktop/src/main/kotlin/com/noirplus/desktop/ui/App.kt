@@ -75,6 +75,13 @@ fun App() {
         CrashNotice()
         WhatsNewAfterUpdate()
         NotesHost.Render()
+        // Desarrollador: aviso cuando alguien espera tu permiso
+        val pend = com.noirplus.desktop.data.DeviceGate.pending.value
+        if (com.noirplus.desktop.data.DeviceGate.admin.value && pend > 0) Text(
+            if (pend == 1) "🛠 Un aparato pide permiso · Ajustes → Desarrollador" else "🛠 $pend aparatos piden permiso · Ajustes → Desarrollador",
+            color = Color.Black, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .background(Color(0xFFE0A43A)).padding(horizontal = 16.dp, vertical = 8.dp))
         // Varios perfiles: al abrir se elige quién está viendo (y desde Ajustes, cuando quieras)
         var gate by remember { mutableStateOf(!ProfileGate.asked && Store.hasAccount && Store.profiles().size > 1) }
         if (hasAccount && (gate || ProfileGate.open.value)) WhoIsWatching { ProfileGate.asked = true; gate = false; ProfileGate.open.value = false }
