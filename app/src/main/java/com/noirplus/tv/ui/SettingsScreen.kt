@@ -113,7 +113,6 @@ fun SettingsContent() {
     var pinDialog by remember { mutableStateOf<String?>(null) } // "set", "unlock", "remove"
     var nameDialog by remember { mutableStateOf(false) }
     var profDialog by remember { mutableStateOf<Int?>(null) } // id del perfil, -1 = nuevo
-    var whoOpen by remember { mutableStateOf(false) }
     var syncDialog by remember { mutableStateOf<String?>(null) } // "url", "name"
     var notesList by remember { mutableStateOf<List<com.noirplus.tv.data.Updater.Notes>?>(null) }
     LaunchedEffect(Unit) { Sync.request(0) }
@@ -201,7 +200,7 @@ fun SettingsContent() {
             Section("Perfiles") {
                 Column {
                     if (prefs.isKids) {
-                        LinkRow("Cambiar de perfil", prefs.profile.name, key = "prof-switch") { whoOpen = true }
+                        LinkRow("Cambiar de perfil", prefs.profile.name, key = "prof-switch") { ProfileGate.open.value = true }
                     } else {
                         prefs.profiles().forEach { p ->
                             LinkRow(p.name, listOfNotNull(
@@ -209,7 +208,7 @@ fun SettingsContent() {
                             ).joinToString(" · "), key = "prof-${p.id}") { profDialog = p.id }
                         }
                         if (prefs.profiles().size < 6) LinkRow("Añadir perfil", key = "prof-add") { profDialog = -1 }
-                        if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { whoOpen = true }
+                        if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { ProfileGate.open.value = true }
                     }
                 }
                 Note("Cada perfil tiene su propio «Continuar viendo», Mi lista y valoraciones. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Solo el principal se sincroniza con tus otros aparatos.")
@@ -407,7 +406,6 @@ fun SettingsContent() {
             else NameDialog(Sync.deviceName, title = "Nombre de este aparato", maxLen = 40, onCancel = { syncDialog = null }) { Sync.deviceName = it; syncDialog = null }
         }
         profDialog?.let { id -> ProfileDialog(id) { profDialog = null } }
-        if (whoOpen) WhoIsWatching { whoOpen = false }
         if (nameDialog) NameDialog(prefs.name, onCancel = { nameDialog = false }) { prefs.name = it; nameEdit = it; nameDialog = false }
         pinDialog?.let { mode ->
             PinDialog(

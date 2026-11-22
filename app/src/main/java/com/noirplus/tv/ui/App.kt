@@ -199,7 +199,7 @@ fun App() {
             CrashNotice()
             // Varios perfiles: al abrir la app se elige quién está viendo
             var gate by remember { mutableStateOf(!ProfileGate.asked && Repo.prefs.hasAccount() && Repo.prefs.profiles().size > 1) }
-            if (gate && top == Screen.Main) WhoIsWatching { ProfileGate.asked = true; gate = false }
+            if ((gate && top == Screen.Main) || ProfileGate.open.value) WhoIsWatching { ProfileGate.asked = true; gate = false; ProfileGate.open.value = false }
         }
     }
 }

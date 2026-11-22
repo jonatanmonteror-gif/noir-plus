@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +41,8 @@ import kotlinx.coroutines.delay
 /** Se pregunta «¿Quién está viendo?» una vez por cada vez que se abre la app (si hay más de un perfil). */
 object ProfileGate {
     var asked = false
+    /** Abrir la pantalla a pantalla completa desde Ajustes. */
+    val open = androidx.compose.runtime.mutableStateOf(false)
 }
 
 /** Colores de los avatares (por número de perfil). */
@@ -65,17 +69,33 @@ fun switchProfile(id: Int) {
 }
 
 @Composable
-fun ProfileAvatar(p: Prefs.Profile, size: Int, focused: Boolean = false) {
-    Box(
-        Modifier.size(size.dp).clip(CircleShape).background(avatarColor(p.id))
-            .then(if (focused) Modifier.border(3.dp, Color.White, CircleShape) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(p.name.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontSize = (size * 0.42f).sp, fontWeight = FontWeight.SemiBold)
+fun ProfileAvatar(p: Prefs.Profile, size: Int, focused: Boolean = false, current: Boolean = false) {
+    val c = avatarColor(p.id)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape((size * 0.24f).dp)
+    Box(contentAlignment = Alignment.BottomCenter) {
+        Box(
+            Modifier.size(size.dp)
+                .then(if (focused) Modifier.border(3.dp, Color.White, shape).padding(5.dp)
+                else if (current) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.35f), shape).padding(5.dp) else Modifier.padding(5.dp))
+                .clip(shape)
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(lerpColor(c, Color.White, 0.18f), lerpColor(c, Color.Black, 0.35f)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(p.name.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontSize = (size * 0.40f).sp,
+                fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold)
+        }
+        if (p.kids) Text(
+            "NIÑOS", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(bottom = 1.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                .background(Color.White).padding(horizontal = 7.dp, vertical = 2.dp),
+        )
     }
 }
 
-/** Pantalla «¿Quién está viendo?». */
+private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
+
+/** Pantalla «¿Quién está viendo?» (a pantalla completa). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun WhoIsWatching(onDone: () -> Unit) {
     val prefs = Repo.prefs
@@ -88,34 +108,45 @@ fun WhoIsWatching(onDone: () -> Unit) {
     fun pick(p: Prefs.Profile) {
         if (needsPinToSwitch(p)) pinFor = p else { switchProfile(p.id); onDone() }
     }
-    Box(Modifier.fillMaxSize().background(Col.Bg), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("¿Quién está viendo?", color = Col.Text, fontFamily = InterDisplay, fontSize = if (d.compact) 24.sp else 30.sp,
+    val size = if (d.compact) 104 else 128
+    Box(
+        Modifier.fillMaxSize().background(Col.Bg)
+            .background(androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(avatarColor(prefs.profileId).copy(alpha = 0.22f), Color.Transparent),
+                radius = if (d.compact) 1400f else 2200f,
+            ))
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        Box(Modifier.align(Alignment.TopCenter).padding(top = if (d.compact) 56.dp else 40.dp)) { Logo(34) }
+        Column(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("¿Quién está viendo?", color = Col.Text, fontFamily = InterDisplay, fontSize = if (d.compact) 26.sp else 32.sp,
                 fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(if (d.compact) 28.dp else 40.dp))
-            val size = if (d.compact) 76 else 104
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (d.compact) 18.dp else 30.dp),
+            Spacer(Modifier.height(if (d.compact) 36.dp else 48.dp))
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(if (d.compact) 22.dp else 36.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+                maxItemsInEachRow = if (d.compact) 2 else 6,
             ) {
                 list.forEachIndexed { i, p ->
+                    val current = p.id == prefs.profileId
                     Focusable(
-                        Modifier.width((size + 24).dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), focusScale = 1f,
-                        focusRequester = if (p.id == prefs.profileId || (i == 0 && list.none { it.id == prefs.profileId })) firstFr else null,
+                        Modifier.width((size + 16).dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), focusScale = 1f,
+                        focusRequester = if (current || (i == 0 && list.none { it.id == prefs.profileId })) firstFr else null,
                         onClick = { pick(p) },
                     ) { focused ->
-                        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            ProfileAvatar(p, size, focused)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            ProfileAvatar(p, size, focused = focused && d.tv, current = current)
                             Spacer(Modifier.height(10.dp))
-                            Text(p.name, color = if (focused) Color.White else Col.Text.copy(alpha = 0.85f), fontSize = 14.sp,
-                                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                            Text(p.name, color = if (focused || current) Color.White else Col.Text.copy(alpha = 0.75f), fontSize = 15.sp,
+                                fontWeight = if (focused || current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                            if (p.kids) Text("Infantil", color = Col.Sub, fontSize = 11.sp)
                         }
                     }
                 }
             }
         }
+        Text("Los perfiles se crean y se editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 12.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (d.compact) 40.dp else 32.dp, start = 24.dp, end = 24.dp))
     }
     pinFor?.let { target ->
         PinDialog("PIN para salir del perfil infantil", onCancel = { pinFor = null }) { pin ->
