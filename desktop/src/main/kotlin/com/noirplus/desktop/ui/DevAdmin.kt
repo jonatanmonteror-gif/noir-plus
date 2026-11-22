@@ -2,6 +2,8 @@ package com.noirplus.desktop.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Computer
@@ -113,6 +115,6 @@ private fun SmallBtn(text: String, bg: Color, fg: Color, outline: Boolean = fals
     Text(text, color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(bg)
             .then(if (outline) Modifier.border(1.dp, fg.copy(alpha = 0.6f), RoundedCornerShape(50)) else Modifier)
-            .clickable(onClick = onClick).pointerHoverIcon(androidx.compose.ui.input.pointer.PointerIcon.Hand)
+            .clickable(onClick = onClick).pointerHoverIcon(PointerIcon.Hand)
             .padding(horizontal = 14.dp, vertical = 7.dp))
 }
