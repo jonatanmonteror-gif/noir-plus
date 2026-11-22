@@ -25,3 +25,8 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Directo: cada canal enseña lo que está echando ahora, con una barrita de lo que lleva.
 - Tele: arreglado «Añadir perfil»: la ventana ya se puede usar con el mando (nombre, infantil, guardar…); antes el mando se quedaba en los ajustes de detrás.
 - Al abrir la app con más de un perfil sale siempre «¿Quién está viendo?» (también si vuelves tras más de 15 minutos fuera). Con un solo perfil entra directo al tuyo.
+- Tele: la ventana de «Nuevo perfil» rehecha: se ve bien, con el nombre, «Perfil infantil» Sí/No y los botones Guardar/Cancelar.
+- Tele: ya no salta a Inicio al volver atrás (por ejemplo, de una película a Películas) ni al moverte por Programación: sigues en la pestaña donde estabas.
+- Tele: «Mi lista» va ahora justo al lado de Inicio.
+- «Mi lista» ya no sale como fila en Inicio; lo tienes en su pestaña.
+- Programación: gasta menos memoria.

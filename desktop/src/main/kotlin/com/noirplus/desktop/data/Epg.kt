@@ -77,7 +77,9 @@ object Epg {
     }
 
     private fun parse(f: File): Map<String, Chan> {
-        val from = System.currentTimeMillis() - 3 * 3600_000L
+        // Solo lo que enseña la parrilla (de hace 1 h a dentro de 27 h): menos memoria en teles modestas
+        val from = System.currentTimeMillis() - 3600_000L
+        val until = System.currentTimeMillis() + 27 * 3600_000L
         val names = HashMap<Int, Triple<String, String?, List<String>>>()
         val progs = HashMap<Int, ArrayList<Prog>>()
         java.util.zip.GZIPInputStream(f.inputStream()).bufferedReader().useLines { lines ->
@@ -88,7 +90,7 @@ object Epg {
                     "P" -> if (c.size >= 5) {
                         val start = c[2].toLong() * 60_000L
                         val end = start + c[3].toLong() * 60_000L
-                        if (end < from) continue
+                        if (end < from || start > until) continue
                         progs.getOrPut(c[1].toInt()) { ArrayList() } +=
                             Prog(start, end, c[4], c.getOrElse(5) { "" }, c.getOrElse(6) { "" }, c.getOrElse(7) { "" })
                     }

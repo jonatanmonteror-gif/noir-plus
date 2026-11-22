@@ -158,12 +158,8 @@ fun GuideContent() {
         nav.push(Screen.Player(PlayRequest(url = src.streamUrl(ch), title = ch.name, key = ch.key, image = ch.image,
             isLive = true, channels = list, channelIndex = i)))
     }
+    // Sin quitarle el foco a las pestañas: se entra en la parrilla bajando con el mando
     val firstFr = remember { FocusRequester() }
-    LaunchedEffect(folder, rows.isNotEmpty()) {
-        if (!d.tv || rows.isEmpty()) return@LaunchedEffect
-        delay(250)
-        runCatching { firstFr.requestFocus() }
-    }
 
     Column(Modifier.fillMaxSize()) {
         GuideHero(shown, now, compact = d.compact, onPlay = shown?.let { s -> { rows.indexOf(s.first).takeIf { it >= 0 }?.let(play) } })

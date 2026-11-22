@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private var lastRepeatAt = 0L
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in arrowKeys) KeyClock.last = android.os.SystemClock.uptimeMillis()
         val handler = keyHandler
         if (handler != null && handler(event)) return true
         // Al mantener pulsada una flecha, el mando repite muy rápido y las filas se quedaban
@@ -75,4 +76,10 @@ class MainActivity : ComponentActivity() {
         /** El reproductor lo usa para capturar el mando (cambiar de canal, avanzar, etc.). */
         var keyHandler: ((KeyEvent) -> Boolean)? = null
     }
+}
+
+/** Cuándo se pulsó por última vez una flecha del mando (para distinguir el foco que mueves tú del que cae solo). */
+object KeyClock {
+    @Volatile var last = 0L
+    fun arrowRecently(): Boolean = android.os.SystemClock.uptimeMillis() - last < 500
 }

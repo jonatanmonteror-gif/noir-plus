@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -511,7 +513,7 @@ private fun QuickToggle(label: String, k: String) {
 }
 
 
-/** Editar (o crear, con id −1) un perfil: nombre, infantil, usarlo o borrarlo. */
+/** Editar (o crear, con id −1) un perfil: nombre, infantil, usarlo o borrarlo. Va en su propia ventana (el mando se queda dentro). */
 @Composable
 private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     val prefs = Repo.prefs
@@ -521,23 +523,32 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     var confirmDel by remember { mutableStateOf(false) }
     val nameFr = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); runCatching { nameFr.requestFocus() } }
-    // Ventana propia: en la tele el mando se queda dentro (antes se iba a los ajustes de detrás)
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onClose,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    fun save() {
+        if (cur == null) prefs.addProfile(name, kids) else prefs.updateProfile(id, name, kids)
+        if (id == prefs.profileId) Memo.clear()
+        onClose()
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(16.dp).clip(RoundedCornerShape(16.dp)).background(Col.Surface2).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.width(440.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1F)).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(if (cur == null) "Nuevo perfil" else "Perfil", color = Col.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (cur == null) "Nuevo perfil" else "Editar perfil", color = Col.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
-                value = name, onValueChange = { name = it.take(20) }, singleLine = true, placeholder = { Text("Nombre", color = Col.Sub) },
-                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
+                value = name, onValueChange = { name = it.take(20) }, singleLine = true,
+                placeholder = { Text("Nombre (OK para escribir)", color = Col.Sub) },
+                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { }),
                 modifier = Modifier.fillMaxWidth().focusRequester(nameFr), colors = fieldColors(),
             )
-            if (id != 0) ChoiceRow("Perfil infantil", listOf("Sí", "No"), if (kids) 0 else 1, "prof-kids") { kids = it == 0 }
+            if (id != 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Perfil infantil", color = Col.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Toggle("Sí", kids) { kids = true }
+                Spacer(Modifier.width(8.dp))
+                Toggle("No", !kids) { kids = false }
+            }
+            if (kids && id != 0) Text("Sin Adultos, sin carpetas con PIN y sin +18.", color = Col.Sub, fontSize = 12.sp)
             if (confirmDel) {
                 Text("Se borrarán su «Continuar viendo», Mi lista y valoraciones. No se puede deshacer.", color = Col.Sub, fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -546,11 +557,7 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialogButton("Guardar", primary = true, modifier = Modifier.weight(1f)) {
-                        if (cur == null) prefs.addProfile(name, kids) else prefs.updateProfile(id, name, kids)
-                        if (id == prefs.profileId) Memo.clear()
-                        onClose()
-                    }
+                    DialogButton("Guardar", modifier = Modifier.weight(1f)) { save() }
                     DialogButton("Cancelar", modifier = Modifier.weight(1f)) { onClose() }
                 }
                 if (cur != null && (id != prefs.profileId || id != 0)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -561,4 +568,14 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
         }
     }
 }
+
+/** Botón de dos opciones: blanco el elegido; con el mando, borde blanco en el que tienes encima. */
+@Composable
+private fun Toggle(label: String, on: Boolean, onClick: () -> Unit) {
+    Focusable(Modifier, shape = RoundedCornerShape(50), focusScale = 1.04f, onClick = onClick) { focused ->
+        Text(label, color = if (on) Color.Black else Col.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.background(if (on) Color.White else Color.White.copy(alpha = 0.12f))
+                .then(if (focused) Modifier.border(2.dp, if (on) Color.Black.copy(alpha = 0.5f) else Color.White, RoundedCornerShape(50)) else Modifier)
+                .padding(horizontal = 22.dp, vertical = 9.dp))
+    }
 }

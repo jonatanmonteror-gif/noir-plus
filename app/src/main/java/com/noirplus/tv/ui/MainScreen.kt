@@ -72,7 +72,7 @@ import com.noirplus.tv.data.Repo
 import kotlinx.coroutines.delay
 
 enum class Tab(val label: String) {
-    HOME("Inicio"), SEARCH("Buscar"), LIVE("Directo"), GUIDE("Programación"), MOVIES("Películas"), SERIES("Series"), UPCOMING("Próximos"), MYLIST("Mi lista"),
+    HOME("Inicio"), MYLIST("Mi lista"), SEARCH("Buscar"), LIVE("Directo"), GUIDE("Programación"), MOVIES("Películas"), SERIES("Series"), UPCOMING("Próximos"),
     RATINGS("Valoraciones"), SETTINGS("Ajustes")
 }
 
@@ -119,7 +119,13 @@ private fun BigScreenMain() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Tab.entries.filter { it != Tab.RATINGS || (!d.tv && Repo.prefs.ratingsEnabled) }.forEach { t ->
-                    TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onSelect = { tab = t })
+                    TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onClick = { tab = t }, onFocused = {
+                        // Solo se cambia de pestaña si llegas con las flechas del mando. Si el foco cae en una pestaña
+                        // por sí solo (al volver atrás o al recargarse algo), se devuelve a la pestaña en la que estabas.
+                        if (t == tab) Unit
+                        else if (com.noirplus.tv.KeyClock.arrowRecently()) tab = t
+                        else runCatching { requesters.getValue(tab).requestFocus() }
+                    })
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -142,15 +148,15 @@ private fun BigScreenMain() {
 }
 
 @Composable
-private fun TabItem(label: String, selected: Boolean, requester: FocusRequester, onSelect: () -> Unit) {
+private fun TabItem(label: String, selected: Boolean, requester: FocusRequester, onClick: () -> Unit, onFocused: () -> Unit) {
     // Solo texto; debajo de la pestaña en la que estás, una franja
     Focusable(
         key = "tab:$label",
         focusRequester = requester,
         shape = RoundedCornerShape(8.dp),
         focusScale = 1f,
-        onFocus = onSelect,
-        onClick = onSelect,
+        onFocus = onFocused,
+        onClick = onClick,
     ) { focused ->
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -392,14 +398,7 @@ fun HomeContent() {
         if (history.isNotEmpty()) {
             item(key = "history") { ContinueRow(history, "home-h") { hero = it } }
         }
-        if (favs.isNotEmpty()) {
-            item(key = "favs") {
-                Column {
-                    SectionTitle("Mi lista")
-                    PosterRow("home-f", favs, { hero = it }) { nav.push(Screen.Detail(it)) }
-                }
-            }
-        }
+        // «Mi lista» ya no sale en Inicio: está en su propia pestaña
         itemsIndexed(homeRows, key = { i, r -> "h$i:${r.first}:${r.second.id}" }) { _, (kind, c, tag) ->
             CategoryRow(kind, c, tag = tag) { hero = it }
         }
