@@ -367,7 +367,7 @@ fun PlayerScreen(req: PlayRequest) {
                 }
                 // Flecha abajo (móvil con mando): elegir subtítulos
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (down && ev.repeatCount == 0) openPanel("cc")
+                    if (down && ev.repeatCount == 0) openPanel("av")
                     return true
                 }
             }
@@ -578,8 +578,8 @@ fun PlayerScreen(req: PlayRequest) {
                             bar.addView(b, pos.coerceAtMost(bar.childCount))
                             pos++
                         }
-                        if (prefs.quick("audio")) add(com.noirplus.tv.R.drawable.ic_audio, "Audio") { openPanel("audio") }
-                        if (prefs.quick("cc")) add(com.noirplus.tv.R.drawable.ic_cc, "Subtítulos") { openPanel("cc") }
+                        // Audio y subtítulos van juntos en un solo botón y un solo panel
+                        if (prefs.quick("audio") || prefs.quick("cc")) add(com.noirplus.tv.R.drawable.ic_cc, "Audio y subtítulos") { openPanel("av") }
                         if (prefs.quick("subopts")) add(com.noirplus.tv.R.drawable.ic_subtitle_tune, "Opciones de subtítulos") { openPanel("subopts") }
                         if (prefs.quick("speed")) add(com.noirplus.tv.R.drawable.ic_speed, "Velocidad") { openPanel("speed") }
                         if (prefs.quick("format")) add(com.noirplus.tv.R.drawable.ic_aspect, "Formato de imagen") {

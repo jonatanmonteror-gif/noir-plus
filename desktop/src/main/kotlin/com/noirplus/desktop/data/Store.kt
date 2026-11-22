@@ -320,6 +320,7 @@ object Store {
     fun str(k: String, def: String = ""): String = o.optString(k, def)
     fun putStr(k: String, v: String) { o.put(k, v); save() }
     fun bool(k: String, def: Boolean): Boolean = o.optBoolean(k, def)
+    fun has(k: String): Boolean = o.has(k)
     fun putBool(k: String, v: Boolean) { o.put(k, v); save() }
     fun replaceHistory(list: List<Progress>) { o.put(pk("history"), JSONArray(list.take(60).map { it.toJson() })); save() }
     fun replaceFavorites(list: List<Item>) { o.put(pk("favs"), JSONArray(list.map { it.toJson() })); save() }

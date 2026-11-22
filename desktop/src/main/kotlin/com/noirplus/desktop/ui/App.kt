@@ -63,6 +63,13 @@ fun KeyHandler(handler: (KeyEvent) -> Boolean) {
 fun App() {
     val changes = Store.changes.intValue
     val hasAccount = remember(changes) { Store.hasAccount }
+    // Permiso por aparato: se comprueba al abrir y cada 10 minutos
+    LaunchedEffect(Unit) {
+        com.noirplus.desktop.data.DeviceGate.init()
+        while (true) { com.noirplus.desktop.data.DeviceGate.check(); kotlinx.coroutines.delay(10 * 60_000L) }
+    }
+    val gate = com.noirplus.desktop.data.DeviceGate.state.value
+    if (gate != com.noirplus.desktop.data.DeviceGate.State.ALLOWED) { Box(Modifier.fillMaxSize().background(Col.Bg)) { GateScreen(gate) }; return }
     Box(Modifier.fillMaxSize().background(Col.Bg)) {
         if (!hasAccount) SetupScreen() else Shell()
         CrashNotice()

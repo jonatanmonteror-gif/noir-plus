@@ -144,6 +144,10 @@ fun App() {
             LocalDensity provides density,
         ) {
             val top = nav.top
+            // Permiso por aparato (se comprueba al abrir y al volver a la app)
+            val gate = com.noirplus.tv.data.DeviceGate.state.value
+            LaunchedEffect(Repo.resumeCount.intValue) { com.noirplus.tv.data.DeviceGate.check() }
+            if (gate != com.noirplus.tv.data.DeviceGate.State.ALLOWED) { GateScreen(gate); return@CompositionLocalProvider }
             BackHandler(enabled = nav.stack.size > 1) {
                 mem.restore = true
                 nav.pop()

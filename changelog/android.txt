@@ -34,3 +34,6 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Perfiles sincronizados: todos los perfiles (no solo el principal), con su «Continuar viendo», Mi lista y valoraciones, se comparten entre tele, móvil y Windows.
 - Imagen de perfil: elige entre 16 personajes ilustrados (astronauta, mago, detective, pirata, robot, vampiro, ninja…) al crear o editar un perfil.
 - «¿Quién está viendo?»: el marco del perfil seleccionado ya va bien ajustado a las esquinas.
+- Permiso por aparato: cada aparato nuevo necesita tu aprobación para usar Noir+ (te llega un email con «Permitir» y «Bloquear»). Los aparatos que ya la usaban siguen funcionando.
+- Reproductor: Audio y Subtítulos van juntos en un solo botón y un solo panel.
+- Ajustes → Sincronización: ya no se enseña la dirección del servidor.

@@ -62,12 +62,8 @@ fun SettingsScreen() {
             var syncUrl by remember { mutableStateOf(Sync.url.removePrefix("https://")) }
             var devName by remember { mutableStateOf(Sync.deviceName) }
             LaunchedEffect(Unit) { Sync.request(0) }
-            Text("Recuerda lo que has visto y Mi lista entre Windows, la tele y el móvil con la misma cuenta. Se guarda en tu propio servidor.",
+            Text("Recuerda lo que has visto, Mi lista y los perfiles entre Windows, la tele y el móvil con la misma cuenta.",
                 color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
-            Field("Dirección del servidor (tu dominio)", syncUrl) { syncUrl = it }
-            if (syncUrl.trim() != Sync.url.removePrefix("https://")) NButton("Guardar dirección", primary = true) {
-                Sync.setUrl(syncUrl); syncUrl = Sync.url.removePrefix("https://")
-            }
             Field("Nombre de este aparato", devName) { devName = it.take(40) }
             if (devName.trim() != Sync.deviceName) NButton("Guardar nombre", primary = true) { Sync.deviceName = devName }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

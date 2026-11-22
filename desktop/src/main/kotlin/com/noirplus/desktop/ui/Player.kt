@@ -394,8 +394,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             Key.DirectionDown -> { setVol(volume - 5); true }
             Key.F -> { toggleFull(); true }
             Key.M -> { video.mp.audio().setMute(!video.mp.audio().isMute); toast = if (video.mp.audio().isMute) "Silencio" else "Sonido"; true }
-            Key.S -> { menu = if (menu == "cc") null else "cc"; true }
-            Key.A -> { menu = if (menu == "audio") null else "audio"; true }
+            Key.S, Key.A -> { menu = if (menu == "av") null else "av"; true }
             Key.O -> { menu = if (menu == "all") null else "all"; true }
             Key.N -> { if (hasNext()) playNext(); true }
             Key.Escape, Key.Backspace -> {
@@ -519,10 +518,11 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                         // Botones elegidos en Ajustes; lo demás va dentro de la ruedita (nunca en los dos sitios)
                         val changes = Store.changes.intValue
                         val quick = remember(changes) { QuickOptions.map { it.first }.filter { Store.quick(it) } }
-                        quick.forEach { k ->
+                        quick.filter { !(it == "cc" && "audio" in quick) }.forEach { k ->
                             when (k) {
-                                "audio" -> RoundIcon(Icons.Filled.Audiotrack, "Audio (A)") { menu = if (menu == "audio") null else "audio" }
-                                "cc" -> RoundIcon(Icons.Filled.ClosedCaption, "Subtítulos (S)") { menu = if (menu == "cc") null else "cc" }
+                                // Audio y subtítulos van juntos en un solo botón y un solo panel
+                                "audio" -> RoundIcon(Icons.Filled.ClosedCaption, "Audio y subtítulos (A)") { menu = if (menu == "av") null else "av" }
+                                "cc" -> if ("audio" !in quick) RoundIcon(Icons.Filled.ClosedCaption, "Audio y subtítulos (S)") { menu = if (menu == "av") null else "av" }
                                 "subopts" -> RoundIcon(Icons.Filled.Subtitles, "Opciones de subtítulos") { menu = if (menu == "subopts") null else "subopts" }
                                 "speed" -> RoundIcon(Icons.Filled.Speed, "Velocidad") { menu = if (menu == "speed") null else "speed" }
                                 "format" -> RoundIcon(Icons.Filled.AspectRatio, "Formato de imagen") {
@@ -626,7 +626,13 @@ private fun OptionsPanel(
     val all = sec == "all"
     val changes = Store.changes.intValue
     val expanded = remember(sec) { mutableStateMapOf<String, Boolean>() }
-    val keys = remember(sec, changes) { if (all) QuickOptions.filter { !Store.quick(it.first) } else QuickOptions.filter { it.first == sec } }
+    val keys = remember(sec, changes) {
+        when {
+            all -> QuickOptions.filter { !Store.quick(it.first) }
+            sec == "av" -> QuickOptions.filter { it.first == "audio" || it.first == "cc" }
+            else -> QuickOptions.filter { it.first == sec }
+        }
+    }
     Column(
         modifier.width(if (sec == "subopts" || sec == "all") 440.dp else 340.dp).heightIn(max = 520.dp)
             .clip(RoundedCornerShape(16.dp)).background(Color(0x99161618))
@@ -634,13 +640,15 @@ private fun OptionsPanel(
             .verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(if (all) "Opciones" else keys.firstOrNull()?.second ?: "", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        Text(if (all) "Opciones" else if (sec == "av") "Audio y subtítulos" else keys.firstOrNull()?.second ?: "", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         if (keys.isEmpty()) Text("Todo está como botón en pantalla. Puedes cambiarlo en Ajustes.", color = Col.Sub, fontSize = 13.sp,
             modifier = Modifier.padding(8.dp))
         keys.forEach { (k, label) ->
             val open = !all || expanded[k] == true
             if (all) SectionHeader(label, open) { expanded[k] = !open }
+            if (sec == "av") Text(if (k == "audio") "Audio" else "Subtítulos", color = Col.Sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 8.dp, top = if (k == "cc") 8.dp else 0.dp))
             if (open) Column(Modifier.padding(start = if (all) 6.dp else 0.dp, bottom = 4.dp)) {
                 when (k) {
                     "audio" -> Tracks(video, audio = true) { d -> parent?.let { Store.setSeriesTrack(it, audio = d) } }

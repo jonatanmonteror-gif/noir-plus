@@ -234,9 +234,8 @@ fun SettingsContent() {
 
             if (!prefs.isKids) Section("Sincronización") {
                 val sv = Sync.version.intValue
-                Note("Recuerda lo que has visto, Mi lista, tus valoraciones y algunos ajustes entre la tele, el móvil y Windows con la misma cuenta. Se guarda en tu propio servidor.")
+                Note("Recuerda lo que has visto, Mi lista, tus valoraciones y algunos ajustes entre la tele, el móvil y Windows con la misma cuenta.")
                 Column {
-                    LinkRow("Servidor", Sync.url.removePrefix("https://").removeSuffix("/noir-sync/sync.php").removeSuffix("/noir/sync.php").ifEmpty { "Sin configurar" }, key = "sync-url") { syncDialog = "url" }
                     LinkRow("Nombre de este aparato", Sync.deviceName, key = "sync-name") { syncDialog = "name" }
                 }
                 ChoiceRow("Sincronizar este aparato", listOf("Sí", "No"), if (Sync.enabled) 0 else 1, "sync-on") { Sync.enabled = it == 0 }

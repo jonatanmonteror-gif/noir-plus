@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Repo.init(this)
+        com.noirplus.tv.data.DeviceGate.init()
         hideSystemBars()
         setContent { App() }
     }
