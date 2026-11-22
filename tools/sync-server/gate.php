@@ -88,14 +88,20 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if ($a !== 'list') {
         $msg = with_db($file, function (&$db) use ($a, $dev) {
             if (!isset($db['devices'][$dev])) return 'Ese aparato ya no está en la lista.';
+            $n = $db['devices'][$dev]['name'] ?? 'Aparato';
+            if ($a === 'admin' || $a === 'unadmin') {
+                $db['devices'][$dev]['admin'] = $a === 'admin';
+                if ($a === 'admin') $db['devices'][$dev]['status'] = 'allowed';
+                return ($a === 'admin' ? '🛠 Ahora es desarrollador: ' : 'Ya no es desarrollador: ') . $n;
+            }
             $db['devices'][$dev]['status'] = $a === 'allow' ? 'allowed' : 'blocked';
             $db['devices'][$dev]['changed'] = time();
-            return ($a === 'allow' ? '✅ Permitido: ' : '⛔ Bloqueado: ') . ($db['devices'][$dev]['name'] ?? 'Aparato');
+            return ($a === 'allow' ? '✅ Permitido: ' : '⛔ Bloqueado: ') . $n;
         });
     }
     with_db($file, function (&$db) {
@@ -111,9 +117,10 @@ if (isset($_GET['a'])) {
     uasort($devs, fn($x, $y) => ($y['seen'] ?? 0) <=> ($x['seen'] ?? 0));
     foreach ($devs as $id => $d) {
         echo '<div style="background:#1c1c1f;border-radius:14px;padding:14px 16px;margin:10px 0">'
-            . device_card($id, $d) . '<p>' . ($labels[$d['status'] ?? 'pending'] ?? '') . ' · última vez ' . date('d/m/Y H:i', (int)($d['seen'] ?? 0)) . '</p>'
+            . device_card($id, $d) . '<p>' . ($labels[$d['status'] ?? 'pending'] ?? '') . (!empty($d['admin']) ? ' · 🛠 Desarrollador' : '') . ' · última vez ' . date('d/m/Y H:i', (int)($d['seen'] ?? 0)) . '</p>'
             . (($d['status'] ?? '') !== 'allowed' ? button(link_for('allow', $id), 'Permitir', '#2e7d32') : '')
             . (($d['status'] ?? '') !== 'blocked' ? button(link_for('block', $id), 'Bloquear', '#b3261e') : '')
+            . (empty($d['admin']) ? button(link_for('admin', $id), 'Hacer desarrollador', '#3a3a40') : button(link_for('unadmin', $id), 'Quitar desarrollador', '#3a3a40'))
             . '</div>';
     }
     exit('</body>');
@@ -132,6 +139,33 @@ $ver    = mb_substr($_SERVER['HTTP_X_NOIR_VERSION'] ?? '', 0, 20);
 $legacy = ($_SERVER['HTTP_X_NOIR_LEGACY'] ?? '') === '1';
 $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
 
+// Desarrollador (aparatos marcados como tal): ver la lista y dar o quitar permiso desde la propia app
+if (isset($_GET['api'])) {
+    $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
+    $me = $db['devices'][$dev] ?? null;
+    if (!$me || empty($me['admin']) || ($me['status'] ?? '') !== 'allowed') { http_response_code(403); exit('{"error":"admin"}'); }
+    if ($_GET['api'] === 'set') {
+        $target = $_GET['d'] ?? ''; $to = $_GET['s'] ?? '';
+        if (!in_array($to, ['allowed', 'blocked'], true) || $target === $dev) { http_response_code(400); exit('{"error":"set"}'); }
+        with_db($file, function (&$db) use ($target, $to) {
+            if (isset($db['devices'][$target])) { $db['devices'][$target]['status'] = $to; $db['devices'][$target]['changed'] = time(); }
+        });
+        $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
+    }
+    $list = [];
+    foreach ($db['devices'] as $id => $d) {
+        $g = $d['geo'] ?? [];
+        $list[] = ['id' => $id, 'name' => $d['name'] ?? 'Aparato', 'kind' => $d['kind'] ?? '', 'user' => $d['user'] ?? '',
+            'status' => $d['status'] ?? 'pending', 'admin' => !empty($d['admin']), 'me' => $id === $dev,
+            'place' => implode(', ', array_filter([$g['city'] ?? '', $g['regionName'] ?? '', $g['country'] ?? ''])),
+            'isp' => $g['isp'] ?? '', 'hosting' => !empty($g['hosting']), 'ip' => $d['ip'] ?? '', 'ver' => $d['ver'] ?? '',
+            'first' => (int)($d['first'] ?? 0), 'seen' => (int)($d['seen'] ?? 0)];
+    }
+    usort($list, fn($x, $y) => [($x['status'] === 'pending' ? 0 : 1), -$x['seen']] <=> [($y['status'] === 'pending' ? 0 : 1), -$y['seen']]);
+    echo json_encode(['devices' => $list], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 [$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip) {
     $d = $db['devices'][$dev] ?? null;
     $isNew = $d === null;
@@ -142,6 +176,9 @@ $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
     $db['devices'][$dev] = $d;
     return [$d['status'], $isNew];
 });
+$db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
+$isAdmin = !empty($db['devices'][$dev]['admin']);
+$pending = $isAdmin ? count(array_filter($db['devices'], fn($x) => ($x['status'] ?? '') === 'pending')) : 0;
 
 if ($isNew) {
     $d = json_decode(file_get_contents($file), true)['devices'][$dev];
@@ -157,4 +194,4 @@ if ($isNew) {
             . '<p><a href="' . h(link_for('list')) . '">Ver todos los aparatos</a></p></div>');
     }
 }
-echo json_encode(['status' => $status]);
+echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pending]);
