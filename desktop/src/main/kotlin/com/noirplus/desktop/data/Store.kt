@@ -174,20 +174,29 @@ object Store {
         set(v) { o.put("volume", v.coerceIn(0, 150)); o.toString().let { runCatching { file.writeText(it) } } }
 
     // ---------- Perfiles (cada uno con su «Continuar viendo» y Mi lista) ----------
-    data class Profile(val id: Int, val name: String, val kids: Boolean)
+    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "")
 
     private fun extraProfiles(): List<Profile> {
         val a = o.optJSONArray("profiles") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids")) } }
+        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar")) } }
             .filter { it.id > 0 }
     }
 
     private fun writeProfiles(list: List<Profile>) {
-        o.put("profiles", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids) })); save()
+        o.put("profiles", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar) })); save()
     }
 
     /** El principal (id 0, con los datos de siempre) y los demás. */
-    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false)) + extraProfiles()
+    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar)) + extraProfiles()
+
+    var mainAvatar: String
+        get() = o.optString("avatar0", "")
+        set(v) { o.put("avatar0", v); save() }
+
+    fun setAvatar(id: Int, avatar: String) {
+        if (id == 0) mainAvatar = avatar else writeProfiles(extraProfiles().map { if (it.id == id) it.copy(avatar = avatar) else it })
+        Sync.request()
+    }
 
     var profileId: Int
         get() = o.optInt("profile", 0).let { id -> if (id == 0 || extraProfiles().any { it.id == id }) id else 0 }
@@ -198,18 +207,37 @@ object Store {
     /** Perfil infantil: sin Adultos ni carpetas +18. */
     val isKids: Boolean get() = profile.kids
 
-    private fun pk(k: String): String = profileId.let { if (it == 0) k else "p${it}_$k" }
+    private fun pk(k: String): String = (pkOverride ?: profileId).let { if (it == 0) k else "p${it}_$k" }
 
-    fun addProfile(name: String, kids: Boolean): Int {
+    /** Para la sincronización: leer o escribir los datos de otro perfil sin cambiar el que está en uso. */
+    private var pkOverride: Int? = null
+    fun <T> withProfile(id: Int, block: () -> T): T {
+        val old = pkOverride
+        pkOverride = id
+        try { return block() } finally { pkOverride = old }
+    }
+
+    /** La lista de perfiles tal cual llega de otro aparato (la sincronización). */
+    fun replaceProfiles(list: List<Profile>) {
+        val keep = list.filter { it.id > 0 }
+        extraProfiles().filter { p -> keep.none { it.id == p.id } }.forEach { p -> o.remove("p${p.id}_favs"); o.remove("p${p.id}_history") }
+        writeProfiles(keep)
+    }
+
+    fun addProfile(name: String, kids: Boolean, avatar: String = ""): Int {
         val list = extraProfiles()
-        val id = (list.maxOfOrNull { it.id } ?: 0) + 1
-        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil $id" }.take(20), kids))
+        // Número al azar: así dos aparatos que crean perfiles a la vez no chocan al sincronizar
+        var id: Int
+        do { id = kotlin.random.Random.nextInt(1000, 1_000_000_000) } while (list.any { it.id == id })
+        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil" }.take(20), kids, avatar))
+        Sync.request()
         return id
     }
 
     fun updateProfile(id: Int, name: String, kids: Boolean) {
-        if (id == 0) { this.name = name; return }
+        if (id == 0) { this.name = name; Sync.request(); return }
         writeProfiles(extraProfiles().map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }.take(20), kids = kids) else it })
+        Sync.request()
     }
 
     fun deleteProfile(id: Int) {
@@ -217,6 +245,7 @@ object Store {
         if (profileId == id) o.put("profile", 0)
         o.remove("p${id}_favs"); o.remove("p${id}_history")
         writeProfiles(extraProfiles().filter { it.id != id })
+        Sync.request()
     }
 
     // ---------- Idioma por serie ----------

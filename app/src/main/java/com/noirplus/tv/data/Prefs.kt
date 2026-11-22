@@ -140,22 +140,32 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putString("name", v.trim()).apply(); bump() }
 
     // ---------- Perfiles (cada uno con su «Continuar viendo», Mi lista y valoraciones) ----------
-    data class Profile(val id: Int, val name: String, val kids: Boolean)
+    /** [avatar]: nombre de la imagen de perfil (vacío = la inicial). */
+    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "")
 
     private fun extraProfiles(): List<Profile> = runCatching {
         val a = JSONArray(sp.getString("profiles", "[]") ?: "[]")
-        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids")) } }
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar")) } }
             .filter { it.id > 0 }
     }.getOrDefault(emptyList())
 
     private fun writeProfiles(list: List<Profile>) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids)) }
+        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar)) }
         sp.edit().putString("profiles", a.toString()).apply(); bump()
     }
 
     /** El principal (id 0, usa los datos de siempre) y los demás. */
-    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false)) + extraProfiles()
+    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar)) + extraProfiles()
+
+    var mainAvatar: String
+        get() = sp.getString("avatar0", "") ?: ""
+        set(v) { sp.edit().putString("avatar0", v).apply(); bump() }
+
+    fun setAvatar(id: Int, avatar: String) {
+        if (id == 0) mainAvatar = avatar else writeProfiles(extraProfiles().map { if (it.id == id) it.copy(avatar = avatar) else it })
+        Sync.request()
+    }
 
     var profileId: Int
         get() = sp.getInt("profile", 0).let { id -> if (id == 0 || extraProfiles().any { it.id == id }) id else 0 }
@@ -167,18 +177,39 @@ class Prefs(ctx: Context) {
     val isKids: Boolean get() = profile.kids
 
     /** Clave de los datos propios de cada perfil (el principal usa las de siempre, sin migrar nada). */
-    private fun pk(k: String): String = profileId.let { if (it == 0) k else "p${it}_$k" }
+    private fun pk(k: String): String = (pkOverride ?: profileId).let { if (it == 0) k else "p${it}_$k" }
 
-    fun addProfile(name: String, kids: Boolean): Int {
+    /** Para la sincronización: leer o escribir los datos de otro perfil sin cambiar el que está en uso. */
+    private var pkOverride: Int? = null
+    fun <T> withProfile(id: Int, block: () -> T): T {
+        val old = pkOverride
+        pkOverride = id
+        try { return block() } finally { pkOverride = old }
+    }
+
+    /** La lista de perfiles tal cual llega de otro aparato (la sincronización). */
+    fun replaceProfiles(list: List<Profile>) {
+        val keep = list.filter { it.id > 0 }
+        extraProfiles().filter { p -> keep.none { it.id == p.id } }.forEach { p ->
+            sp.edit().remove("p${p.id}_favs").remove("p${p.id}_history").remove("p${p.id}_ratings").apply()
+        }
+        writeProfiles(keep)
+    }
+
+    fun addProfile(name: String, kids: Boolean, avatar: String = ""): Int {
         val list = extraProfiles()
-        val id = (list.maxOfOrNull { it.id } ?: 0) + 1
-        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil $id" }.take(20), kids))
+        // Número al azar: así dos aparatos que crean perfiles a la vez no chocan al sincronizar
+        var id: Int
+        do { id = kotlin.random.Random.nextInt(1000, 1_000_000_000) } while (list.any { it.id == id })
+        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil" }.take(20), kids, avatar))
+        Sync.request()
         return id
     }
 
     fun updateProfile(id: Int, name: String, kids: Boolean) {
-        if (id == 0) { this.name = name; return }
+        if (id == 0) { this.name = name; Sync.request(); return }
         writeProfiles(extraProfiles().map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }.take(20), kids = kids) else it })
+        Sync.request()
     }
 
     fun deleteProfile(id: Int) {
@@ -186,6 +217,7 @@ class Prefs(ctx: Context) {
         if (profileId == id) profileId = 0
         sp.edit().remove("p${id}_favs").remove("p${id}_history").remove("p${id}_ratings").apply()
         writeProfiles(extraProfiles().filter { it.id != id })
+        Sync.request()
     }
 
     // ---------- Subtítulos ----------

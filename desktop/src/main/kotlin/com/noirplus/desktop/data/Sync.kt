@@ -27,7 +27,8 @@ import java.util.UUID
 object Sync {
     const val DEFAULT_URL = "https://jonatanmontero.es/noir/sync.php"
     /** En Windows no hay valoraciones ni carpetas ocultas: solo se comparte lo que existe aquí. */
-    val SECTIONS = listOf("progress", "favs")
+    /** «settings» va primero: trae la lista de perfiles antes que sus datos (aquí solo se usan los perfiles). */
+    val SECTIONS = listOf("settings", "progress", "favs")
 
     data class Device(val id: String, val name: String, val kind: String, val seen: Long, val blocked: Boolean)
 
@@ -65,21 +66,68 @@ object Sync {
     }
 
     private fun identity() = SyncCore.identity(Store.type, Store.server, Store.user, Store.pass, Store.m3u)
-    fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null && Store.profileId == 0
+    /** Se sincronizan todos los perfiles (y la lista de perfiles), sea cual sea el que está en uso. */
+    fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null
 
     private val local = object : SyncLocal {
         override fun snapshot(section: String): Map<String, Pair<JSONObject, Long?>> = when (section) {
-            "progress" -> Store.history().associate { it.key to (it.toJson() to it.time) }
-            "favs" -> Store.favorites().associate { it.key to (it.toJson() to null) }
+            // Perfil principal: claves de siempre. Los demás: «p<n>~clave».
+            "progress" -> perProfile { Store.history().associate { it.key to (it.toJson() to it.time) } }
+            "favs" -> perProfile { Store.favorites().associate { it.key to (it.toJson() to null) } }
+            "settings" -> {
+                val m = mutableMapOf<String, Pair<JSONObject, Long?>>()
+                Store.profiles().forEach { p ->
+                    m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) Store.name else p.name).put("kids", p.kids).put("avatar", p.avatar), null)
+                }
+                // Los ajustes de la tele y el móvil se devuelven tal cual llegaron: nunca se borran del servidor
+                val raw = runCatching { JSONObject(Store.str("syncSettingsRaw", "{}")) }.getOrDefault(JSONObject())
+                for (k in raw.keys()) if (!k.startsWith("prof:")) raw.optJSONObject(k)?.let { m[k] = Pair(it, null) }
+                m
+            }
             else -> emptyMap()
         }
 
         override fun apply(section: String, items: List<Pair<String, JSONObject>>) {
             when (section) {
-                "progress" -> Store.replaceHistory(items.map { Progress.fromJson(it.second) })
-                "favs" -> Store.replaceFavorites(items.map { Item.fromJson(it.second) })
+                "progress" -> applyPerProfile(items) { Store.replaceHistory(it.map { p -> Progress.fromJson(p) }) }
+                "favs" -> applyPerProfile(items) { Store.replaceFavorites(it.map { p -> Item.fromJson(p) }) }
+                "settings" -> {
+                    val raw = JSONObject()
+                    for ((k, o) in items) if (!k.startsWith("prof:")) raw.put(k, o)
+                    Store.putStr("syncSettingsRaw", raw.toString())
+                    val profs = items.filter { it.first.startsWith("prof:") }
+                    if (profs.isNotEmpty()) {
+                        profs.firstOrNull { it.first == "prof:0" }?.second?.let { o ->
+                            o.optString("name").let { n -> if (n != Store.name) Store.name = n }
+                            o.optString("avatar").let { a -> if (a != Store.mainAvatar) Store.mainAvatar = a }
+                        }
+                        Store.replaceProfiles(profs.mapNotNull { (k, o) ->
+                            val id = k.removePrefix("prof:").toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+                            Store.Profile(id, o.optString("name").ifBlank { "Perfil" }, o.optBoolean("kids"), o.optString("avatar"))
+                        })
+                    }
+                }
             }
         }
+    }
+
+    private fun perProfile(read: () -> Map<String, Pair<JSONObject, Long?>>): Map<String, Pair<JSONObject, Long?>> {
+        val out = LinkedHashMap<String, Pair<JSONObject, Long?>>()
+        for (p in Store.profiles()) {
+            val m = Store.withProfile(p.id) { read() }
+            for ((k, v) in m) out[if (p.id == 0) k else "p${p.id}~$k"] = v
+        }
+        return out
+    }
+
+    /** Reparte por perfil lo que llega (en orden) y lo guarda en cada uno. */
+    private fun applyPerProfile(items: List<Pair<String, JSONObject>>, write: (List<JSONObject>) -> Unit) {
+        val by = LinkedHashMap<Int, MutableList<JSONObject>>()
+        for ((k, v) in items) {
+            val id = if (k.startsWith("p") && k.contains('~')) k.substring(1, k.indexOf('~')).toIntOrNull() ?: continue else 0
+            by.getOrPut(id) { mutableListOf() } += v
+        }
+        for (p in Store.profiles()) Store.withProfile(p.id) { write(by[p.id] ?: emptyList()) }
     }
 
     fun setBlocked(id: String, block: Boolean) {
@@ -102,7 +150,7 @@ object Sync {
 
     private suspend fun syncNow() = lock.withLock {
         val (id, token) = identity() ?: return@withLock
-        val sections = SECTIONS.filter { section(it) }
+        val sections = SECTIONS.filter { section(it) || it == "settings" }
         val state = runCatching { JSONObject(Store.str("syncState", "{}")) }.getOrDefault(JSONObject())
         val out = SyncCore.buildOutgoing(local, sections, state, System.currentTimeMillis())
         val devChanges = JSONObject(pendingDevices.toString())

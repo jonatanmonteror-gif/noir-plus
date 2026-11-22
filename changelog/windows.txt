@@ -26,3 +26,6 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Reproductor: el panel de opciones ya no se monta encima de la barra de tiempo.
 - Reproductor: botones rápidos de Audio, Subtítulos y Velocidad en la barra de abajo, como en la tele y el móvil (se pueden cambiar en Ajustes).
 - Sincronización entre aparatos lista sin configurar nada: «Continuar viendo», Mi lista y valoraciones se comparten entre tele, móvil y Windows con la misma lista.
+- Perfiles sincronizados: todos los perfiles, con su «Continuar viendo» y Mi lista, se comparten entre tele, móvil y Windows.
+- Imagen de perfil: elige entre 16 personajes ilustrados al crear o editar un perfil.
+- «¿Quién está viendo?»: el marco del perfil ya va bien ajustado a las esquinas.

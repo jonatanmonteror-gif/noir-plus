@@ -213,7 +213,7 @@ fun SettingsContent() {
                         if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { ProfileGate.open.value = true }
                     }
                 }
-                Note("Cada perfil tiene su propio «Continuar viendo», Mi lista y valoraciones. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Solo el principal se sincroniza con tus otros aparatos.")
+                Note("Cada perfil tiene su propio «Continuar viendo», Mi lista y valoraciones. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Los perfiles y sus datos se sincronizan con tus otros aparatos.")
             }
 
             if (!prefs.isKids) Section("Cuenta") {
@@ -514,17 +514,19 @@ private fun QuickToggle(label: String, k: String) {
 
 
 /** Editar (o crear, con id −1) un perfil: nombre, infantil, usarlo o borrarlo. Va en su propia ventana (el mando se queda dentro). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     val prefs = Repo.prefs
     val cur = prefs.profiles().firstOrNull { it.id == id }
     var name by remember { mutableStateOf(cur?.name?.takeIf { id != 0 || prefs.name.isNotBlank() } ?: "") }
     var kids by remember { mutableStateOf(cur?.kids ?: false) }
+    var avatar by remember { mutableStateOf(cur?.avatar ?: "") }
     var confirmDel by remember { mutableStateOf(false) }
     val nameFr = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); runCatching { nameFr.requestFocus() } }
     fun save() {
-        if (cur == null) prefs.addProfile(name, kids) else prefs.updateProfile(id, name, kids)
+        if (cur == null) prefs.addProfile(name, kids, avatar) else { prefs.updateProfile(id, name, kids); if (avatar != cur.avatar) prefs.setAvatar(id, avatar) }
         if (id == prefs.profileId) Memo.clear()
         onClose()
     }
@@ -542,6 +544,18 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { }),
                 modifier = Modifier.fillMaxWidth().focusRequester(nameFr), colors = fieldColors(),
             )
+            Text("Imagen", color = Col.Sub, fontSize = 13.sp)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                (listOf("") + AVATARS.map { it.first }).forEach { a ->
+                    Focusable(Modifier, shape = RoundedCornerShape(12.dp), focusScale = 1.08f, onClick = { avatar = a }) { focused ->
+                        AvatarTile(a, name.ifBlank { cur?.name ?: "?" }, if (cur?.id != null) cur.id else 7, 40,
+                            Modifier.border(if (focused || a == avatar) 2.dp else 0.dp,
+                                if (focused) Color.White else if (a == avatar) Color(0xFF4F9DE8) else Color.Transparent, RoundedCornerShape(9.dp)))
+                    }
+                }
+            }
             if (id != 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Perfil infantil", color = Col.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Toggle("Sí", kids) { kids = true }

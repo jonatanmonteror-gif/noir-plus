@@ -69,22 +69,50 @@ fun switchProfile(id: Int) {
     Memo.clear()
 }
 
+/** Imágenes de perfil (originales de Noir+, en tools/avatars). */
+val AVATARS: List<Pair<String, Int>> = listOf(
+    "astronauta" to com.noirplus.tv.R.drawable.av_astronauta, "mago" to com.noirplus.tv.R.drawable.av_mago,
+    "detective" to com.noirplus.tv.R.drawable.av_detective, "pirata" to com.noirplus.tv.R.drawable.av_pirata,
+    "robot" to com.noirplus.tv.R.drawable.av_robot, "vampiro" to com.noirplus.tv.R.drawable.av_vampiro,
+    "ninja" to com.noirplus.tv.R.drawable.av_ninja, "caballero" to com.noirplus.tv.R.drawable.av_caballero,
+    "heroina" to com.noirplus.tv.R.drawable.av_heroina, "zombi" to com.noirplus.tv.R.drawable.av_zombi,
+    "alien" to com.noirplus.tv.R.drawable.av_alien, "vaquero" to com.noirplus.tv.R.drawable.av_vaquero,
+    "guerrera" to com.noirplus.tv.R.drawable.av_guerrera, "dragon" to com.noirplus.tv.R.drawable.av_dragon,
+    "gato" to com.noirplus.tv.R.drawable.av_gato, "zorro" to com.noirplus.tv.R.drawable.av_zorro,
+)
+
+/** Cuadro del avatar: imagen elegida o la inicial sobre un degradado. */
+@Composable
+fun AvatarTile(avatar: String, letter: String, colorId: Int, size: Int, modifier: Modifier = Modifier) {
+    val c = avatarColor(colorId)
+    val res = AVATARS.firstOrNull { it.first == avatar }?.second
+    Box(
+        modifier.size(size.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape((size * 0.22f).dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(lerpColor(c, Color.White, 0.18f), lerpColor(c, Color.Black, 0.35f)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (res != null) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(res), null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Text(letter.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontSize = (size * 0.40f).sp,
+            fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 fun ProfileAvatar(p: Prefs.Profile, size: Int, focused: Boolean = false, current: Boolean = false) {
-    val c = avatarColor(p.id)
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape((size * 0.24f).dp)
+    // El marco va por fuera, separado y con las esquinas siguiendo a las del avatar
+    val gap = 5
+    val inner = size - gap * 2
+    val ring = androidx.compose.foundation.shape.RoundedCornerShape((inner * 0.22f + gap).dp)
     Box(contentAlignment = Alignment.BottomCenter) {
         Box(
-            Modifier.size(size.dp)
-                .then(if (focused) Modifier.border(3.dp, Color.White, shape).padding(5.dp)
-                else if (current) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.35f), shape).padding(5.dp) else Modifier.padding(5.dp))
-                .clip(shape)
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(lerpColor(c, Color.White, 0.18f), lerpColor(c, Color.Black, 0.35f)))),
+            Modifier.size(size.dp).then(when {
+                focused -> Modifier.border(3.dp, Color.White, ring)
+                current -> Modifier.border(1.5.dp, Color.White.copy(alpha = 0.4f), ring)
+                else -> Modifier
+            }),
             contentAlignment = Alignment.Center,
-        ) {
-            Text(p.name.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontSize = (size * 0.40f).sp,
-                fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold)
-        }
+        ) { AvatarTile(p.avatar, p.name, p.id, inner) }
         if (p.kids) Text(
             "NIÑOS", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
             modifier = Modifier.padding(bottom = 1.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))

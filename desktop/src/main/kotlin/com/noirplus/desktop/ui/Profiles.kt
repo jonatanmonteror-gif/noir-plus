@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
@@ -45,24 +46,40 @@ fun switchProfile(id: Int) {
     Repo.dataVersion.intValue++
 }
 
+/** Imágenes de perfil (originales de Noir+, en tools/avatars). */
+val AVATARS = listOf("astronauta", "mago", "detective", "pirata", "robot", "vampiro", "ninja", "caballero",
+    "heroina", "zombi", "alien", "vaquero", "guerrera", "dragon", "gato", "zorro")
+
+@Composable
+fun AvatarTile(avatar: String, letter: String, colorId: Int, size: Int, modifier: Modifier = Modifier) {
+    val c = avatarColor(colorId)
+    Box(
+        modifier.size(size.dp).clip(RoundedCornerShape((size * 0.22f).dp))
+            .background(Brush.linearGradient(listOf(lerp(c, Color.White, 0.18f), lerp(c, Color.Black, 0.35f)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (avatar in AVATARS) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource("avatars/$avatar.png"), null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Text(letter.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontSize = (size * 0.40f).sp,
+            fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 fun ProfileAvatar(p: Store.Profile, size: Int, hovered: Boolean = false, current: Boolean = false) {
-    val c = avatarColor(p.id)
-    val shape = RoundedCornerShape((size * 0.24f).dp)
+    // El marco va por fuera, separado y con las esquinas siguiendo a las del avatar
+    val gap = 5
+    val inner = size - gap * 2
+    val ring = RoundedCornerShape((inner * 0.22f + gap).dp)
     Box(contentAlignment = Alignment.BottomCenter) {
         Box(
-            Modifier.size(size.dp)
-                .then(when {
-                    hovered -> Modifier.border(3.dp, Color.White, shape)
-                    current -> Modifier.border(1.5.dp, Color.White.copy(alpha = 0.35f), shape)
-                    else -> Modifier
-                }).padding(5.dp).clip(shape)
-                .background(Brush.linearGradient(listOf(lerp(c, Color.White, 0.18f), lerp(c, Color.Black, 0.35f)))),
+            Modifier.size(size.dp).then(when {
+                hovered -> Modifier.border(3.dp, Color.White, ring)
+                current -> Modifier.border(1.5.dp, Color.White.copy(alpha = 0.4f), ring)
+                else -> Modifier
+            }),
             contentAlignment = Alignment.Center,
-        ) {
-            Text(p.name.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontSize = (size * 0.40f).sp,
-                fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold)
-        }
+        ) { AvatarTile(p.avatar, p.name, p.id, inner) }
         if (p.kids) Text(
             "NIÑOS", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
             modifier = Modifier.padding(bottom = 1.dp).clip(RoundedCornerShape(50)).background(Color.White)
@@ -117,12 +134,13 @@ fun ProfilesSettings() {
     var editing by remember { mutableStateOf<Int?>(null) } // id, −1 = nuevo
     var name by remember { mutableStateOf("") }
     var kids by remember { mutableStateOf(false) }
+    var avatar by remember { mutableStateOf("") }
     var confirmDel by remember { mutableStateOf(false) }
     fun edit(id: Int) {
         val p = Store.profiles().firstOrNull { it.id == id }
-        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; confirmDel = false
+        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; avatar = p?.avatar ?: ""; confirmDel = false
     }
-    Text("Cada perfil tiene su propio «Continuar viendo» y Mi lista. El infantil no ve la temática Adultos ni las carpetas +18. Solo el principal se sincroniza.",
+    Text("Cada perfil tiene su propio «Continuar viendo» y Mi lista. El infantil no ve la temática Adultos ni las carpetas +18. Los perfiles se sincronizan con tus otros aparatos.",
         color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Store.profiles().forEach { p ->
@@ -153,6 +171,14 @@ fun ProfilesSettings() {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Col.Surface2).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (exists) "Editar perfil" else "Nuevo perfil", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Field("Nombre", name) { name = it.take(20) }
+            Text("Imagen", color = Col.Sub, fontSize = 12.sp)
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (listOf("") + AVATARS).forEach { a ->
+                    AvatarTile(a, name.ifBlank { "?" }, if (id > 0) id else 7, 52,
+                        Modifier.border(if (a == avatar) 2.dp else 0.dp, if (a == avatar) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
+                            .clickable { avatar = a }.pointerHoverIcon(PointerIcon.Hand))
+                }
+            }
             if (id != 0) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Perfil infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Seg(listOf("Sí" to "1", "No" to "0"), { if (kids) "1" else "0" }) { kids = it == "1" }
@@ -165,7 +191,7 @@ fun ProfilesSettings() {
                 }
             } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NButton("Guardar", primary = true) {
-                    if (exists) Store.updateProfile(id, name, kids) else Store.addProfile(name, kids)
+                    if (exists) { Store.updateProfile(id, name, kids); Store.setAvatar(id, avatar) } else Store.addProfile(name, kids, avatar)
                     if (id == Store.profileId) Repo.dataVersion.intValue++
                     editing = null
                 }

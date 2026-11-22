@@ -70,25 +70,36 @@ object Sync {
         request(0)
     }
 
-    /** Solo el perfil principal se sincroniza (los demás se quedan en este aparato). */
-    fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null && prefs.profileId == 0
+    /** Se sincronizan todos los perfiles (y la lista de perfiles), sea cual sea el que está en uso. */
+    fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null
 
     private fun identity() = SyncCore.identity(prefs.type, prefs.server, prefs.user, prefs.pass, prefs.m3u)
 
     // ---------- Datos locales ----------
     private val local = object : SyncLocal {
         override fun snapshot(section: String): Map<String, Pair<JSONObject, Long?>> = when (section) {
-            "progress" -> prefs.history().associate { it.key to (it.toJson() to it.time) }
-            "favs" -> prefs.favorites().associate { it.key to (it.toJson() to null) }
-            "ratings" -> prefs.ratings().associate { it.key to (it.toJson() to it.time) }
+            // Perfil principal: claves de siempre. Los demás: «p<n>~clave».
+            "progress" -> perProfile { prefs.history().associate { it.key to (it.toJson() to it.time) } }
+            "favs" -> perProfile { prefs.favorites().associate { it.key to (it.toJson() to null) } }
+            "ratings" -> perProfile { prefs.ratings().associate { it.key to (it.toJson() to it.time) } }
             "settings" -> {
                 val m = mutableMapOf<String, Pair<JSONObject, Long?>>()
                 fun add(k: String, v: Any) { m[k] = Pair(JSONObject().put("v", v), null) }
-                if (prefs.has("defaultSort")) add("sort", prefs.str("defaultSort"))
-                if (prefs.has("autoNext")) add("autoNext", prefs.autoNext)
-                if (prefs.has("hiddenCats")) add("hidden", JSONArray(prefs.hidden.sorted()))
-                if (prefs.has("lockedCats")) add("locked", JSONArray(prefs.locked.sorted()))
-                if (prefs.has("pin")) add("pin", prefs.pin)
+                // Perfiles: uno por clave, para que crear uno en la tele y otro en el móvil no se pisen
+                prefs.profiles().forEach { p ->
+                    m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) prefs.name else p.name).put("kids", p.kids).put("avatar", p.avatar), null)
+                }
+                if (section("settings")) {
+                    if (prefs.has("defaultSort")) add("sort", prefs.str("defaultSort"))
+                    if (prefs.has("autoNext")) add("autoNext", prefs.autoNext)
+                    if (prefs.has("hiddenCats")) add("hidden", JSONArray(prefs.hidden.sorted()))
+                    if (prefs.has("lockedCats")) add("locked", JSONArray(prefs.locked.sorted()))
+                    if (prefs.has("pin")) add("pin", prefs.pin)
+                }
+                // Lo que no se usa aquí (o con la opción apagada) se devuelve tal cual llegó: nunca se borra del servidor
+                val raw = runCatching { JSONObject(prefs.str("syncSettingsRaw", "{}")) }.getOrDefault(JSONObject())
+                val known = setOf("sort", "autoNext", "hidden", "locked", "pin")
+                for (k in raw.keys()) if (!m.containsKey(k) && !k.startsWith("prof:") && !(section("settings") && k in known)) raw.optJSONObject(k)?.let { m[k] = Pair(it, null) }
                 m
             }
             else -> emptyMap()
@@ -96,10 +107,25 @@ object Sync {
 
         override fun apply(section: String, items: List<Pair<String, JSONObject>>) {
             when (section) {
-                "progress" -> prefs.replaceHistory(items.map { Progress.fromJson(it.second) })
-                "favs" -> prefs.replaceFavorites(items.map { Item.fromJson(it.second) })
-                "ratings" -> prefs.replaceRatings(items.map { Rating.fromJson(it.second) })
-                "settings" -> for ((k, o) in items) {
+                "progress" -> applyPerProfile(items) { prefs.replaceHistory(it.map { p -> Progress.fromJson(p) }) }
+                "favs" -> applyPerProfile(items) { prefs.replaceFavorites(it.map { p -> Item.fromJson(p) }) }
+                "ratings" -> applyPerProfile(items) { prefs.replaceRatings(it.map { p -> Rating.fromJson(p) }) }
+                "settings" -> {
+                    val profs = items.filter { it.first.startsWith("prof:") }
+                    if (profs.isNotEmpty()) {
+                        profs.firstOrNull { it.first == "prof:0" }?.second?.let { o ->
+                            o.optString("name").let { n -> if (n != prefs.name) prefs.name = n }
+                            o.optString("avatar").let { a -> if (a != prefs.mainAvatar) prefs.mainAvatar = a }
+                        }
+                        prefs.replaceProfiles(profs.mapNotNull { (k, o) ->
+                            val id = k.removePrefix("prof:").toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+                            Prefs.Profile(id, o.optString("name").ifBlank { "Perfil" }, o.optBoolean("kids"), o.optString("avatar"))
+                        })
+                    }
+                    val raw = JSONObject()
+                    for ((k, o) in items) if (!k.startsWith("prof:")) raw.put(k, o)
+                    prefs.putStr("syncSettingsRaw", raw.toString())
+                    if (section("settings")) for ((k, o) in items) {
                     fun set(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }.toSet()
                     when (k) {
                         "sort" -> o.optString("v").takeIf { it.isNotEmpty() }?.let { prefs.putStr("defaultSort", it) }
@@ -108,9 +134,29 @@ object Sync {
                         "locked" -> prefs.putStrSet("lockedCats", set(o.optJSONArray("v")))
                         "pin" -> o.optString("v").let { if (it.isEmpty() || it.length == 4) prefs.pin = it }
                     }
+                    }
                 }
             }
         }
+    }
+
+    private fun perProfile(read: () -> Map<String, Pair<JSONObject, Long?>>): Map<String, Pair<JSONObject, Long?>> {
+        val out = LinkedHashMap<String, Pair<JSONObject, Long?>>()
+        for (p in prefs.profiles()) {
+            val m = prefs.withProfile(p.id) { read() }
+            for ((k, v) in m) out[if (p.id == 0) k else "p${p.id}~$k"] = v
+        }
+        return out
+    }
+
+    /** Reparte por perfil lo que llega (en orden) y lo guarda en cada uno. */
+    private fun applyPerProfile(items: List<Pair<String, JSONObject>>, write: (List<JSONObject>) -> Unit) {
+        val by = LinkedHashMap<Int, MutableList<JSONObject>>()
+        for ((k, v) in items) {
+            val id = if (k.startsWith("p") && k.contains('~')) k.substring(1, k.indexOf('~')).toIntOrNull() ?: continue else 0
+            by.getOrPut(id) { mutableListOf() } += v
+        }
+        for (p in prefs.profiles()) prefs.withProfile(p.id) { write(by[p.id] ?: emptyList()) }
     }
 
     // ---------- Aparatos ----------
@@ -138,7 +184,8 @@ object Sync {
 
     private suspend fun syncNow() = lock.withLock {
         val (id, token) = identity() ?: return@withLock
-        val sections = SyncCore.ALL.filter { section(it) }
+        // Los perfiles viajan en «settings»: esa sección va siempre (con la opción apagada solo lleva los perfiles)
+        val sections = SyncCore.ALL.filter { section(it) || it == "settings" }
         val state = runCatching { JSONObject(prefs.str("syncState", "{}")) }.getOrDefault(JSONObject())
         val out = SyncCore.buildOutgoing(local, sections, state, System.currentTimeMillis())
         val devChanges = JSONObject(pendingDevices.toString())
