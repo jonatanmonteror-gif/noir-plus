@@ -60,7 +60,7 @@ fun LiveScreen() {
     val favs = remember(changes) { Store.favorites().filter { it.kind == Kind.LIVE } }
     val favKeys = remember(favs) { favs.map { it.key }.toSet() }
     val idx = index
-    val folders = remember(idx) { listOf(FAV to "★  Favoritos", MPLUS to "Movistar+") + (idx?.themes ?: emptyList()).map { it.id to it.label } }
+    val folders = remember(idx) { listOf(FAV to "★  Favoritos", MPLUS to "Movistar+") + (idx?.themes ?: emptyList()).filter { !(Store.isKids && it.id == "adult") }.map { it.id to it.label } }
     // Al entrar en Directo se abre siempre la carpeta Movistar+
     var sel by remember { mutableStateOf<String?>(MPLUS) }
     LaunchedEffect(idx) { if (idx != null && folders.none { it.first == sel }) sel = MPLUS }

@@ -17,3 +17,7 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Logo nuevo de Noir+, de la misma familia que Noir Books: «Noir» y debajo «PLUS» (icono del programa, instalador y cabeceras).
 - App privada: la primera vez que se abre en un aparato pide un código de acceso (los aparatos que ya tenían cuenta no lo piden).
 - Noir+ 2.0: la versión estable, con todo lo que necesitas. Al actualizar verás la bienvenida con lo más importante.
+- Perfiles: cada persona con su propio «Continuar viendo» y Mi lista. Se crean en Ajustes → Perfiles y, si hay más de uno, al abrir sale «¿Quién está viendo?» a pantalla completa.
+- Perfil infantil: no ve la temática Adultos ni las carpetas +18.
+- Reproductor: al volver a algo que dejaste a medias pregunta «¿Seguir viendo?», con «Continuar desde …» o «Desde el principio» (Intro continúa, Esc sale).
+- Reproductor: cada serie recuerda el audio y los subtítulos que elegiste y los pone solos en los siguientes capítulos.

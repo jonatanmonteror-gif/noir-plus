@@ -162,6 +162,9 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     // Si cambias el estilo de los subtítulos, se prepara el reproductor de nuevo y sigue donde estaba
     var styleKey by remember { mutableStateOf(Store.subStyleKey) }
     var resumeAt by remember { mutableLongStateOf(start.startMs) }
+    // «¿Seguir viendo?»: mientras se pregunta no se abre el vídeo (0 = no se pregunta)
+    var askAt by remember { mutableLongStateOf(if (!start.isLive && start.askResume && start.startMs > 5_000) start.startMs else 0L) }
+    var tracksFor by remember { mutableStateOf<String?>(null) }
     var pendingSubTrack by remember { mutableStateOf<Int?>(null) }
     var styleDirty by remember { mutableStateOf(false) }
     var pendingSeek by remember { mutableLongStateOf(0L) }
@@ -235,6 +238,21 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         video.mp.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
             override fun playing(mediaPlayer: MediaPlayer) {
                 buffering = false; playing = true
+                // Idioma de audio y subtítulos que elegiste la última vez en esta serie
+                val r = req
+                if (!r.isLive && r.parent != null && tracksFor != r.url) {
+                    tracksFor = r.url
+                    Store.seriesTracks(r.parent)?.let { (a, t) ->
+                        Thread {
+                            runCatching {
+                                Thread.sleep(800)
+                                if (a != null) mediaPlayer.audio().trackDescriptions().firstOrNull { it.description() == a }?.let { mediaPlayer.audio().setTrack(it.id()) }
+                                if (t == "off") mediaPlayer.subpictures().setTrack(-1)
+                                else if (t != null) mediaPlayer.subpictures().trackDescriptions().firstOrNull { it.description() == t }?.let { mediaPlayer.subpictures().setTrack(it.id()) }
+                            }
+                        }.start()
+                    }
+                }
                 if (firstPlay) {
                     firstPlay = false
                     val track = pendingSubTrack
@@ -270,8 +288,10 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             }
         })
         video.mp.audio().setVolume(volume)
-        if (!req.isLive && resumeAt > 5_000) pendingSeek = resumeAt
-        load(req.copy(startMs = resumeAt))
+        if (askAt == 0L) {
+            if (!req.isLive && resumeAt > 5_000) pendingSeek = resumeAt
+            load(req.copy(startMs = resumeAt))
+        } else buffering = false
         onDispose {
             Thread { video.release() }.start()
         }
@@ -345,9 +365,24 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         window.placement = if (window.placement == WindowPlacement.Fullscreen) base else WindowPlacement.Fullscreen
     }
 
+    fun answer(fromStart: Boolean) {
+        if (fromStart) resumeAt = 0L
+        askAt = 0L
+        if (!req.isLive && resumeAt > 5_000) pendingSeek = resumeAt
+        load(req.copy(startMs = resumeAt))
+    }
+
     KeyHandler { e ->
         if (e.type != KeyEventType.KeyDown) return@KeyHandler false
         if (mini) return@KeyHandler false // minimizado: el teclado es para navegar por la app
+        if (askAt > 0) {
+            when (e.key) {
+                Key.Enter, Key.NumPadEnter, Key.Spacebar -> answer(false)
+                Key.Escape, Key.Backspace -> exit()
+                else -> {}
+            }
+            return@KeyHandler true
+        }
         lastMove = System.currentTimeMillis()
         when (e.key) {
             Key.Spacebar, Key.K -> { togglePause(); true }
@@ -504,7 +539,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                     }
                 }
                 menu?.let { m ->
-                    OptionsPanel(m, video, speed, { speed = it; video.mp.controls().setRate(it) }, format, { format = it },
+                    OptionsPanel(m, video, req.parent.takeIf { !req.isLive }, speed, { speed = it; video.mp.controls().setRate(it) }, format, { format = it },
                         // Los cambios de estilo se aplican al cerrar el panel (una sola vez, no con cada toque)
                         onStyle = { styleDirty = true },
                         Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 110.dp))
@@ -516,6 +551,21 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             Text(it, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 90.dp).clip(RoundedCornerShape(50))
                     .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 18.dp, vertical = 8.dp))
+        }
+        if (askAt > 0) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+            Column(
+                Modifier.align(Alignment.Center).clip(RoundedCornerShape(16.dp)).background(Col.Surface2).padding(26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("¿Seguir viendo?", color = Col.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(req.title, color = Col.Sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 18.dp).widthIn(max = 420.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NButton("▶  Continuar desde ${fmtTime(askAt)}", primary = true) { answer(false) }
+                    NButton("Desde el principio") { answer(true) }
+                }
+            }
         }
         countdown?.let { s ->
             Column(Modifier.align(Alignment.BottomEnd).padding(36.dp).clip(RoundedCornerShape(14.dp)).background(Col.Surface2).padding(18.dp)) {
@@ -569,7 +619,7 @@ val FormatNames = listOf("Ajustar", "Rellenar", "Estirar")
  */
 @Composable
 private fun OptionsPanel(
-    sec: String, video: VlcVideo, speed: Float, onSpeed: (Float) -> Unit, format: Int, onFormat: (Int) -> Unit,
+    sec: String, video: VlcVideo, parent: String?, speed: Float, onSpeed: (Float) -> Unit, format: Int, onFormat: (Int) -> Unit,
     onStyle: () -> Unit, modifier: Modifier,
 ) {
     val all = sec == "all"
@@ -592,8 +642,8 @@ private fun OptionsPanel(
             if (all) SectionHeader(label, open) { expanded[k] = !open }
             if (open) Column(Modifier.padding(start = if (all) 6.dp else 0.dp, bottom = 4.dp)) {
                 when (k) {
-                    "audio" -> Tracks(video, audio = true)
-                    "cc" -> Tracks(video, audio = false)
+                    "audio" -> Tracks(video, audio = true) { d -> parent?.let { Store.setSeriesTrack(it, audio = d) } }
+                    "cc" -> Tracks(video, audio = false) { d -> parent?.let { Store.setSeriesTrack(it, text = d) } }
                     "subopts" -> SubOptions(video, onStyle)
                     "speed" -> Stepper(String.format(java.util.Locale("es", "ES"), "%.1f×", speed),
                         { onSpeed(((speed * 10).roundToInt() - 1).coerceAtLeast(5) / 10f) },
@@ -621,7 +671,7 @@ private fun SectionHeader(label: String, open: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Tracks(video: VlcVideo, audio: Boolean) {
+private fun Tracks(video: VlcVideo, audio: Boolean, onPick: (String) -> Unit = {}) {
     var refresh by remember { mutableIntStateOf(0) }
     val tracks: List<TrackDescription> = remember(refresh) {
         runCatching { if (audio) video.mp.audio().trackDescriptions() else video.mp.subpictures().trackDescriptions() }.getOrDefault(emptyList())
@@ -634,6 +684,7 @@ private fun Tracks(video: VlcVideo, audio: Boolean) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (sel) Color.White else Color.Transparent)
             .clickable {
                 if (audio) video.mp.audio().setTrack(t.id()) else video.mp.subpictures().setTrack(t.id())
+                if (t.id() < 0) { if (!audio) onPick("off") } else onPick(t.description())
                 refresh++
             }.pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 10.dp, vertical = 9.dp)) {
             Text(label, color = if (sel) Color.Black else Col.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

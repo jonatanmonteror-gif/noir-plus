@@ -97,6 +97,8 @@ data class PlayRequest(
     val episodes: List<Episode> = emptyList(),
     val episodeIndex: Int = -1,
     val seriesName: String? = null,
+    /** Preguntar «Continuar / Desde el principio» (no hace falta si ya se eligió en la ficha). */
+    val askResume: Boolean = true,
 )
 
 /** Lee un texto de un JSON ignorando null, "null" y vacíos (los paneles Xtream mezclan tipos). */

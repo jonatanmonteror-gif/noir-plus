@@ -1,0 +1,178 @@
+package com.noirplus.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.noirplus.desktop.data.Repo
+import com.noirplus.desktop.data.Store
+
+/** «¿Quién está viendo?»: al abrir (si hay más de un perfil) o desde Ajustes. */
+object ProfileGate {
+    var asked = false
+    val open = mutableStateOf(false)
+}
+
+private val AVATAR = listOf(
+    Color(0xFF3A6EA5), Color(0xFFB5523B), Color(0xFF5E8C4A), Color(0xFF8A5BA8), Color(0xFFC08A2E), Color(0xFF3F8F8A),
+)
+
+fun avatarColor(id: Int): Color = AVATAR[id.mod(AVATAR.size)]
+
+fun switchProfile(id: Int) {
+    if (Store.profileId == id) return
+    Store.profileId = id
+    Repo.dataVersion.intValue++
+}
+
+@Composable
+fun ProfileAvatar(p: Store.Profile, size: Int, hovered: Boolean = false, current: Boolean = false) {
+    val c = avatarColor(p.id)
+    val shape = RoundedCornerShape((size * 0.24f).dp)
+    Box(contentAlignment = Alignment.BottomCenter) {
+        Box(
+            Modifier.size(size.dp)
+                .then(when {
+                    hovered -> Modifier.border(3.dp, Color.White, shape)
+                    current -> Modifier.border(1.5.dp, Color.White.copy(alpha = 0.35f), shape)
+                    else -> Modifier
+                }).padding(5.dp).clip(shape)
+                .background(Brush.linearGradient(listOf(lerp(c, Color.White, 0.18f), lerp(c, Color.Black, 0.35f)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(p.name.trim().take(1).uppercase().ifEmpty { "?" }, color = Color.White, fontSize = (size * 0.40f).sp,
+                fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold)
+        }
+        if (p.kids) Text(
+            "NIÑOS", color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(bottom = 1.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+fun WhoIsWatching(onDone: () -> Unit) {
+    val list = remember(Store.changes.intValue) { Store.profiles() }
+    KeyHandler { e ->
+        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape) { onDone(); true } else false
+    }
+    Box(
+        Modifier.fillMaxSize().background(Col.Bg)
+            .background(Brush.radialGradient(listOf(avatarColor(Store.profileId).copy(alpha = 0.22f), Color.Transparent), radius = 2200f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
+    ) {
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 48.dp)) { Logo(40) }
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("¿Quién está viendo?", color = Col.Text, fontFamily = InterDisplay, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(48.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                list.forEach { p ->
+                    val src = remember { MutableInteractionSource() }
+                    val hovered by src.collectIsHoveredAsState()
+                    val current = p.id == Store.profileId
+                    Column(
+                        Modifier.width(150.dp).hoverable(src).clickable(interactionSource = src, indication = null) { switchProfile(p.id); onDone() }
+                            .pointerHoverIcon(PointerIcon.Hand),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ProfileAvatar(p, 136, hovered, current)
+                        Spacer(Modifier.height(12.dp))
+                        Text(p.name, color = if (hovered || current) Color.White else Col.Text.copy(alpha = 0.75f), fontSize = 16.sp,
+                            fontWeight = if (hovered || current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+        Text("Los perfiles se crean y se editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 13.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp))
+    }
+}
+
+/** Ajustes → Perfiles: lista, añadir, renombrar, infantil, usar y borrar. */
+@Composable
+fun ProfilesSettings() {
+    Store.changes.intValue
+    var editing by remember { mutableStateOf<Int?>(null) } // id, −1 = nuevo
+    var name by remember { mutableStateOf("") }
+    var kids by remember { mutableStateOf(false) }
+    var confirmDel by remember { mutableStateOf(false) }
+    fun edit(id: Int) {
+        val p = Store.profiles().firstOrNull { it.id == id }
+        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; confirmDel = false
+    }
+    Text("Cada perfil tiene su propio «Continuar viendo» y Mi lista. El infantil no ve la temática Adultos ni las carpetas +18. Solo el principal se sincroniza.",
+        color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Store.profiles().forEach { p ->
+            val src = remember(p.id) { MutableInteractionSource() }
+            val hovered by src.collectIsHoveredAsState()
+            Column(
+                Modifier.width(96.dp).hoverable(src).clickable(interactionSource = src, indication = null) { edit(p.id) }.pointerHoverIcon(PointerIcon.Hand),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ProfileAvatar(p, 76, hovered || editing == p.id, p.id == Store.profileId)
+                Text(p.name, color = Col.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                Text(if (p.id == Store.profileId) "En uso" else if (p.id == 0) "Principal" else "", color = Col.Sub, fontSize = 11.sp)
+            }
+        }
+        if (Store.profiles().size < 6) {
+            Column(
+                Modifier.width(96.dp).clickable { edit(-1) }.pointerHoverIcon(PointerIcon.Hand),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(76.dp).padding(5.dp).clip(RoundedCornerShape(16.dp)).border(1.5.dp, Col.Sub, RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center) { Text("+", color = Col.Sub, fontSize = 30.sp) }
+                Text("Añadir", color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+    editing?.let { id ->
+        val exists = id >= 0
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Col.Surface2).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (exists) "Editar perfil" else "Nuevo perfil", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Field("Nombre", name) { name = it.take(20) }
+            if (id != 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Perfil infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Seg(listOf("Sí" to "1", "No" to "0"), { if (kids) "1" else "0" }) { kids = it == "1" }
+            }
+            if (confirmDel) {
+                Text("Se borrarán su «Continuar viendo» y Mi lista. No se puede deshacer.", color = Col.Sub, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NButton("Borrar", primary = true) { Store.deleteProfile(id); Repo.dataVersion.intValue++; editing = null }
+                    NButton("Cancelar") { confirmDel = false }
+                }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NButton("Guardar", primary = true) {
+                    if (exists) Store.updateProfile(id, name, kids) else Store.addProfile(name, kids)
+                    if (id == Store.profileId) Repo.dataVersion.intValue++
+                    editing = null
+                }
+                if (exists && id != Store.profileId) NButton("Usar este perfil") { switchProfile(id); editing = null }
+                if (exists && id != 0) NButton("Borrar perfil") { confirmDel = true }
+                NButton("Cancelar") { editing = null }
+            }
+        }
+    }
+    if (Store.profiles().size > 1) NButton("¿Quién está viendo?") { ProfileGate.open.value = true }
+}

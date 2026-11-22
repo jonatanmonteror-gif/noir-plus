@@ -68,6 +68,9 @@ fun App() {
         CrashNotice()
         WhatsNewAfterUpdate()
         NotesHost.Render()
+        // Varios perfiles: al abrir se elige quién está viendo (y desde Ajustes, cuando quieras)
+        var gate by remember { mutableStateOf(!ProfileGate.asked && Store.hasAccount && Store.profiles().size > 1) }
+        if (hasAccount && (gate || ProfileGate.open.value)) WhoIsWatching { ProfileGate.asked = true; gate = false; ProfileGate.open.value = false }
     }
 }
 

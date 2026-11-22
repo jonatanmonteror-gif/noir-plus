@@ -37,10 +37,7 @@ fun SettingsScreen() {
         Text("Ajustes", color = Col.Text, fontSize = 34.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 18.dp))
 
-        Card("Perfil") {
-            Field("Tu nombre", name) { name = it }
-            if (name.trim() != Store.name) NButton("Guardar", primary = true) { Store.name = name }
-        }
+        Card("Perfiles") { ProfilesSettings() }
         Card("Cuenta") {
             Row2("Tipo", if (Store.type == "xtream") "Xtream Codes" else "Lista M3U")
             if (Store.type == "xtream") { Row2("Servidor", Store.server); Row2("Usuario", Store.user) }

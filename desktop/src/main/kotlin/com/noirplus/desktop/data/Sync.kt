@@ -65,7 +65,7 @@ object Sync {
     }
 
     private fun identity() = SyncCore.identity(Store.type, Store.server, Store.user, Store.pass, Store.m3u)
-    fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null
+    fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null && Store.profileId == 0
 
     private val local = object : SyncLocal {
         override fun snapshot(section: String): Map<String, Pair<JSONObject, Long?>> = when (section) {

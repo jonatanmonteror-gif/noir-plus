@@ -33,7 +33,7 @@ class CachedSource(private val inner: Source, account: String) : Source by inner
         if (o.exists()) { o.renameTo(f); read(f) } else throw e
     }
 
-    override suspend fun categories(kind: Kind): List<Category> {
+    private suspend fun rawCategories(kind: Kind): List<Category> {
         cats[kind]?.let { return it }
         return withContext(Dispatchers.IO) {
             val f = file("cats-${kind.name}.json")
@@ -53,7 +53,7 @@ class CachedSource(private val inner: Source, account: String) : Source by inner
         }
     }
 
-    override suspend fun all(kind: Kind): List<Item> {
+    private suspend fun rawAll(kind: Kind): List<Item> {
         alls[kind]?.let { return it }
         return locks.getOrPut(kind) { Mutex() }.withLock {
             alls[kind]?.let { return@withLock it }
@@ -79,9 +79,28 @@ class CachedSource(private val inner: Source, account: String) : Source by inner
     }
 
     /** Los títulos de una carpeta salen de la lista completa ya guardada (sin pedir nada al servidor). */
-    override suspend fun items(kind: Kind, categoryId: String): List<Item> {
-        all(kind)
+    private suspend fun rawItems(kind: Kind, categoryId: String): List<Item> {
+        rawAll(kind)
         return byCat[kind]?.get(categoryId) ?: inner.items(kind, categoryId)
+    }
+
+    // Perfil infantil: fuera las carpetas de adultos (y lo que hay dentro)
+    private suspend fun adultIds(kind: Kind): Set<String> =
+        runCatching { rawCategories(kind) }.getOrDefault(emptyList()).filter { Adult.name(it.name) }.map { it.id }.toSet()
+
+    override suspend fun categories(kind: Kind): List<Category> =
+        rawCategories(kind).let { l -> if (Store.isKids) l.filterNot { Adult.name(it.name) } else l }
+
+    override suspend fun all(kind: Kind): List<Item> {
+        val l = rawAll(kind)
+        if (!Store.isKids) return l
+        val bad = adultIds(kind)
+        return l.filter { it.categoryId !in bad && !Adult.name(it.categoryId) }
+    }
+
+    override suspend fun items(kind: Kind, categoryId: String): List<Item> {
+        if (Store.isKids && (categoryId in adultIds(kind) || Adult.name(categoryId))) return emptyList()
+        return rawItems(kind, categoryId)
     }
 
     override fun clear(kind: Kind?) {
@@ -94,4 +113,10 @@ class CachedSource(private val inner: Source, account: String) : Source by inner
         }
         inner.clear(kind)
     }
+}
+
+/** Carpetas para adultos (por su nombre). */
+object Adult {
+    private val WORDS = listOf("xxx", "adult", "+18", "18+", "porn", "erotic", "erótic")
+    fun name(n: String): Boolean = n.lowercase().let { l -> WORDS.any { l.contains(it) } }
 }

@@ -97,7 +97,7 @@ private fun MovieDetail(item: Item) {
     val progress = remember(changes) { Store.progress(item.key) }
     val fav = remember(changes) { Store.isFavorite(item) }
     fun play(start: Long) = nav.push(Screen.Player(PlayRequest(url = src.streamUrl(item), title = item.name, key = item.key,
-        image = item.image, isLive = false, startMs = start)))
+        image = item.image, isLive = false, startMs = start, askResume = false)))
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(details?.backdrop ?: item.image, Modifier.fillMaxSize())

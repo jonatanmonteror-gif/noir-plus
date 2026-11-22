@@ -172,9 +172,68 @@ object Store {
         get() = o.optInt("volume", 100)
         set(v) { o.put("volume", v.coerceIn(0, 150)); o.toString().let { runCatching { file.writeText(it) } } }
 
+    // ---------- Perfiles (cada uno con su «Continuar viendo» y Mi lista) ----------
+    data class Profile(val id: Int, val name: String, val kids: Boolean)
+
+    private fun extraProfiles(): List<Profile> {
+        val a = o.optJSONArray("profiles") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids")) } }
+            .filter { it.id > 0 }
+    }
+
+    private fun writeProfiles(list: List<Profile>) {
+        o.put("profiles", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids) })); save()
+    }
+
+    /** El principal (id 0, con los datos de siempre) y los demás. */
+    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false)) + extraProfiles()
+
+    var profileId: Int
+        get() = o.optInt("profile", 0).let { id -> if (id == 0 || extraProfiles().any { it.id == id }) id else 0 }
+        set(v) { o.put("profile", v); save() }
+
+    val profile: Profile get() = profiles().firstOrNull { it.id == profileId } ?: profiles().first()
+
+    /** Perfil infantil: sin Adultos ni carpetas +18. */
+    val isKids: Boolean get() = profile.kids
+
+    private fun pk(k: String): String = profileId.let { if (it == 0) k else "p${it}_$k" }
+
+    fun addProfile(name: String, kids: Boolean): Int {
+        val list = extraProfiles()
+        val id = (list.maxOfOrNull { it.id } ?: 0) + 1
+        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil $id" }.take(20), kids))
+        return id
+    }
+
+    fun updateProfile(id: Int, name: String, kids: Boolean) {
+        if (id == 0) { this.name = name; return }
+        writeProfiles(extraProfiles().map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }.take(20), kids = kids) else it })
+    }
+
+    fun deleteProfile(id: Int) {
+        if (id == 0) return
+        if (profileId == id) o.put("profile", 0)
+        o.remove("p${id}_favs"); o.remove("p${id}_history")
+        writeProfiles(extraProfiles().filter { it.id != id })
+    }
+
+    // ---------- Idioma por serie ----------
+    /** Pistas elegidas la última vez en una serie (por su nombre en VLC): audio y subtítulos ("off" = sin subtítulos). */
+    fun seriesTracks(parent: String): Pair<String?, String?>? =
+        o.optJSONObject("seriesTracks")?.optJSONObject(parent)?.let { Pair(it.optString("a").ifEmpty { null }, it.optString("t").ifEmpty { null }) }
+
+    fun setSeriesTrack(parent: String, audio: String? = null, text: String? = null) {
+        val all = o.optJSONObject("seriesTracks") ?: JSONObject().also { o.put("seriesTracks", it) }
+        val j = all.optJSONObject(parent) ?: JSONObject().also { all.put(parent, it) }
+        audio?.let { j.put("a", it) }
+        text?.let { j.put("t", it) }
+        runCatching { file.writeText(o.toString()) }
+    }
+
     // ---------- Continuar viendo ----------
     fun history(): List<Progress> {
-        val a = o.optJSONArray("history") ?: return emptyList()
+        val a = o.optJSONArray(pk("history")) ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Progress::fromJson) }
             .filter { it.duration <= 0 || it.fraction < 0.95f }
             .sortedByDescending { it.time }
@@ -185,25 +244,25 @@ object Store {
     fun saveProgress(p: Progress, notify: Boolean = false) {
         val list = history().filter { it.key != p.key && (p.parent == null || it.parent != p.parent) }.toMutableList()
         if (p.duration <= 0 || p.fraction < 0.95f) list.add(0, p)
-        o.put("history", JSONArray(list.take(60).map { it.toJson() }))
+        o.put(pk("history"), JSONArray(list.take(60).map { it.toJson() }))
         if (notify) save() else runCatching { file.writeText(o.toString()) }
     }
 
     fun removeProgress(key: String) {
-        o.put("history", JSONArray(history().filter { it.key != key }.map { it.toJson() })); save()
+        o.put(pk("history"), JSONArray(history().filter { it.key != key }.map { it.toJson() })); save()
         Sync.request()
     }
 
     // ---------- Mi lista ----------
     fun favorites(): List<Item> {
-        val a = o.optJSONArray("favs") ?: return emptyList()
+        val a = o.optJSONArray(pk("favs")) ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Item::fromJson) }
     }
     fun isFavorite(item: Item) = favorites().any { it.key == item.key }
     fun toggleFavorite(item: Item) {
         val l = favorites().toMutableList()
         if (l.removeAll { it.key == item.key }.not()) l.add(0, item)
-        o.put("favs", JSONArray(l.map { it.toJson() })); save()
+        o.put(pk("favs"), JSONArray(l.map { it.toJson() })); save()
         Sync.request()
     }
 
@@ -232,6 +291,6 @@ object Store {
     fun putStr(k: String, v: String) { o.put(k, v); save() }
     fun bool(k: String, def: Boolean): Boolean = o.optBoolean(k, def)
     fun putBool(k: String, v: Boolean) { o.put(k, v); save() }
-    fun replaceHistory(list: List<Progress>) { o.put("history", JSONArray(list.take(60).map { it.toJson() })); save() }
-    fun replaceFavorites(list: List<Item>) { o.put("favs", JSONArray(list.map { it.toJson() })); save() }
+    fun replaceHistory(list: List<Progress>) { o.put(pk("history"), JSONArray(list.take(60).map { it.toJson() })); save() }
+    fun replaceFavorites(list: List<Item>) { o.put(pk("favs"), JSONArray(list.map { it.toJson() })); save() }
 }
