@@ -35,7 +35,22 @@ fun SettingsScreen() {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 24.dp).widthIn(max = 820.dp)) {
         Text("Ajustes", color = Col.Text, fontSize = 34.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 18.dp))
+            modifier = Modifier.padding(bottom = 14.dp))
+        // Pestañas: se ve un grupo de ajustes cada vez
+        val tabs = SettingsTabs.all.filter { it != "Desarrollador" || com.noirplus.desktop.data.DeviceGate.admin.value }
+        var tab by SettingsTabs.current
+        if (tab !in tabs) tab = tabs.first()
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(50)).background(Col.Surface).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            tabs.forEach { t ->
+                val on = t == tab
+                Text(t, color = if (on) Color.Black else Col.Text.copy(alpha = 0.8f), fontSize = 13.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (on) Color.White else Color.Transparent)
+                        .clickable { tab = t }.pointerHoverIcon(PointerIcon.Hand).padding(vertical = 9.dp))
+            }
+        }
 
         if (com.noirplus.desktop.data.DeviceGate.admin.value) Card("Desarrollador · Aparatos") { DevicesAdmin() }
         Card("Perfiles") { ProfilesSettings() }
@@ -204,6 +219,7 @@ fun SettingsScreen() {
 
 @Composable
 private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
+    if (SettingsTabs.groupOf(title) != SettingsTabs.current.value) return
     Text(title.uppercase(), color = Col.Sub, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
         modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Col.Surface).padding(18.dp),
@@ -230,5 +246,19 @@ fun Seg(options: List<Pair<String, String>>, selectedOf: () -> String, onSelect:
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (s) Color.White else Color.Transparent)
                     .clickable { onSelect(v) }.pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 16.dp, vertical = 7.dp))
         }
+    }
+}
+
+/** Pestañas de Ajustes y qué recuadros van en cada una (se recuerda la última abierta). */
+object SettingsTabs {
+    val all = listOf("Cuenta", "Perfiles", "Reproductor", "Contenido", "Sincronización", "Desarrollador")
+    val current = mutableStateOf("Cuenta")
+    fun groupOf(title: String): String = when (title) {
+        "Perfiles" -> "Perfiles"
+        "Sincronización" -> "Sincronización"
+        "Reproducción", "Subtítulos", "Pantalla" -> "Reproductor"
+        "Valoraciones", "Al abrir Películas y Series", "Próximos estrenos", "Plataformas" -> "Contenido"
+        "Desarrollador · Aparatos" -> "Desarrollador"
+        else -> "Cuenta"
     }
 }

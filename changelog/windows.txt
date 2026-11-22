@@ -33,3 +33,5 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Reproductor: Audio y Subtítulos van juntos en un solo botón y un solo panel (teclas A o S).
 - Ajustes → Sincronización: ya no se enseña la dirección del servidor.
 - Desarrollador: en tus aparatos, Ajustes → «Desarrollador · Aparatos» enseña quién usa Noir+, desde dónde y te deja permitir o bloquear. Si alguien espera permiso, sale un aviso arriba.
+- Ajustes por pestañas (Cuenta, Perfiles, Reproductor, Contenido, Sincronización y Desarrollador): se ve un grupo cada vez y se recuerda la última.
+- Desarrollador: lista de aparatos más clara, agrupada (piden permiso, con permiso, bloqueados), con icono de tele, móvil u ordenador y botones más discretos.
