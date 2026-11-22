@@ -176,6 +176,7 @@ class XtreamSource(
             out
         }
         cats[kind] = list
+        CatNames.put(kind, list)
         return list
     }
 
@@ -223,6 +224,8 @@ class XtreamSource(
     }
 
     override suspend fun all(kind: Kind): List<Item> {
+        // Perfil infantil: hacen falta los nombres de las carpetas para quitar las de adultos
+        if (Repo.prefs.isKids && cats[kind] == null) runCatching { categories(kind) }
         allCache[kind]?.let { return it }
         val text = cachedGet("${kind.name}-all", api("&action=${listAction(kind)}"))
         val list = withContext(Dispatchers.Default) { parseItems(kind, text) }

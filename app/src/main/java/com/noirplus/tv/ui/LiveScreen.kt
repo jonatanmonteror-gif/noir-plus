@@ -96,7 +96,7 @@ fun LiveContent() {
     val favKeys = remember(favs) { favs.map { it.key }.toSet() }
     val idx = index
     val folders = remember(idx) {
-        listOf(FAV to "★  Favoritos", MPLUS to "Movistar+") + (idx?.themes ?: emptyList()).map { it.id to it.label }
+        listOf(FAV to "★  Favoritos", MPLUS to "Movistar+") + (idx?.themes ?: emptyList()).filter { !(prefs.isKids && it.id == "adult") }.map { it.id to it.label }
     }
     // Al entrar en Directo se abre siempre la carpeta Movistar+
     var selected by rememberSaveable { mutableStateOf<String?>(MPLUS) }

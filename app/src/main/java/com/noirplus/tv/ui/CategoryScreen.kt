@@ -146,7 +146,64 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
+        if (d.compact) {
+            // Móvil: el título entero en su línea y debajo el buscador con iconos sencillos (sin círculos)
+            Column(Modifier.fillMaxWidth().padding(start = d.edge - 10.dp, end = d.edge - 6.dp, top = 6.dp, bottom = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).clickable { nav.pop() },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Atrás", tint = Col.Text, modifier = Modifier.size(22.dp)) }
+                    Text(
+                        buildAnnotatedString {
+                            append(pretty.main)
+                            pretty.year?.let { withStyle(SpanStyle(fontSize = 14.sp, color = Col.Sub)) { append("  ($it)") } }
+                        },
+                        fontFamily = InterDisplay, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Col.Text,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 26.sp, modifier = Modifier.weight(1f).padding(start = 2.dp),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(Col.Surface2).padding(start = 14.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Search, null, tint = Col.Sub, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1f)) {
+                            if (query.isEmpty()) Text("Buscar", color = Col.Sub, fontSize = 14.sp, maxLines = 1)
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = Col.Text, fontSize = 14.sp, fontFamily = Inter),
+                                cursorBrush = SolidColor(Col.Text),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                                modifier = Modifier.fillMaxWidth().focusRequester(fieldFr),
+                            )
+                        }
+                        if (query.isNotEmpty()) Box(
+                            Modifier.size(30.dp).clip(CircleShape).clickable { query = ""; keyboard?.hide() },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.Close, "Borrar", tint = Col.Sub, modifier = Modifier.size(16.dp)) }
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPlainIcons provides true) {
+                        if (canGenre) {
+                            Spacer(Modifier.width(4.dp))
+                            GenreButton(genres, Tmdb.genreNames(kind)) { g -> genresRaw = g.joinToString(",") }
+                        }
+                        if (canFilter) {
+                            Spacer(Modifier.width(2.dp))
+                            PlatformButton(platforms, Platforms.main) { p -> platformsRaw = Platforms.main.filter { it in p }.joinToString("|") }
+                        }
+                        Spacer(Modifier.width(2.dp))
+                        ColumnsButton(cols) { cols = it; prefs.gridCols = it }
+                    }
+                }
+            }
+        } else Row(
             Modifier.fillMaxWidth().padding(start = d.edge - 4.dp, end = d.edge - 4.dp, top = 14.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -139,6 +139,55 @@ class Prefs(ctx: Context) {
         get() = s("name")
         set(v) { sp.edit().putString("name", v.trim()).apply(); bump() }
 
+    // ---------- Perfiles (cada uno con su «Continuar viendo», Mi lista y valoraciones) ----------
+    data class Profile(val id: Int, val name: String, val kids: Boolean)
+
+    private fun extraProfiles(): List<Profile> = runCatching {
+        val a = JSONArray(sp.getString("profiles", "[]") ?: "[]")
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids")) } }
+            .filter { it.id > 0 }
+    }.getOrDefault(emptyList())
+
+    private fun writeProfiles(list: List<Profile>) {
+        val a = JSONArray()
+        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids)) }
+        sp.edit().putString("profiles", a.toString()).apply(); bump()
+    }
+
+    /** El principal (id 0, usa los datos de siempre) y los demás. */
+    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false)) + extraProfiles()
+
+    var profileId: Int
+        get() = sp.getInt("profile", 0).let { id -> if (id == 0 || extraProfiles().any { it.id == id }) id else 0 }
+        set(v) { sp.edit().putInt("profile", v).apply(); unlocked = false; bump() }
+
+    val profile: Profile get() = profiles().firstOrNull { it.id == profileId } ?: profiles().first()
+
+    /** Perfil infantil: sin Adultos, sin carpetas con PIN y sin carpetas +18. */
+    val isKids: Boolean get() = profile.kids
+
+    /** Clave de los datos propios de cada perfil (el principal usa las de siempre, sin migrar nada). */
+    private fun pk(k: String): String = profileId.let { if (it == 0) k else "p${it}_$k" }
+
+    fun addProfile(name: String, kids: Boolean): Int {
+        val list = extraProfiles()
+        val id = (list.maxOfOrNull { it.id } ?: 0) + 1
+        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil $id" }.take(20), kids))
+        return id
+    }
+
+    fun updateProfile(id: Int, name: String, kids: Boolean) {
+        if (id == 0) { this.name = name; return }
+        writeProfiles(extraProfiles().map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }.take(20), kids = kids) else it })
+    }
+
+    fun deleteProfile(id: Int) {
+        if (id == 0) return
+        if (profileId == id) profileId = 0
+        sp.edit().remove("p${id}_favs").remove("p${id}_history").remove("p${id}_ratings").apply()
+        writeProfiles(extraProfiles().filter { it.id != id })
+    }
+
     // ---------- Subtítulos ----------
     /** Retardo en ms (−2000…+2000). Positivo = salen más tarde. */
     var subDelayMs: Int
@@ -199,7 +248,7 @@ class Prefs(ctx: Context) {
 
     // ---------- Valoraciones propias ----------
     fun ratings(): List<Rating> {
-        val a = readArr("ratings")
+        val a = readArr(pk("ratings"))
         return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Rating.fromJson(it) } }.sortedByDescending { it.time }
     }
 
@@ -210,14 +259,14 @@ class Prefs(ctx: Context) {
         list.add(0, r)
         val arr = JSONArray()
         list.take(500).forEach { arr.put(it.toJson()) }
-        sp.edit().putString("ratings", arr.toString()).apply(); bump()
+        sp.edit().putString(pk("ratings"), arr.toString()).apply(); bump()
         Sync.request()
     }
 
     fun removeRating(key: String) {
         val arr = JSONArray()
         ratings().filter { it.key != key }.forEach { arr.put(it.toJson()) }
-        sp.edit().putString("ratings", arr.toString()).apply(); bump()
+        sp.edit().putString(pk("ratings"), arr.toString()).apply(); bump()
         Sync.request()
     }
 
@@ -251,6 +300,7 @@ class Prefs(ctx: Context) {
     fun visible(kind: Kind, catId: String): Boolean {
         val k = "${kind.name}:$catId"
         if (k in hidden) return false
+        if (isKids && (k in locked || CatNames.adult(kind, catId))) return false
         if (k in locked && !(unlocked || pin.isEmpty())) return false
         return true
     }
@@ -276,7 +326,7 @@ class Prefs(ctx: Context) {
 
     // ---------- Favoritos ("Mi lista") ----------
     fun favorites(): List<Item> {
-        val a = readArr("favs")
+        val a = readArr(pk("favs"))
         return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Item.fromJson(it) } }
     }
 
@@ -288,7 +338,7 @@ class Prefs(ctx: Context) {
         if (!existed) list.add(0, item)
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
-        sp.edit().putString("favs", arr.toString()).apply()
+        sp.edit().putString(pk("favs"), arr.toString()).apply()
         bump()
         Sync.request()
         return !existed
@@ -296,7 +346,7 @@ class Prefs(ctx: Context) {
 
     // ---------- Continuar viendo ----------
     fun history(): List<Progress> {
-        val a = readArr("history")
+        val a = readArr(pk("history"))
         return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Progress.fromJson(it) } }
             .sortedByDescending { it.time }
     }
@@ -307,7 +357,7 @@ class Prefs(ctx: Context) {
     private fun writeHistory(list: List<Progress>) {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
-        sp.edit().putString("history", arr.toString()).apply()
+        sp.edit().putString(pk("history"), arr.toString()).apply()
         bump()
     }
 
@@ -331,12 +381,12 @@ class Prefs(ctx: Context) {
 
     fun replaceFavorites(list: List<Item>) {
         val arr = JSONArray(); list.forEach { arr.put(it.toJson()) }
-        sp.edit().putString("favs", arr.toString()).apply(); bump()
+        sp.edit().putString(pk("favs"), arr.toString()).apply(); bump()
     }
 
     fun replaceRatings(list: List<Rating>) {
         val arr = JSONArray(); list.take(500).forEach { arr.put(it.toJson()) }
-        sp.edit().putString("ratings", arr.toString()).apply(); bump()
+        sp.edit().putString(pk("ratings"), arr.toString()).apply(); bump()
     }
 
     fun replaceHistory(list: List<Progress>) = writeHistory(list.take(60))
@@ -370,4 +420,15 @@ class Prefs(ctx: Context) {
     var liveView: String
         get() = sp.getString("liveViewMode", "list") ?: "list"
         set(v) { sp.edit().putString("liveViewMode", v).apply(); bump() }
+}
+
+/** Nombres de las carpetas del proveedor, para reconocer las de adultos en el perfil infantil. */
+object CatNames {
+    private val m = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val WORDS = listOf("xxx", "adult", "+18", "18+", "porn", "erotic", "erótic")
+    fun put(kind: Kind, list: List<Category>) { list.forEach { m["${kind.name}:${it.id}"] = it.name } }
+    fun adult(kind: Kind, id: String): Boolean {
+        val n = (m["${kind.name}:$id"] ?: id).lowercase()
+        return WORDS.any { n.contains(it) }
+    }
 }

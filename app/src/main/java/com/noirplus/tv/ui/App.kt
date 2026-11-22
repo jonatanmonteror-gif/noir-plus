@@ -104,6 +104,8 @@ fun App() {
     val nav = remember {
         // Si veníamos de ver un tráiler y la tele cerró la app, se vuelve a donde estabas
         val back = if (Repo.prefs.hasAccount()) ResumePoint.take() else null
+        // Volviendo de un tráiler no se vuelve a preguntar quién está viendo
+        if (back != null) ProfileGate.asked = true
         // Sin pantalla de saludo: se entra directo al inicio
         if (Repo.prefs.hasAccount()) Repo.prefs.lastVisit = System.currentTimeMillis()
         Nav(back?.first() ?: if (Repo.prefs.hasAccount()) Screen.Main else Screen.Setup).also { n ->
@@ -195,6 +197,9 @@ fun App() {
             if (top == Screen.Main) WhatsNewAfterUpdate()
             if (top == Screen.Main) NewEpisodeNotice()
             CrashNotice()
+            // Varios perfiles: al abrir la app se elige quién está viendo
+            var gate by remember { mutableStateOf(!ProfileGate.asked && Repo.prefs.hasAccount() && Repo.prefs.profiles().size > 1) }
+            if (gate && top == Screen.Main) WhoIsWatching { ProfileGate.asked = true; gate = false }
         }
     }
 }

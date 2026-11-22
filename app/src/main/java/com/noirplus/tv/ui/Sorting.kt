@@ -61,8 +61,20 @@ val SortIcon: ImageVector = materialIcon(name = "Filled.Sort") {
     }
 }
 
+/** Iconos sin círculo de fondo (cabecera del móvil); el círculo blanco solo marca un filtro puesto. */
+val LocalPlainIcons = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun RoundIconButton(icon: ImageVector, desc: String, active: Boolean = false, onClick: () -> Unit) {
+    if (LocalPlainIcons.current) {
+        Focusable(Modifier.size(38.dp), shape = CircleShape, focusScale = 1f, onClick = onClick) { _ ->
+            Box(
+                Modifier.matchParentSize().background(if (active) Color.White else Color.Transparent),
+                contentAlignment = Alignment.Center,
+            ) { Icon(icon, desc, tint = if (active) Color.Black else Col.Text.copy(alpha = 0.9f), modifier = Modifier.size(21.dp)) }
+        }
+        return
+    }
     Focusable(Modifier.size(34.dp), shape = CircleShape, focusScale = 1.12f, onClick = onClick) { focused ->
         Box(
             Modifier.matchParentSize().background(if (active || focused) Color.White else Color.White.copy(alpha = 0.14f)),

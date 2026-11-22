@@ -13,6 +13,8 @@ object Memo {
     @Suppress("UNCHECKED_CAST")
     fun <T> get(key: String): T? = synchronized(m) { m[key] as T? }
     fun put(key: String, v: Any?) { synchronized(m) { m[key] = v } }
+    /** Al cambiar de perfil: que nada de lo de antes se quede a la vista. */
+    fun clear() { synchronized(m) { m.clear() } }
 }
 
 @Composable

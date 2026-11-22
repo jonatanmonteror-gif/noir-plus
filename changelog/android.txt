@@ -15,3 +15,6 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Sin la pantalla de saludo («Buenas tardes, …»): la app entra directa al inicio, en la tele y en el móvil.
 - Noir+ 2.0: la versión estable, con todo lo que necesitas. Al actualizar verás la bienvenida con lo más importante.
 - Móvil, ficha: sin el botón Info; la información se ve siempre entera y quedan centrados Mi lista, Reproducir y Tráiler.
+- Perfiles: cada persona con su propio «Continuar viendo», Mi lista y valoraciones. Se crean en Ajustes → Perfiles y, si hay más de uno, al abrir la app sale «¿Quién está viendo?».
+- Perfil infantil: no ve la temática Adultos, ni las carpetas protegidas con PIN, ni las carpetas +18. Para salir de él a otro perfil se pide el PIN.
+- Móvil, «Ver todo»: cabecera nueva, con el título entero en su línea y debajo el buscador siempre a mano y los filtros como iconos sencillos.

@@ -70,7 +70,8 @@ object Sync {
         request(0)
     }
 
-    fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null
+    /** Solo el perfil principal se sincroniza (los demás se quedan en este aparato). */
+    fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null && prefs.profileId == 0
 
     private fun identity() = SyncCore.identity(prefs.type, prefs.server, prefs.user, prefs.pass, prefs.m3u)
 

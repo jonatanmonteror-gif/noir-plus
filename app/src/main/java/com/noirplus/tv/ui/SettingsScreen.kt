@@ -112,6 +112,8 @@ fun SettingsContent() {
     var nameEdit by remember { mutableStateOf(prefs.name) }
     var pinDialog by remember { mutableStateOf<String?>(null) } // "set", "unlock", "remove"
     var nameDialog by remember { mutableStateOf(false) }
+    var profDialog by remember { mutableStateOf<Int?>(null) } // id del perfil, -1 = nuevo
+    var whoOpen by remember { mutableStateOf(false) }
     var syncDialog by remember { mutableStateOf<String?>(null) } // "url", "name"
     var notesList by remember { mutableStateOf<List<com.noirplus.tv.data.Updater.Notes>?>(null) }
     LaunchedEffect(Unit) { Sync.request(0) }
@@ -196,24 +198,24 @@ fun SettingsContent() {
         ) {
             if (changes < 0) Spacer(Modifier)
 
-            Section("Perfil") {
-                if (d.tv) {
-                    // En la tele: se abre una ventanita con el teclado ya preparado
-                    LinkRow("Tu nombre", prefs.name.ifBlank { "Sin poner" }, key = "set-name") { nameDialog = true }
-                } else SettingRow("Tu nombre", "Se usa para el saludo de Inicio.") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = nameEdit, onValueChange = { nameEdit = it }, singleLine = true,
-                            modifier = Modifier.weight(1f), colors = fieldColors(),
-                        )
-                        if (nameEdit.trim() != prefs.name) {
-                            ActionButton("Guardar", primary = true, modifier = Modifier.padding(start = 8.dp)) { prefs.name = nameEdit }
+            Section("Perfiles") {
+                Column {
+                    if (prefs.isKids) {
+                        LinkRow("Cambiar de perfil", prefs.profile.name, key = "prof-switch") { whoOpen = true }
+                    } else {
+                        prefs.profiles().forEach { p ->
+                            LinkRow(p.name, listOfNotNull(
+                                "En uso".takeIf { p.id == prefs.profileId }, "Infantil".takeIf { p.kids }, "Principal".takeIf { p.id == 0 },
+                            ).joinToString(" · "), key = "prof-${p.id}") { profDialog = p.id }
                         }
+                        if (prefs.profiles().size < 6) LinkRow("Añadir perfil", key = "prof-add") { profDialog = -1 }
+                        if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { whoOpen = true }
                     }
                 }
+                Note("Cada perfil tiene su propio «Continuar viendo», Mi lista y valoraciones. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Solo el principal se sincroniza con tus otros aparatos.")
             }
 
-            Section("Cuenta") {
+            if (!prefs.isKids) Section("Cuenta") {
                 Column {
                     Text(if (prefs.type == "xtream") "Xtream Codes · ${prefs.user}" else "Lista M3U", color = Col.Text, fontSize = 14.sp,
                         fontWeight = FontWeight.Medium)
@@ -229,7 +231,7 @@ fun SettingsContent() {
                 }
             }
 
-            Section("Sincronización") {
+            if (!prefs.isKids) Section("Sincronización") {
                 val sv = Sync.version.intValue
                 Note("Recuerda lo que has visto, Mi lista, tus valoraciones y algunos ajustes entre la tele, el móvil y Windows con la misma cuenta. Se guarda en tu propio servidor.")
                 Column {
@@ -336,7 +338,7 @@ fun SettingsContent() {
                 LinkRow("Borrar «Continuar viendo»", key = "set-clearh") { prefs.clearHistory() }
             }
 
-            Section("Contenido y control parental") {
+            if (!prefs.isKids) Section("Contenido y control parental") {
                 Column {
                     LinkRow("Ocultar y proteger carpetas", key = "set-folders") { nav.push(Screen.Folders) }
                     if (prefs.pin.isEmpty()) {
@@ -404,6 +406,8 @@ fun SettingsContent() {
                 onCancel = { syncDialog = null }) { Sync.setUrl(it); syncDialog = null }
             else NameDialog(Sync.deviceName, title = "Nombre de este aparato", maxLen = 40, onCancel = { syncDialog = null }) { Sync.deviceName = it; syncDialog = null }
         }
+        profDialog?.let { id -> ProfileDialog(id) { profDialog = null } }
+        if (whoOpen) WhoIsWatching { whoOpen = false }
         if (nameDialog) NameDialog(prefs.name, onCancel = { nameDialog = false }) { prefs.name = it; nameEdit = it; nameDialog = false }
         pinDialog?.let { mode ->
             PinDialog(
@@ -508,3 +512,48 @@ private fun QuickToggle(label: String, k: String) {
     ChoiceRow(label, listOf("Botón", "En la ruedita"), if (on) 0 else 1, "q-$k") { prefs.setQuick(k, it == 0) }
 }
 
+
+/** Editar (o crear, con id −1) un perfil: nombre, infantil, usarlo o borrarlo. */
+@Composable
+private fun ProfileDialog(id: Int, onClose: () -> Unit) {
+    val prefs = Repo.prefs
+    val cur = prefs.profiles().firstOrNull { it.id == id }
+    var name by remember { mutableStateOf(cur?.name?.takeIf { id != 0 || prefs.name.isNotBlank() } ?: "") }
+    var kids by remember { mutableStateOf(cur?.kids ?: false) }
+    var confirmDel by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler { onClose() }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 420.dp).padding(16.dp).clip(RoundedCornerShape(16.dp)).background(Col.Surface2).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(if (cur == null) "Nuevo perfil" else "Perfil", color = Col.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = name, onValueChange = { name = it.take(20) }, singleLine = true, placeholder = { Text("Nombre", color = Col.Sub) },
+                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
+                modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
+            )
+            if (id != 0) ChoiceRow("Perfil infantil", listOf("Sí", "No"), if (kids) 0 else 1, "prof-kids") { kids = it == 0 }
+            if (confirmDel) {
+                Text("Se borrarán su «Continuar viendo», Mi lista y valoraciones. No se puede deshacer.", color = Col.Sub, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DialogButton("Borrar", primary = true, modifier = Modifier.weight(1f)) { prefs.deleteProfile(id); Memo.clear(); onClose() }
+                    DialogButton("Cancelar", modifier = Modifier.weight(1f)) { confirmDel = false }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DialogButton("Guardar", primary = true, modifier = Modifier.weight(1f)) {
+                        if (cur == null) prefs.addProfile(name, kids) else prefs.updateProfile(id, name, kids)
+                        if (id == prefs.profileId) Memo.clear()
+                        onClose()
+                    }
+                    DialogButton("Cancelar", modifier = Modifier.weight(1f)) { onClose() }
+                }
+                if (cur != null && (id != prefs.profileId || id != 0)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (id != prefs.profileId) DialogButton("Usar este perfil", modifier = Modifier.weight(1f)) { switchProfile(id); onClose() }
+                    if (id != 0) DialogButton("Borrar perfil", modifier = Modifier.weight(1f)) { confirmDel = true }
+                }
+            }
+        }
+    }
+}
