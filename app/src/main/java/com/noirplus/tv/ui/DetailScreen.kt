@@ -324,7 +324,7 @@ private fun MovieDetail(item: Item) {
         nav.push(
             Screen.Player(
                 PlayRequest(url = src.streamUrl(item), title = item.name, key = item.key, image = item.image,
-                    isLive = false, startMs = start)
+                    isLive = false, startMs = start, askResume = false)
             )
         )
     }

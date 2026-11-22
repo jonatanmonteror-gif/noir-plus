@@ -416,6 +416,23 @@ class Prefs(ctx: Context) {
         sp.edit().putString("mplusPicks", o.toString()).apply(); bump()
     }
 
+    // ---------- Idioma por serie ----------
+    /** Audio y subtítulos elegidos la última vez en una serie: (idioma de audio, idioma de subtítulos u "off"). */
+    fun seriesTracks(parent: String): Pair<String?, String?>? = runCatching {
+        val o = JSONObject(sp.getString("seriesTracks", "{}") ?: "{}").optJSONObject(parent) ?: return null
+        Pair(o.optString("a").ifEmpty { null }, o.optString("t").ifEmpty { null })
+    }.getOrNull()
+
+    fun setSeriesTrack(parent: String, audio: String? = null, text: String? = null) {
+        val all = runCatching { JSONObject(sp.getString("seriesTracks", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val o = all.optJSONObject(parent) ?: JSONObject()
+        audio?.let { o.put("a", it) }
+        text?.let { o.put("t", it) }
+        all.put(parent, o)
+        // Sin bump(): no hace falta redibujar nada
+        sp.edit().putString("seriesTracks", all.toString()).apply()
+    }
+
     /** Canales en lista ("list", de entrada) o en cajas ("grid"). */
     var liveView: String
         get() = sp.getString("liveViewMode", "list") ?: "list"

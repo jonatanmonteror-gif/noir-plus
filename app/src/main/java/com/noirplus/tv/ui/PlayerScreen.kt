@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -148,6 +149,8 @@ fun PlayerScreen(req: PlayRequest) {
     var gestureLevel by remember { mutableFloatStateOf(0f) }
     var gestureTick by remember { mutableIntStateOf(0) }
     val startApplied = remember { booleanArrayOf(false) }
+    // «¿Seguir viendo?»: posición guardada mientras se pregunta (0 = no se pregunta)
+    var askResume by remember { mutableStateOf(0L) }
     val backConsumed = remember { booleanArrayOf(false) }
     val viewRef = remember { arrayOfNulls<PlayerView>(1) }
     val panelFr = remember { FocusRequester() }
@@ -248,6 +251,8 @@ fun PlayerScreen(req: PlayRequest) {
 
     fun handleKey(ev: KeyEvent): Boolean {
         val down = ev.action == KeyEvent.ACTION_DOWN
+        // Preguntando «¿Seguir viendo?»: el mando va a los botones
+        if (askResume > 0) return false
         // Con el panel de opciones abierto, el mando lo controla Compose (Atrás lo cierra).
         if (panelOpen) {
             if (ev.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -399,13 +404,24 @@ fun PlayerScreen(req: PlayRequest) {
     LaunchedEffect(url) {
         error = null
         cues = emptyList()
+        // Idioma de audio y subtítulos que elegiste la última vez en esta serie
+        if (!cur.isLive) cur.parent?.let { prefs.seriesTracks(it) }?.let { (a, t) ->
+            val b = exo.trackSelectionParameters.buildUpon().clearOverrides()
+            if (a != null) b.setPreferredAudioLanguages(a, "es", "spa")
+            if (t == "off") b.setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, true)
+            else if (t != null) b.setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, false).setPreferredTextLanguages(t)
+            exo.trackSelectionParameters = b.build()
+        }
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
+        var ask = false
         if (!startApplied[0]) {
             startApplied[0] = true
-            if (!cur.isLive && cur.startMs > 0) exo.seekTo(cur.startMs)
+            if (!cur.isLive && cur.startMs > 0) {
+                if (cur.askResume) { askResume = cur.startMs; ask = true } else exo.seekTo(cur.startMs)
+            }
         }
-        exo.playWhenReady = true
+        exo.playWhenReady = !ask
     }
 
     LaunchedEffect(infoVisible, index) {
@@ -753,6 +769,33 @@ fun PlayerScreen(req: PlayRequest) {
             }
         }
 
+        // ¿Seguir viendo? (continuar donde lo dejaste o empezar de cero)
+        if (askResume > 0) {
+            val at = askResume
+            fun go(fromStart: Boolean) {
+                if (!fromStart) exo.seekTo(at)
+                askResume = 0L
+                exo.playWhenReady = true
+            }
+            val resumeFr = remember { FocusRequester() }
+            LaunchedEffect(Unit) { delay(150); runCatching { resumeFr.requestFocus() } }
+            androidx.activity.compose.BackHandler { go(false) }
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pointerInput(Unit) { detectTapGestures { } })
+            Column(
+                Modifier.align(Alignment.Center).padding(24.dp).clip(RoundedCornerShape(16.dp))
+                    .background(Col.Surface.copy(alpha = 0.96f)).padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("¿Seguir viendo?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(cur.title, color = Col.Sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp).widthIn(max = 360.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionButton("Continuar desde ${clock(at)}", primary = true, focusRequester = resumeFr) { go(false) }
+                    ActionButton("Desde el principio") { go(true) }
+                }
+            }
+        }
+
         // Siguiente episodio
         if (nextCountdown >= 0) {
             val n = nextRequest()
@@ -825,10 +868,10 @@ fun PlayerScreen(req: PlayRequest) {
                     Text("Todo está como botón en pantalla. Puedes cambiarlo en Ajustes → Reproductor.", color = Col.Sub, fontSize = 12.sp)
                 }
                 if (section("audio", "Audio")) {
-                    TrackChoices(exo, MC.TRACK_TYPE_AUDIO, tracksTick, allowOff = false, focus = fr())
+                    TrackChoices(exo, MC.TRACK_TYPE_AUDIO, tracksTick, allowOff = false, focus = fr()) { l -> cur.parent?.let { prefs.setSeriesTrack(it, audio = l) } }
                 }
                 if (section("cc", "Subtítulos")) {
-                    TrackChoices(exo, MC.TRACK_TYPE_TEXT, tracksTick, allowOff = true, focus = fr())
+                    TrackChoices(exo, MC.TRACK_TYPE_TEXT, tracksTick, allowOff = true, focus = fr()) { l -> cur.parent?.let { prefs.setSeriesTrack(it, text = l ?: "off") } }
                 }
                 if (section("subopts", "Opciones de subtítulos")) {
                     Text("Retardo", color = Col.Sub, fontSize = 12.sp)
@@ -973,7 +1016,7 @@ private fun trackName(f: androidx.media3.common.Format, i: Int): String {
 /** Lista de pistas (subtítulos o audio) del vídeo actual, con la elegida marcada. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun TrackChoices(exo: ExoPlayer, type: Int, tick: Int, allowOff: Boolean, focus: FocusRequester?) {
+private fun TrackChoices(exo: ExoPlayer, type: Int, tick: Int, allowOff: Boolean, focus: FocusRequester?, onPick: (String?) -> Unit = {}) {
     val groups = remember(tick) { exo.currentTracks.groups.filter { it.type == type } }
     val disabled = remember(tick) { exo.trackSelectionParameters.disabledTrackTypes.contains(type) }
     val anySelected = groups.any { g -> (0 until g.length).any { g.isTrackSelected(it) } }
@@ -989,6 +1032,7 @@ private fun TrackChoices(exo: ExoPlayer, type: Int, tick: Int, allowOff: Boolean
         if (allowOff) {
             TrackRow("Desactivados", selected = disabled || !anySelected, focus = first.also { first = null }) {
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, true).build()
+                onPick(null)
             }
         }
         options.forEach { (g, i, name) ->
@@ -997,6 +1041,7 @@ private fun TrackChoices(exo: ExoPlayer, type: Int, tick: Int, allowOff: Boolean
                     .setTrackTypeDisabled(type, false)
                     .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i))
                     .build()
+                g.getTrackFormat(i).language?.takeIf { it.isNotBlank() && it != "und" }?.let { onPick(it) }
             }
         }
     }
@@ -1055,3 +1100,11 @@ private fun playError(e: PlaybackException): String {
 
 /** Velocidades del avance continuo de la tele (segundos por cada segundo). */
 private val SCAN_STEPS = longArrayOf(10, 20, 50, 100, 200, 300)
+
+
+/** Tiempo como 12:34 o 1:02:03. */
+private fun clock(ms: Long): String {
+    val t = ms / 1000
+    return if (t >= 3600) String.format("%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+    else String.format("%d:%02d", t / 60, t % 60)
+}

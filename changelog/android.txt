@@ -18,3 +18,5 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Perfiles: cada persona con su propio «Continuar viendo», Mi lista y valoraciones. Se crean en Ajustes → Perfiles y, si hay más de uno, al abrir la app sale «¿Quién está viendo?».
 - Perfil infantil: no ve la temática Adultos, ni las carpetas protegidas con PIN, ni las carpetas +18. Para salir de él a otro perfil se pide el PIN.
 - Móvil, «Ver todo»: cabecera nueva, con el título entero en su línea y debajo el buscador siempre a mano y los filtros como iconos sencillos.
+- Reproductor: al volver a algo que dejaste a medias pregunta «¿Seguir viendo?», con «Continuar desde …» o «Desde el principio» (en la ficha de una película ya lo eliges con sus botones, así que ahí no vuelve a preguntar).
+- Reproductor: cada serie recuerda el idioma de audio y los subtítulos que elegiste, y los pone solos en los siguientes capítulos.
