@@ -43,7 +43,7 @@ fun main() {
                 size = androidx.compose.ui.unit.DpSize(1440.dp, 900.dp),
             )
             Window(
-                onCloseRequest = ::exitApplication,
+                onCloseRequest = { com.noirplus.desktop.ui.quitApp() },
                 state = state,
                 title = "Noir+",
                 icon = painterResource("icon.png"),

@@ -188,6 +188,12 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         val r = req
         if (r.isLive || length <= 0 || time < 5000) return
         Store.saveProgress(Progress(r.key, r.title, r.image, r.url, time, length, System.currentTimeMillis(), r.parent), notify)
+        // Mientras ves algo, el punto por donde vas se sube cada minuto para seguir en otro aparato
+        val now = System.currentTimeMillis()
+        if (notify || now - PlayerHost.lastPush > 60_000) {
+            PlayerHost.lastPush = now
+            com.noirplus.desktop.data.Sync.request(500)
+        }
     }
 
     fun load(r: PlayRequest) {
@@ -219,6 +225,11 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         req = nr
         load(nr)
         toast = ch.name
+    }
+
+    DisposableEffect(Unit) {
+        PlayerHost.beforeExit = { saveProgress(notify = true) }
+        onDispose { PlayerHost.beforeExit = null }
     }
 
     fun exit() {

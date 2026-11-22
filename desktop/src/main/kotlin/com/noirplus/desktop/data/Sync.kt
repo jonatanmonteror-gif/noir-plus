@@ -148,6 +148,17 @@ object Sync {
         }
     }
 
+    /** Sincroniza ya y espera a que termine (como mucho [timeoutMs]); para antes de cerrar. */
+    fun flush(timeoutMs: Long) {
+        if (!active()) return
+        pending?.cancel()
+        runCatching {
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { syncNow() }
+            }
+        }
+    }
+
     private suspend fun syncNow() = lock.withLock {
         val (id, token) = identity() ?: return@withLock
         val sections = SECTIONS.filter { section(it) || it == "settings" }

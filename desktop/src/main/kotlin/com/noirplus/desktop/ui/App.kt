@@ -189,7 +189,7 @@ private fun Sidebar(nav: Nav) {
             val ws = com.noirplus.desktop.LocalWindowState.current
             Row(Modifier.padding(start = 4.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 NavMini(Icons.Filled.Minimize, "Minimizar") { ws.isMinimized = true }
-                NavMini(Icons.Filled.Close, "Salir") { kotlin.system.exitProcess(0) }
+                NavMini(Icons.Filled.Close, "Salir") { quitApp() }
             }
         }
         Text("v${BuildInfo.DISPLAY}", color = Col.Sub.copy(alpha = 0.5f), fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, top = 10.dp))
@@ -295,4 +295,14 @@ object PlayerHost {
         private set
     fun open(r: com.noirplus.desktop.data.PlayRequest) { req = r; mini = false; session++ }
     fun close() { req = null; mini = false; com.noirplus.desktop.data.Sync.request(800) }
+    var lastPush = 0L
+    /** Lo pone el reproductor: guarda por dónde vas antes de cerrar Noir+. */
+    var beforeExit: (() -> Unit)? = null
+}
+
+/** Cerrar Noir+: guarda lo que estabas viendo y lo sube al servidor (máx. 4 s) antes de salir. */
+fun quitApp(): Nothing {
+    runCatching { PlayerHost.beforeExit?.invoke() }
+    com.noirplus.desktop.data.Sync.flush(4000)
+    kotlin.system.exitProcess(0)
 }
