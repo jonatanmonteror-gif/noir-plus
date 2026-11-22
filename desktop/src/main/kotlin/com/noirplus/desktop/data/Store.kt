@@ -95,7 +95,8 @@ object Store {
         set(v) { o.put("subScale", v.coerceIn(30, 200)); save() }
 
     /** ¿Esta opción del reproductor va como botón en pantalla? (si no, va dentro de la ruedita). Por defecto, todo en la ruedita. */
-    fun quick(k: String): Boolean = o.optJSONObject("quick")?.optBoolean(k, false) ?: false
+    /** Botones rápidos del reproductor: audio, subtítulos y velocidad vienen puestos de entrada (como en la tele y el móvil). */
+    fun quick(k: String): Boolean = (o.optJSONObject("quick")?.takeIf { it.has(k) }?.optBoolean(k)) ?: (k in setOf("audio", "cc", "speed"))
     fun setQuick(k: String, v: Boolean) {
         val q = o.optJSONObject("quick") ?: JSONObject().also { o.put("quick", it) }
         q.put(k, v); save()

@@ -542,7 +542,8 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                     OptionsPanel(m, video, req.parent.takeIf { !req.isLive }, speed, { speed = it; video.mp.controls().setRate(it) }, format, { format = it },
                         // Los cambios de estilo se aplican al cerrar el panel (una sola vez, no con cada toque)
                         onStyle = { styleDirty = true },
-                        Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = 110.dp))
+                        // Por encima de la barra de tiempo y de los botones (antes se montaba encima)
+                        Modifier.align(Alignment.BottomEnd).padding(end = 28.dp, bottom = if (!req.isLive && length > 0) 170.dp else 110.dp, top = 90.dp))
                 }
             }
         }
@@ -627,7 +628,7 @@ private fun OptionsPanel(
     val expanded = remember(sec) { mutableStateMapOf<String, Boolean>() }
     val keys = remember(sec, changes) { if (all) QuickOptions.filter { !Store.quick(it.first) } else QuickOptions.filter { it.first == sec } }
     Column(
-        modifier.width(if (sec == "subopts" || sec == "all") 440.dp else 340.dp).heightIn(max = 600.dp)
+        modifier.width(if (sec == "subopts" || sec == "all") 440.dp else 340.dp).heightIn(max = 520.dp)
             .clip(RoundedCornerShape(16.dp)).background(Color(0x99161618))
             .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
             .verticalScroll(rememberScrollState()).padding(12.dp),

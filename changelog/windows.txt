@@ -23,3 +23,6 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Reproductor: cada serie recuerda el audio y los subtítulos que elegiste y los pone solos en los siguientes capítulos.
 - Nueva sección «Programación»: parrilla de TV de tus canales (Movistar+, favoritos y por temática) con las próximas 26 horas, la línea de «ahora», colores por tipo de programa y arriba la ficha del que tienes debajo del ratón (horario, género, año, edad, nota y sinopsis). Clic para ver el canal; botones «Antes», «Ahora» y «Después».
 - Directo (vista en lista): cada canal enseña lo que está echando ahora, con una barrita de lo que lleva.
+- Reproductor: el panel de opciones ya no se monta encima de la barra de tiempo.
+- Reproductor: botones rápidos de Audio, Subtítulos y Velocidad en la barra de abajo, como en la tele y el móvil (se pueden cambiar en Ajustes).
+- Sincronización entre aparatos lista sin configurar nada: «Continuar viendo», Mi lista y valoraciones se comparten entre tele, móvil y Windows con la misma lista.

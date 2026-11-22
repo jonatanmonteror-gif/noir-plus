@@ -25,7 +25,7 @@ import java.util.UUID
  * entre Windows, la tele y el móvil con la misma cuenta.
  */
 object Sync {
-    const val DEFAULT_URL = ""
+    const val DEFAULT_URL = "https://jonatanmontero.es/noir/sync.php"
     /** En Windows no hay valoraciones ni carpetas ocultas: solo se comparte lo que existe aquí. */
     val SECTIONS = listOf("progress", "favs")
 
@@ -41,7 +41,7 @@ object Sync {
     private var pending: Job? = null
     private val pendingDevices = JSONObject()
 
-    val url: String get() = Store.str("syncUrl", DEFAULT_URL).trim()
+    val url: String get() = Store.str("syncUrl", DEFAULT_URL).trim().ifBlank { DEFAULT_URL }
     var enabled: Boolean
         get() = Store.bool("syncOn", true)
         set(v) { Store.putBool("syncOn", v); if (v) request(0) }

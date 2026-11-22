@@ -27,7 +27,7 @@ import java.util.UUID
  */
 object Sync {
     /** Dirección por defecto del servidor (vacía: hay que escribirla en Ajustes). */
-    const val DEFAULT_URL = ""
+    const val DEFAULT_URL = "https://jonatanmontero.es/noir/sync.php"
 
     data class Device(val id: String, val name: String, val kind: String, val seen: Long, val blocked: Boolean)
 
@@ -45,7 +45,7 @@ object Sync {
     private val prefs get() = Repo.prefs
 
     // ---------- Preferencias ----------
-    val url: String get() = prefs.str("syncUrl", DEFAULT_URL).trim()
+    val url: String get() = prefs.str("syncUrl", DEFAULT_URL).trim().ifBlank { DEFAULT_URL }
     var enabled: Boolean
         get() = prefs.bool("syncOn", true)
         set(v) { prefs.putBool("syncOn", v); if (v) request(0) }
