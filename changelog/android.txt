@@ -21,3 +21,5 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Reproductor: al volver a algo que dejaste a medias pregunta «¿Seguir viendo?», con «Continuar desde …» o «Desde el principio» (en la ficha de una película ya lo eliges con sus botones, así que ahí no vuelve a preguntar).
 - Reproductor: cada serie recuerda el idioma de audio y los subtítulos que elegiste, y los pone solos en los siguientes capítulos.
 - «¿Quién está viendo?» más cuidada: a pantalla completa, con el logo, avatares grandes con degradado, el perfil en uso marcado y la etiqueta «NIÑOS» en el infantil.
+- Nueva pestaña «Programación»: parrilla de TV de tus canales (Movistar+, favoritos y por temática) con lo que hacen ahora y las próximas 26 horas, la línea de «ahora», colores por tipo (cine, series, deportes, noticias…) y arriba la ficha del programa (horario, género, año, edad, nota y sinopsis). Tele: OK pone el canal. Móvil: toca un programa para ver su ficha y otra vez (o «Ver») para ponerlo.
+- Directo: cada canal enseña lo que está echando ahora, con una barrita de lo que lleva.

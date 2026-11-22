@@ -72,7 +72,7 @@ import com.noirplus.tv.data.Repo
 import kotlinx.coroutines.delay
 
 enum class Tab(val label: String) {
-    HOME("Inicio"), SEARCH("Buscar"), LIVE("Directo"), MOVIES("Películas"), SERIES("Series"), UPCOMING("Próximos"), MYLIST("Mi lista"),
+    HOME("Inicio"), SEARCH("Buscar"), LIVE("Directo"), GUIDE("Programación"), MOVIES("Películas"), SERIES("Series"), UPCOMING("Próximos"), MYLIST("Mi lista"),
     RATINGS("Valoraciones"), SETTINGS("Ajustes")
 }
 
@@ -128,6 +128,7 @@ private fun BigScreenMain() {
             when (t) {
                 Tab.HOME -> HomeContent()
                 Tab.LIVE -> LiveContent()
+                Tab.GUIDE -> GuideContent()
                 Tab.MOVIES -> BrowseContent(Kind.MOVIE)
                 Tab.SERIES -> BrowseContent(Kind.SERIES)
                 Tab.UPCOMING -> UpcomingContent()
@@ -186,7 +187,7 @@ internal enum class Section(val label: String, val icon: ImageVector) {
     SETTINGS("Ajustes", Icons.Filled.Settings),
 }
 
-private enum class Filter(val label: String) { ALL("Todo"), SERIES("Series"), MOVIES("Películas"), LIVE("Directo"), UPCOMING("Próximos") }
+private enum class Filter(val label: String) { ALL("Todo"), SERIES("Series"), MOVIES("Películas"), LIVE("Directo"), GUIDE("Programación"), UPCOMING("Próximos") }
 
 @Composable
 private fun PhoneMain() {
@@ -226,6 +227,7 @@ private fun PhoneMain() {
                     "h-SERIES" -> BrowseContent(Kind.SERIES)
                     "h-MOVIES" -> BrowseContent(Kind.MOVIE)
                     "h-LIVE" -> LiveContent()
+                    "h-GUIDE" -> GuideContent()
                     "h-UPCOMING" -> UpcomingContent()
                     "SEARCH" -> SearchContent()
                     "MYLIST" -> MyListContent()

@@ -63,8 +63,32 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.clip
 
-private const val FAV = "__fav"
-private const val MPLUS = "__mplus"
+internal const val FAV = "__fav"
+internal const val MPLUS = "__mplus"
+
+/** Todos los canales en directo, por temática y con las calidades juntas (compartido con la Guía). */
+@Composable
+internal fun liveIndexState(overrides: Map<String, String>, onError: (String?) -> Unit = {}): androidx.compose.runtime.State<LiveIndex.Index?> {
+    val src = Repo.source
+    val prefs = Repo.prefs
+    return produceMemo<LiveIndex.Index?>("live-index", null, Repo.dataVersion.intValue, overrides) {
+        try {
+            withContext(Dispatchers.Default) {
+                val s = src ?: return@withContext LiveIndex.Index(emptyList())
+                val cats = s.categories(Kind.LIVE)
+                val visible = cats.filter { prefs.visible(Kind.LIVE, it.id) }
+                val names = visible.associate { it.id to it.name }
+                val all = s.all(Kind.LIVE).filter { it.categoryId in names }
+                LiveIndex.build(all, { names[it] }, overrides)
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            onError(t.message)
+            LiveIndex.Index(emptyList())
+        }
+    }
+}
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -78,19 +102,12 @@ fun LiveContent() {
 
     // Todos los canales, ordenados por temática y con las calidades juntas
     val overrides = remember(changes) { prefs.liveThemes() }
-    val index by produceMemo<LiveIndex.Index?>("live-index", null, Repo.dataVersion.intValue, overrides) {
-        try {
-            withContext(Dispatchers.Default) {
-                val cats = src.categories(Kind.LIVE)
-                val visible = cats.filter { prefs.visible(Kind.LIVE, it.id) }
-                val names = visible.associate { it.id to it.name }
-                val all = src.all(Kind.LIVE).filter { it.categoryId in names }
-                LiveIndex.build(all, { names[it] }, overrides)
-            }
-        } catch (t: Throwable) {
-            error = t.message
-            LiveIndex.Index(emptyList())
-        }
+    val index by liveIndexState(overrides) { error = it }
+    // Guía: «Ahora» en cada canal (se baja de GitHub, no del proveedor)
+    val epgV = com.noirplus.tv.data.Epg.version.intValue
+    LaunchedEffect(Unit) { com.noirplus.tv.data.Epg.ensure() }
+    val clock by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) { kotlinx.coroutines.delay(60_000); value = System.currentTimeMillis() }
     }
     val favs = remember(changes) { prefs.favorites().filter { it.kind == Kind.LIVE } }
     val favKeys = remember(favs) { favs.map { it.key }.toSet() }
@@ -180,8 +197,12 @@ fun LiveContent() {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     itemsIndexed(channels, key = { i, ch -> "$i:${ch.key}" }) { i, ch ->
-                        ChannelRow(ch, if (selected == MPLUS) dialOf[ch.key] ?: (i + 1) else i + 1, ch.main.key in favKeys || ch.alts.any { it.key in favKeys }, "live/$selected/${ch.key}",
-                            onLongClick = { longPress(ch) }) { play(i) }
+                        val dial = if (selected == MPLUS) dialOf[ch.key] else null
+                        val onAir = remember(ch.key, epgV, clock / 60_000) {
+                            com.noirplus.tv.data.Epg.of(ch, dial?.let { com.noirplus.tv.data.MovistarDial.names(it) } ?: emptyList())?.at(clock)
+                        }
+                        ChannelRow(ch, dial ?: (i + 1), ch.main.key in favKeys || ch.alts.any { it.key in favKeys }, "live/$selected/${ch.key}",
+                            onAir = onAir, clock = clock, onLongClick = { longPress(ch) }) { play(i) }
                     }
                 }
             }
@@ -330,8 +351,9 @@ fun LiveContent() {
 
 /** Canal en modo lista: número, logo, nombre y país. */
 @Composable
-private fun ChannelRow(ch: LiveIndex.Channel, number: Int, isFav: Boolean, memKey: String, onLongClick: () -> Unit, onClick: () -> Unit) {
-    Focusable(Modifier.fillMaxWidth().height(56.dp), key = memKey, shape = RoundedCornerShape(10.dp), focusScale = 1.02f,
+private fun ChannelRow(ch: LiveIndex.Channel, number: Int, isFav: Boolean, memKey: String, onAir: com.noirplus.tv.data.Epg.Prog? = null,
+                       clock: Long = 0L, onLongClick: () -> Unit, onClick: () -> Unit) {
+    Focusable(Modifier.fillMaxWidth().height(if (onAir != null) 62.dp else 56.dp), key = memKey, shape = RoundedCornerShape(10.dp), focusScale = 1.02f,
         onLongClick = onLongClick, onClick = onClick) { focused ->
         Row(
             Modifier.fillMaxSize().background(if (focused) Color.White else Col.Surface).padding(horizontal = 12.dp),
@@ -344,8 +366,18 @@ private fun ChannelRow(ch: LiveIndex.Channel, number: Int, isFav: Boolean, memKe
                 if (ch.main.image != null) AsyncImage(ch.main.image, null, contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().padding(4.dp))
             }
-            Text(ch.name, color = if (focused) Color.Black else Col.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp).weight(1f))
+            Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                Text(ch.name, color = if (focused) Color.Black else Col.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onAir != null) {
+                    Text(onAir.title, color = if (focused) Color.Black.copy(alpha = 0.65f) else Col.Sub, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                    Box(Modifier.padding(top = 4.dp).width(90.dp).height(2.dp).clip(RoundedCornerShape(50))
+                        .background(if (focused) Color.Black.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.15f))) {
+                        Box(Modifier.fillMaxWidth(onAir.progress(clock)).fillMaxHeight().background(if (focused) Color.Black else Color.White))
+                    }
+                }
+            }
             if (ch.alts.size > 1) Text(ch.qualityLabel(), color = if (focused) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 11.sp,
                 modifier = Modifier.padding(start = 8.dp))
             ch.country?.let { Text(it, color = if (focused) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 11.sp,

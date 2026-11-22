@@ -138,6 +138,9 @@ object MovistarDial {
         Triple(166, "Beteve", emptyList()),
     )
 
+    /** Nombre y otros nombres de un número del dial (para encontrar su guía de programación). */
+    fun names(dial: Int): List<String> = DIAL.firstOrNull { it.first == dial }?.let { listOf(it.second) + it.third } ?: emptyList()
+
     /** Un canal del dial: la versión que se usa y todas las que hay (para poder cambiarla a mano). */
     class Entry(val dial: Int, val channel: LiveIndex.Channel, val variants: List<LiveIndex.Channel>)
 
