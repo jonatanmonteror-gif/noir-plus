@@ -120,7 +120,8 @@ object Updater {
                 throw SecurityException("La huella del instalador no coincide. No se instala.")
             }
         }
-        ProcessBuilder(out.absolutePath).start()
+        // Actualización: el instalador nuevo solo enseña el progreso y vuelve a abrir Noir+ al terminar
+        ProcessBuilder(out.absolutePath, "/SILENT", "/SP-", "/NOCANCEL").start()
         Runtime.getRuntime().halt(0)
     }
 }

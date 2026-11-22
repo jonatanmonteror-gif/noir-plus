@@ -36,7 +36,7 @@ jobs:
 
       - name: Compilar instalador
         working-directory: desktop
-        run: gradle packageExe createDistributable --no-daemon --stacktrace
+        run: gradle createDistributable --no-daemon --stacktrace
         env:
           RUN_NUMBER: ${{ github.run_number }}
 
@@ -57,11 +57,21 @@ jobs:
           Get-ChildItem -Recurse -Filter 'hs_err*.log' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "--- $($_.FullName) ---"; Get-Content $_.FullName | Select-Object -First 60 }
           if ($alive) { Stop-Process -Id $p.Id -Force } else { Write-Host "Código de salida: $($p.ExitCode)"; exit 1 }
 
+      - name: Instalador con diseño propio (Inno Setup)
+        shell: pwsh
+        run: |
+          choco upgrade innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = (Get-Command iscc).Source }
+          $app = (Get-ChildItem -Recurse desktop/build/compose/binaries/main/app -Filter NoirPlus.exe | Select-Object -First 1).Directory.FullName
+          $disp = "2.0." + (${{ github.run_number }} - 58)
+          & $iscc "/DAppVersion=2.0.${{ github.run_number }}" "/DDisplayVersion=$disp" "/DSourceDir=$app" desktop/packaging/installer/NoirPlus.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Preparar instalador y huella SHA-256
         shell: pwsh
         run: |
-          $exe = Get-ChildItem desktop/build/compose/binaries/main/exe/*.exe | Select-Object -First 1
-          Copy-Item $exe.FullName NoirPlus-Setup.exe
+          if (-not (Test-Path NoirPlus-Setup.exe)) { Write-Host "No se ha creado el instalador"; exit 1 }
           (Get-FileHash NoirPlus-Setup.exe -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii -NoNewline NoirPlus-Setup.exe.sha256
           Get-Content NoirPlus-Setup.exe.sha256
 

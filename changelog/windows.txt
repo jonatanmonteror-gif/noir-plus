@@ -35,3 +35,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Desarrollador: en tus aparatos, Ajustes → «Desarrollador · Aparatos» enseña quién usa Noir+, desde dónde y te deja permitir o bloquear. Si alguien espera permiso, sale un aviso arriba.
 - Ajustes por pestañas (Cuenta, Perfiles, Reproductor, Contenido, Sincronización y Desarrollador): se ve un grupo cada vez y se recuerda la última.
 - Desarrollador: lista de aparatos más clara, agrupada (piden permiso, con permiso, bloqueados), con icono de tele, móvil u ordenador y botones más discretos.
+- Instalador nuevo, oscuro y con el logo de Noir+: una sola pantalla con «Instalar» y, al terminar, abre la app. Las actualizaciones solo enseñan la barra de progreso.
