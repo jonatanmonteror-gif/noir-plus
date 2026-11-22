@@ -53,6 +53,7 @@ function device_card(string $id, array $d): string {
     return '<p style="font:15px sans-serif;line-height:1.5">'
         . '<b>' . h($d['name'] ?? 'Aparato') . '</b> · ' . h($kinds[$d['kind'] ?? ''] ?? ($d['kind'] ?? '')) . '<br>'
         . 'Usuario de la lista: <b>' . h($d['user'] ?? '—') . '</b><br>'
+        . geo_text($d)
         . 'IP: ' . h($d['ip'] ?? '') . ' · Versión: ' . h($d['ver'] ?? '') . '<br>'
         . 'Primera vez: ' . date('d/m/Y H:i', (int)($d['first'] ?? time())) . '</p>';
 }
@@ -77,6 +78,10 @@ if (isset($_GET['a'])) {
             return ($a === 'allow' ? '✅ Permitido: ' : '⛔ Bloqueado: ') . ($db['devices'][$dev]['name'] ?? 'Aparato');
         });
     }
+    with_db($file, function (&$db) {
+        $n = 0;
+        foreach ($db['devices'] as &$d) if (empty($d['geo']) && !empty($d['ip']) && $n++ < 10) $d['geo'] = geo($d['ip']);
+    });
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
     $labels = ['allowed' => '✅ Permitido', 'blocked' => '⛔ Bloqueado', 'pending' => '⏳ Esperando'];
     echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Noir+ · Aparatos</title>'
@@ -111,6 +116,7 @@ $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
     $d = $db['devices'][$dev] ?? null;
     $isNew = $d === null;
     if ($isNew) $d = ['status' => $legacy ? 'allowed' : 'pending', 'first' => time(), 'legacy' => $legacy];
+    if (($d['ip'] ?? '') !== $ip || empty($d['geo'])) $d['geo'] = geo($ip);
     $d['name'] = $name; $d['kind'] = $kind; $d['ver'] = $ver; $d['ip'] = $ip; $d['seen'] = time();
     if ($user !== '') $d['user'] = $user;
     $db['devices'][$dev] = $d;

@@ -30,6 +30,8 @@ object DeviceGate {
     }
 
     suspend fun check() {
+        // La prueba de arranque de GitHub (al compilar) no se apunta como aparato
+        if (System.getenv("GITHUB_ACTIONS") == "true") return
         val r = withContext(Dispatchers.IO) {
             runCatching {
                 fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
