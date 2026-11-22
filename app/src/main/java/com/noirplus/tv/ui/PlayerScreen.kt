@@ -435,7 +435,8 @@ fun PlayerScreen(req: PlayRequest) {
 
     // Bucle del avance continuo: cada segundo salta los segundos de la velocidad elegida, hasta pausar
     LaunchedEffect(scanDir, scanIdx) {
-        if (scanDir == 0) return@LaunchedEffect
+        // Al parar el avance (pausa, atrás o final) se quita el aviso de velocidad
+        if (scanDir == 0) { seekLabel = null; return@LaunchedEffect }
         while (scanDir != 0) {
             val stepS = SCAN_STEPS[scanIdx.coerceIn(0, SCAN_STEPS.size - 1)]
             seekLabel = (if (scanDir > 0) "» " else "« ") + "$stepS s"
