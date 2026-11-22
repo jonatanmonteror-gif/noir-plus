@@ -102,10 +102,15 @@ object Store {
         q.put(k, v); save()
     }
 
-    /** Ventana: "full" (pantalla completa sin barra de título, por defecto), "immersive" (oculta también la barra de Windows) o "window". */
+    /** Ventana: "full" (pantalla completa, por defecto) o "window". El antiguo modo inmersivo pasa a pantalla completa. */
     var windowMode: String
-        get() = s("windowMode").ifBlank { "full" }
+        get() = s("windowMode").takeIf { it == "window" } ?: "full"
         set(v) { o.put("windowMode", v); save() }
+
+    /** Esquina del último monitor donde estaba la ventana ("x,y"), para abrirse en ese mismo. */
+    var lastScreen: String
+        get() = s("lastScreen")
+        set(v) { o.put("lastScreen", v); save() }
 
     // ---------- Subtítulos (los dibuja VLC con estas opciones) ----------
     var subFont: String

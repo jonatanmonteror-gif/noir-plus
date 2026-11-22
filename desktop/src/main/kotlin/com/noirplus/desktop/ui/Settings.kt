@@ -119,8 +119,8 @@ fun SettingsScreen() {
         }
         Card("Pantalla") {
             Text("Cómo se abre Noir+", color = Col.Text, fontSize = 14.sp)
-            Seg(listOf("Pantalla completa" to "full", "Inmersiva" to "immersive", "Ventana" to "window"), { Store.windowMode }) { Store.windowMode = it }
-            Text("Pantalla completa: sin barra de título. Inmersiva: oculta también la barra de Windows. Ventana: normal, con su barra.",
+            Seg(listOf("Pantalla completa" to "full", "En ventana" to "window"), { Store.windowMode }) { Store.windowMode = it }
+            Text("Pantalla completa: ocupa toda la pantalla, sin barra de título. En ventana: normal, con su barra. Viene en pantalla completa de fábrica.",
                 color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
         }
         Card("Subtítulos") {

@@ -36,3 +36,5 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Ajustes por pestañas (Cuenta, Perfiles, Reproductor, Contenido, Sincronización y Desarrollador): se ve un grupo cada vez y se recuerda la última.
 - Desarrollador: lista de aparatos más clara, agrupada (piden permiso, con permiso, bloqueados), con icono de tele, móvil u ordenador y botones más discretos.
 - Instalador nuevo, oscuro y con el logo de Noir+: una sola pantalla con «Instalar» y, al terminar, abre la app. Las actualizaciones solo enseñan la barra de progreso.
+- Se quita el modo «Inmersiva»: ahora solo «Pantalla completa» (de fábrica) o «En ventana».
+- Con varios monitores, Noir+ se abre y se pone en pantalla completa en el monitor donde estás, sin saltar al principal.

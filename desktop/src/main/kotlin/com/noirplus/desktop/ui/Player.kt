@@ -155,7 +155,6 @@ class VlcVideo {
 fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     val nav = LocalNav.current
     val window = LocalWindowState.current
-    val base = if (com.noirplus.desktop.LocalWindowMode.current == "immersive") WindowPlacement.Fullscreen else WindowPlacement.Maximized
     if (!Vlc.available) return NoVlc { PlayerHost.close() }
 
     var req by remember { mutableStateOf(start) }
@@ -224,7 +223,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
 
     fun exit() {
         saveProgress(notify = true)
-        window.placement = base
+        com.noirplus.desktop.WinScreen.exitFull()
         PlayerHost.close()
     }
 
@@ -362,7 +361,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     fun seekBy(ms: Long) { if (!req.isLive) scope.launch(Dispatchers.IO) { video.mp.controls().skipTime(ms) }; toast = if (ms > 0) "+${ms / 1000} s" else "${ms / 1000} s" }
     fun setVol(v: Int) { volume = v.coerceIn(0, 150); video.mp.audio().setVolume(volume); Store.volume = volume; toast = "Volumen $volume%" }
     fun toggleFull() {
-        window.placement = if (window.placement == WindowPlacement.Fullscreen) base else WindowPlacement.Fullscreen
+        com.noirplus.desktop.WinScreen.toggle()
     }
 
     fun answer(fromStart: Boolean) {
@@ -400,7 +399,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             Key.Escape, Key.Backspace -> {
                 when {
                     menu != null -> menu = null
-                    window.placement == WindowPlacement.Fullscreen && base != WindowPlacement.Fullscreen -> window.placement = base
+                    com.noirplus.desktop.WinScreen.full -> com.noirplus.desktop.WinScreen.exitFull()
                     else -> exit()
                 }
                 true
@@ -468,7 +467,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                     // Minimizar: el vídeo sigue en una esquina mientras navegas por la app
                     RoundIcon(Icons.Filled.PictureInPictureAlt, "Minimizar") {
                         menu = null
-                        if (window.placement == WindowPlacement.Fullscreen && base != WindowPlacement.Fullscreen) window.placement = base
+                        com.noirplus.desktop.WinScreen.exitFull()
                         PlayerHost.mini = true
                     }
                     Column(Modifier.padding(start = 16.dp)) {

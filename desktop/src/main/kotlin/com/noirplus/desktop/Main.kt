@@ -34,13 +34,12 @@ fun main() {
     application {
         val changes = com.noirplus.desktop.data.Store.changes.intValue
         val mode = remember(changes) { com.noirplus.desktop.data.Store.windowMode }
-        // Cada modo crea su ventana: con barra de título (ventana) o sin ella (pantalla completa / inmersiva)
+        // Cada modo crea su ventana: con barra de título (ventana) o sin ella (pantalla completa)
         key(mode) {
             val state = rememberWindowState(
-                placement = when (mode) {
-                    "immersive" -> WindowPlacement.Fullscreen
-                    else -> WindowPlacement.Maximized
-                },
+                placement = WindowPlacement.Maximized,
+                // Se abre en el monitor donde estaba la última vez (y no salta al principal al cambiar de modo)
+                position = WinScreen.startPosition(),
                 size = androidx.compose.ui.unit.DpSize(1440.dp, 900.dp),
             )
             Window(
@@ -52,6 +51,7 @@ fun main() {
                 onPreviewKeyEvent = { KeyBus.dispatch(it) },
             ) {
                 window.minimumSize = java.awt.Dimension(1000, 640)
+                DisposableEffect(window) { WinScreen.attach(window); onDispose { WinScreen.detach(window) } }
                 LaunchedEffect(Unit) {
                     if (com.noirplus.desktop.data.Startup.windowAt == 0L) com.noirplus.desktop.data.Startup.windowAt = System.currentTimeMillis()
                 }
@@ -85,5 +85,67 @@ fun main() {
     }
 }
 
-/** Modo de ventana actual ("full", "immersive" o "window"). */
+/** Modo de ventana actual ("full" o "window"). */
 val LocalWindowMode = staticCompositionLocalOf { "full" }
+
+/**
+ * Monitor de la ventana: recuerda en cuál está Noir+ para abrirse ahí y hace la pantalla
+ * completa del reproductor en ese mismo monitor (con varios monitores no salta al principal).
+ */
+object WinScreen {
+    private var awt: java.awt.Frame? = null
+    private var saved: java.awt.Rectangle? = null
+    private var savedState = java.awt.Frame.NORMAL
+    var full by mutableStateOf(false)
+        private set
+
+    private val tracker = object : java.awt.event.ComponentAdapter() {
+        override fun componentMoved(e: java.awt.event.ComponentEvent) = remember()
+        override fun componentResized(e: java.awt.event.ComponentEvent) = remember()
+    }
+
+    fun attach(w: java.awt.Frame) { awt = w; full = false; w.addComponentListener(tracker) }
+    fun detach(w: java.awt.Frame) { w.removeComponentListener(tracker); if (awt === w) awt = null }
+
+    private fun bounds(): java.awt.Rectangle? = runCatching { awt?.graphicsConfiguration?.bounds }.getOrNull()
+
+    private fun remember() {
+        if (full) return
+        val b = bounds() ?: return
+        val v = "${b.x},${b.y}"
+        if (com.noirplus.desktop.data.Store.lastScreen != v) com.noirplus.desktop.data.Store.lastScreen = v
+    }
+
+    /** Posición inicial dentro del último monitor usado, si sigue conectado. */
+    fun startPosition(): WindowPosition {
+        val p = com.noirplus.desktop.data.Store.lastScreen.split(",").mapNotNull { it.trim().toIntOrNull() }
+        if (p.size != 2) return WindowPosition.PlatformDefault
+        val ok = runCatching {
+            java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+                .any { it.defaultConfiguration.bounds.contains(p[0] + 1, p[1] + 1) }
+        }.getOrDefault(false)
+        return if (ok) WindowPosition((p[0] + 40).dp, (p[1] + 40).dp) else WindowPosition.PlatformDefault
+    }
+
+    /** Pantalla completa en el monitor actual: la ventana ocupa todo ese monitor. */
+    fun enterFull() {
+        val w = awt ?: return
+        if (full) return
+        val b = bounds() ?: return
+        saved = w.bounds; savedState = w.extendedState
+        full = true
+        w.extendedState = java.awt.Frame.NORMAL
+        w.bounds = b
+        w.toFront()
+    }
+
+    fun exitFull() {
+        val w = awt ?: return
+        if (!full) return
+        full = false
+        saved?.let { w.bounds = it }
+        w.extendedState = savedState
+    }
+
+    fun toggle() = if (full) exitFull() else enterFull()
+}
