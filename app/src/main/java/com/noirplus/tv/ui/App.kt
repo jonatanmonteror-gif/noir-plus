@@ -190,13 +190,13 @@ fun App() {
             }
             if (top == Screen.Main) UpdateNotice()
             if (top == Screen.Main) DevPendingNotice()
-            // Actualización automática de las listas a horas fijas (8:00, 14:00, 20:00 y 2:00)
+            // Listas: al abrir o volver a la app se actualizan si tienen más de 30 minutos (se mira cada 5 min)
             val resumes = Repo.resumeCount.intValue
             LaunchedEffect(resumes) {
-                delay(8000)
+                delay(5000)
                 while (true) {
                     runCatching { Repo.autoRefreshIfDue() }
-                    delay(10 * 60_000L)
+                    delay(5 * 60_000L)
                 }
             }
             if (top == Screen.Main) WhatsNewAfterUpdate()

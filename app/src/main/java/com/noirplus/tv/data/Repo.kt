@@ -54,11 +54,10 @@ object Repo {
     /** Cuándo se abrió la app: la actualización automática solo salta si una hora fija pasa con la app abierta. */
     private val startedAt = System.currentTimeMillis()
 
-    /** Si una hora fija (8, 14, 20, 2) pasa con la app abierta, actualiza en segundo plano. Al abrir no se descarga nada. */
+    /** Cada 30 minutos como mucho: al abrir (o volver a) la app y mientras está abierta, actualiza en segundo plano. */
     suspend fun autoRefreshIfDue() {
         if (source == null || autoBusy) return
-        val slot = lastSlot()
-        if (prefs.lastListRefresh >= slot || slot <= startedAt) return
+        if (System.currentTimeMillis() - prefs.lastListRefresh < 30 * 60_000L) return
         autoBusy = true
         try { refresh(null) } finally { autoBusy = false }
     }

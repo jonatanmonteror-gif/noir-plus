@@ -100,12 +100,12 @@ private fun Shell() {
             kotlinx.coroutines.delay(180_000)
         }
     }
-    // Listas: se actualizan solas a horas fijas (8:00, 14:00, 20:00 y 2:00)
+    // Listas: al abrir se actualizan si tienen más de 30 minutos, y luego cada 30 minutos (se mira cada 5 min)
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(20_000)
+        kotlinx.coroutines.delay(8_000)
         while (true) {
             runCatching { Repo.autoRefreshIfDue() }
-            kotlinx.coroutines.delay(10 * 60_000L)
+            kotlinx.coroutines.delay(5 * 60_000L)
         }
     }
 
