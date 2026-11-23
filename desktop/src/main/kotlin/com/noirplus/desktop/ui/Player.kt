@@ -404,7 +404,8 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             Key.DirectionDown -> { setVol(volume - 5); true }
             Key.F -> { toggleFull(); true }
             Key.M -> { video.mp.audio().setMute(!video.mp.audio().isMute); toast = if (video.mp.audio().isMute) "Silencio" else "Sonido"; true }
-            Key.S, Key.A -> { menu = if (menu == "av") null else "av"; true }
+            Key.A -> { menu = if (menu == "av") null else "av"; true }
+            Key.S -> { menu = if (menu == "subopts") null else "subopts"; true }
             Key.O -> { menu = if (menu == "all") null else "all"; true }
             Key.N -> { if (hasNext()) playNext(); true }
             Key.Escape, Key.Backspace -> {
@@ -532,8 +533,8 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                             when (k) {
                                 // Audio y subtítulos van juntos en un solo botón y un solo panel
                                 "audio" -> RoundIcon(Icons.Filled.ClosedCaption, "Audio y subtítulos (A)") { menu = if (menu == "av") null else "av" }
-                                "cc" -> if ("audio" !in quick) RoundIcon(Icons.Filled.ClosedCaption, "Audio y subtítulos (S)") { menu = if (menu == "av") null else "av" }
-                                "subopts" -> RoundIcon(Icons.Filled.Subtitles, "Opciones de subtítulos") { menu = if (menu == "subopts") null else "subopts" }
+                                "cc" -> if ("audio" !in quick) RoundIcon(Icons.Filled.ClosedCaption, "Audio y subtítulos (A)") { menu = if (menu == "av") null else "av" }
+                                "subopts" -> RoundIcon(Icons.Filled.Subtitles, "Opciones de subtítulos (S)") { menu = if (menu == "subopts") null else "subopts" }
                                 "speed" -> RoundIcon(Icons.Filled.Speed, "Velocidad") { menu = if (menu == "speed") null else "speed" }
                                 "format" -> RoundIcon(Icons.Filled.AspectRatio, "Formato de imagen") {
                                     format = (format + 1) % 3

@@ -41,3 +41,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Mientras ves algo en Windows, por dónde vas se sube cada minuto, así la tele y el móvil lo tienen al día aunque no cierres el vídeo.
 - Al cerrar Noir+ con un vídeo puesto, se guarda y se sube antes de salir.
 - Las listas de películas, series y canales se actualizan solas al abrir la app si tienen más de 30 minutos, y luego cada 30 minutos mientras está abierta (en segundo plano; si falla, se sigue con la anterior).
+- Atajos en el reproductor: A abre «Audio y subtítulos» y S las opciones de subtítulos (tamaño, color, fondo…).

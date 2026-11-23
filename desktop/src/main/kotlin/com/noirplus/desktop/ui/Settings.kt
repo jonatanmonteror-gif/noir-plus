@@ -176,7 +176,7 @@ fun SettingsScreen() {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text("Atajos en el reproductor: Espacio pausa · ←/→ 10 s · ↑/↓ volumen · F pantalla completa · S subtítulos · A audio · Esc salir.",
+            Text("Atajos en el reproductor: Espacio pausa · ←/→ 10 s · ↑/↓ volumen · F pantalla completa · A audio y subtítulos · S opciones de subtítulos · Esc salir.",
                 color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
         }
         Card("Actualizaciones") {
