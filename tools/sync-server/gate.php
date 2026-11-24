@@ -71,22 +71,31 @@ function log_event(array &$db, string $icon, string $text): void {
 }
 
 /**
- * Comprueba un servidor del proveedor sin usar ninguna cuenta: pide su API Xtream y mira si contesta como tal.
+ * Comprueba un servidor del proveedor. Con la cuenta de prueba ([$acct] = [usuario, contraseña]) la prueba es real:
+ * entra con ella como lo haría la app. Sin cuenta solo se puede saber si el servidor contesta.
  * Devuelve [funciona, milisegundos, motivo].
  */
-function probe_server(string $server): array {
+function probe_server(string $server, ?array $acct = null): array {
     $t0 = microtime(true);
-    $ctx = stream_context_create(['http' => ['timeout' => 5, 'header' => "User-Agent: NoirPlus-Check\r\n", 'ignore_errors' => true],
+    $ctx = stream_context_create(['http' => ['timeout' => 6, 'header' => "User-Agent: NoirPlus-Check\r\n", 'ignore_errors' => true],
         'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-    $body = @file_get_contents(rtrim($server, '/') . '/player_api.php', false, $ctx);
+    $url = rtrim($server, '/') . '/player_api.php' . ($acct ? '?username=' . rawurlencode($acct[0]) . '&password=' . rawurlencode($acct[1]) : '');
+    $body = @file_get_contents($url, false, $ctx);
     $ms = (int)round((microtime(true) - $t0) * 1000);
     $code = 0;
     foreach ($http_response_header ?? [] as $hl) if (preg_match('~^HTTP/\S+\s+(\d{3})~', $hl, $m)) $code = (int)$m[1];
-    if ($body === false || $code === 0) return [false, $ms, $ms >= 4900 ? 'No contesta (tiempo agotado)' : 'No se puede conectar'];
-    if ($code >= 500) return [false, $ms, 'Error del servidor (' . $code . ')'];
-    $j = json_decode($body, true);
-    if (is_array($j) && (isset($j['user_info']) || isset($j['server_info']))) return [true, $ms, 'Contesta como panel Xtream'];
-    if ($code === 401 || $code === 403) return [true, $ms, 'Contesta (pide cuenta)'];
+    if ($body === false || $code === 0) return [false, $ms, $ms >= 5900 ? 'No contesta (tiempo agotado)' : 'No se puede conectar'];
+    if ($code === 400 && stripos((string)$body, 'HTTPS port') !== false) return [false, $ms, 'Ese puerto es https: pon https:// delante en la lista'];
+    if ($code >= 500) return [false, $ms, 'El servidor da error (' . $code . ')'];
+    $j = json_decode((string)$body, true);
+    $ui = is_array($j) ? ($j['user_info'] ?? null) : null;
+    if ($acct) {
+        if (is_array($ui) && (string)($ui['auth'] ?? '0') === '1') return [true, $ms, 'Tu cuenta de prueba entra'];
+        if (is_array($ui)) return [true, $ms, 'Funciona, pero la cuenta de prueba no entra (¿caducada?)'];
+        return [false, $ms, 'No acepta la cuenta (respuesta ' . $code . ')'];
+    }
+    if (is_array($ui) || isset($j['server_info'])) return [true, $ms, 'Contesta como panel Xtream'];
+    if (in_array($code, [401, 403, 404], true)) return [true, $ms, 'Contesta (pon una cuenta de prueba para confirmarlo del todo)'];
     return [false, $ms, 'Contesta, pero no como panel Xtream (' . $code . ')'];
 }
 
@@ -94,7 +103,8 @@ function probe_server(string $server): array {
 function check_servers(string $file): void {
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
     $res = [];
-    foreach (array_slice($db['servers'] ?? [], 0, 12) as $s) $res[$s] = probe_server($s);
+    $acct = !empty($db['probe']['user']) ? [$db['probe']['user'], $db['probe']['pass'] ?? ''] : null;
+    foreach (array_slice($db['servers'] ?? [], 0, 12) as $s) $res[$s] = probe_server($s, $acct);
     with_db($file, function (&$db) use ($res) {
         $prevBest = $db['best'] ?? '';
         foreach ($res as $s => [$ok, $ms, $why]) {
@@ -368,7 +378,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div class="bar"><i style="width:' . round($n / $max * 100) . '%"></i></div></div>';
     }
     echo '<div class="small" style="margin-top:10px;background:var(--card2);border-radius:10px;padding:10px 12px;line-height:1.5">'
-        . '<b>Cómo funciona:</b> cada 10 minutos este panel llama a cada servidor (sin usar ninguna cuenta) y mira si contesta como un panel Xtream y cuánto tarda. '
+        . '<b>Cómo funciona:</b> cada 10 minutos este panel entra en cada servidor ' . (!empty($db['probe']['user']) ? 'con tu cuenta de prueba (igual que lo haría la app)' : 'sin cuenta (pon una cuenta de prueba para que la prueba sea real)') . ' y mira si funciona y cuánto tarda. '
         . 'El <b>recomendado</b> es el primero de tu lista que funciona. Cuando cambia, los aparatos se pasan solos a ese servidor la próxima vez que avisan (como mucho en 4 minutos), '
         . 'después de comprobar que su cuenta entra; si están reproduciendo, esperan a que terminen. '
         . ($best ? 'Ahora mismo se recomienda <b>' . h(host_of($best)) . '</b>.' : ($servers && $hAt ? '<span style="color:var(--bad)">Ahora mismo ninguno funciona: los aparatos se quedan en el que tienen.</span>' : '')) . '</div>';
@@ -378,7 +388,14 @@ textarea:focus,input:focus{border-color:var(--acc)}
         . '<div class="panel"><h2>Editar servidores</h2><form method="post" action="' . h(link_for('servers')) . '">'
         . '<textarea name="servers" rows="6" placeholder="Una dirección por línea&#10;http://servidor1.com:8080&#10;servidor2.net:80">' . h(implode("\n", $servers)) . '</textarea>'
         . '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px"><span class="muted small">El orden importa: el primero es el principal.</span>'
-        . '<button class="btn pri">Guardar servidores</button></div></form></div></div>';
+        . '<button class="btn pri">Guardar servidores</button></div></form>'
+        . '<h2 style="margin-top:18px">Cuenta de prueba</h2>'
+        . (!empty($db['probe']['user'])
+            ? '<p class="small" style="margin:0 0 8px">Se comprueba con <b class="mono">' . h($db['probe']['user']) . '</b> · contraseña ' . h(mask((string)($db['probe']['pass'] ?? ''))) . '. Así la prueba es real: «tu cuenta entra en este servidor».</p>'
+            : '<p class="small" style="margin:0 0 8px;color:var(--warn)">Sin cuenta de prueba, algunos proveedores no responden y no se puede saber si funcionan. Pega aquí el enlace M3U de una de tus cuentas.</p>')
+        . '<form method="post" action="' . h(link_for('probe')) . '"><textarea name="link" rows="2" placeholder="Enlace M3U del proveedor (con username= y password=). Vacío para quitarla."></textarea>'
+        . '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:10px"><span class="muted small">Se guarda solo en tu servidor; nunca va a las apps ni a GitHub.</span><button class="btn">Guardar cuenta</button></div></form>'
+        . '</div></div>';
 
     // Usuarios: cada persona con sus aparatos
     $users = $db['users'] ?? [];
@@ -526,9 +543,24 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a === 'check') {
+    if ($a === 'probe') {
+        $raw = (string)($_POST['link'] ?? '');
+        if (trim($raw) === '') {
+            with_db($file, function (&$db) { unset($db['probe']); log_event($db, '🔑', 'Cuenta de prueba quitada'); });
+            $msg = 'Cuenta de prueba quitada.';
+        } elseif ($acc = parse_provider($raw)) {
+            with_db($file, function (&$db) use ($acc) {
+                $db['probe'] = ['user' => $acc[1], 'pass' => $acc[2]];
+                $db['servers'] = $db['servers'] ?? [];
+                if (!in_array(strtolower($acc[0]), $db['servers'], true)) $db['servers'][] = strtolower($acc[0]);
+                log_event($db, '🔑', 'Cuenta de prueba guardada: ' . $acc[1]);
+            });
+            check_servers($file);
+            $msg = '🔑 Cuenta de prueba guardada (' . h($acc[1]) . '). He comprobado todos los servidores con ella.';
+        } else $msg = '⚠️ No he sabido sacar usuario y contraseña. Pega el enlace M3U del proveedor (con username= y password=).';
+    } elseif ($a === 'check') {
         check_servers($file);
         $db2 = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
         $okN = count(array_filter($db2['health'] ?? [], fn($h) => !empty($h['ok'])));
