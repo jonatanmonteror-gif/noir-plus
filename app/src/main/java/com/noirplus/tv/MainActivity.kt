@@ -24,12 +24,14 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stoppedAt = System.currentTimeMillis()
+        com.noirplus.tv.data.DeviceGate.foreground = false
         com.noirplus.tv.data.Sync.request(0)
     }
 
     override fun onStart() {
         super.onStart()
         Repo.resumeCount.intValue = Repo.resumeCount.intValue + 1
+        com.noirplus.tv.data.DeviceGate.foreground = true
         // La app no se cerró mientras estabas fuera: no hace falta el punto de vuelta
         if (stoppedAt > 0) com.noirplus.tv.ui.ResumePoint.clear()
         com.noirplus.tv.data.Sync.request(300)

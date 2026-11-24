@@ -209,10 +209,13 @@ function render_panel(array $db, string $msg): void {
     $devs = $db['devices'] ?? [];
     $servers = $db['servers'] ?? [];
     $now = time();
-    $online = fn($d) => $now - (int)($d['seen'] ?? 0) < 15 * 60;
+    // Cada aparato con la app abierta avisa cada 4 minutos: si no se sabe nada en 6, ya no está en uso
+    $online = fn($d) => $now - (int)($d['seen'] ?? 0) < 6 * 60;
+    $watching = fn($d) => $online($d) && ($d['playing'] ?? '') !== '';
     $count = fn($f) => count(array_filter($devs, $f));
     $nAll = count($devs);
     $nOn = $count($online);
+    $nPlay = $count($watching);
     $nAllowed = $count(fn($d) => ($d['status'] ?? '') === 'allowed');
     $nPending = $count(fn($d) => ($d['status'] ?? 'pending') === 'pending');
     $nBlocked = $count(fn($d) => ($d['status'] ?? '') === 'blocked');
@@ -276,7 +279,8 @@ textarea:focus,input:focus{border-color:var(--acc)}
 
     echo '<div class="kpis">'
         . '<div class="kpi" data-f="all"><span class="muted small">Aparatos</span><b>' . $nAll . '</b></div>'
-        . '<div class="kpi ok" data-f="on"><span class="muted small">En línea ahora</span><b>' . $nOn . '</b></div>'
+        . '<div class="kpi ok" data-f="on"><span class="muted small">En uso ahora</span><b>' . $nOn . '</b></div>'
+        . '<div class="kpi blue" data-f="play"><span class="muted small">Reproduciendo</span><b>' . $nPlay . '</b></div>'
         . '<div class="kpi" data-f="allowed"><span class="muted small">Permitidos</span><b>' . $nAllowed . '</b></div>'
         . '<div class="kpi warn" data-f="pending"><span class="muted small">Esperando permiso</span><b>' . $nPending . '</b></div>'
         . '<div class="kpi bad" data-f="blocked"><span class="muted small">Bloqueados</span><b>' . $nBlocked . '</b></div>'
@@ -302,9 +306,9 @@ textarea:focus,input:focus{border-color:var(--acc)}
 
     // Aparatos
     echo '<div class="tools"><input type="search" id="q" placeholder="Buscar por nombre, usuario, servidor, ciudad, IP…">'
-        . '<button class="chip on" data-f="all">Todos</button><button class="chip" data-f="on">En línea</button><button class="chip" data-f="pending">Esperando</button>'
+        . '<button class="chip on" data-f="all">Todos</button><button class="chip" data-f="on">En uso</button><button class="chip" data-f="play">Reproduciendo</button><button class="chip" data-f="pending">Esperando</button>'
         . '<button class="chip" data-f="allowed">Permitidos</button><button class="chip" data-f="blocked">Bloqueados</button><button class="chip" data-f="admin">Desarrollador</button></div>';
-    echo '<div class="hdr"><span>Aparato</span><span>Estado</span><span>Servidor en uso</span><span>Cuenta</span><span>Ubicación</span><span>Última vez</span><span></span></div>';
+    echo '<div class="hdr"><span>Aparato</span><span>Estado</span><span>Servidor en uso</span><span>Cuenta</span><span>Ubicación</span><span>Ahora</span><span></span></div>';
     if (!$devs) echo '<div class="panel empty">Todavía no se ha conectado ningún aparato.</div>';
     foreach ($devs as $id => $d) {
         $status = $d['status'] ?? 'pending';
@@ -320,7 +324,8 @@ textarea:focus,input:focus{border-color:var(--acc)}
         $place = implode(', ', array_filter([$g['city'] ?? '', $g['country'] ?? '']));
         $on = $online($d);
         $search = strtolower(implode(' ', [$name, $d['name'] ?? '', $d['user'] ?? '', $srv, $place, $g['isp'] ?? '', $d['ip'] ?? '', $kindTxt, $d['ver'] ?? '']));
-        $flags = implode(' ', array_filter([$status, $on ? 'on' : '', !empty($d['admin']) ? 'admin' : '']));
+        $play = $watching($d) ? (string)$d['playing'] : '';
+        $flags = implode(' ', array_filter([$status, $on ? 'on' : '', $play !== '' ? 'play' : '', !empty($d['admin']) ? 'admin' : '']));
         echo '<div class="dev" data-s="' . h($search) . '" data-f="' . h($flags) . '">'
             . '<div class="row" onclick="this.parentNode.classList.toggle(\'open\')">'
             . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0"><div class="name">' . h($name)
@@ -330,7 +335,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div class="c-srv">' . $srvHtml . '</div>'
             . '<div class="c-acc mono">' . h($d['user'] ?? '—') . '</div>'
             . '<div class="c-geo">' . h($place ?: '—') . (!empty($g['hosting']) ? ' <span class="tag" style="color:var(--bad);background:#2a1212">centro de datos</span>' : '') . '</div>'
-            . '<div class="c-seen"><span class="dot' . ($on ? ' on' : '') . '"></span> ' . ago((int)($d['seen'] ?? 0)) . '</div>'
+            . '<div class="c-seen"><span class="dot' . ($on ? ' on' : '') . '"></span> ' . ($play !== '' ? '<b style="color:var(--blue)">▶ ' . h($play) . '</b>' : ($on ? 'en uso' : ago((int)($d['seen'] ?? 0)))) . '</div>'
             . '<div class="chev">›</div></div>';
 
         // Detalle
@@ -372,7 +377,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Se saca solo servidor, usuario y contraseña. El aparato pedirá confirmación.</span><button class="btn pri">Asignar</button></div></form></div>';
         echo '</div></div></div>';
     }
-    echo '<p class="muted small" style="margin-top:20px">«En línea» = ha abierto la app en los últimos 15 minutos. El servidor lo informa cada aparato al abrir la app (desde la versión 2.0.129 en tele/móvil y la última de Windows).</p>';
+    echo '<p class="muted small" style="margin-top:20px">«En uso» = la app está abierta en ese aparato (avisa cada 4 minutos). «Reproduciendo» dice si está viendo directo, una película o una serie. El servidor en uso y estos avisos llegan desde la última versión de cada app; los aparatos sin actualizar solo avisan al abrir la app.</p>';
     echo '<script>
 (function(){var f="all",q="";var devs=[].slice.call(document.querySelectorAll(".dev"));
 function apply(){devs.forEach(function(d){var okF=f==="all"||(" "+d.dataset.f+" ").indexOf(" "+f+" ")>=0;var okQ=!q||d.dataset.s.indexOf(q)>=0;d.style.display=okF&&okQ?"":"none"});
@@ -485,6 +490,7 @@ $ver    = mb_substr($_SERVER['HTTP_X_NOIR_VERSION'] ?? '', 0, 20);
 $legacy = ($_SERVER['HTTP_X_NOIR_LEGACY'] ?? '') === '1';
 // Servidor que usa el aparato (solo la dirección, sin usuario ni contraseña)
 $srvIn = trim(rawurldecode($_SERVER['HTTP_X_NOIR_SERVER'] ?? ''));
+$playing = in_array($_SERVER['HTTP_X_NOIR_PLAYING'] ?? '', ['Directo', 'Película', 'Serie'], true) ? $_SERVER['HTTP_X_NOIR_PLAYING'] : '';
 $srvIn = preg_match('~^https?://[\w.-]+(:\d+)?$~i', $srvIn) ? strtolower($srvIn) : '';
 $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
 
@@ -535,13 +541,14 @@ if (isset($_GET['api'])) {
     exit;
 }
 
-[$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip, $srvIn) {
+[$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip, $srvIn, $playing) {
     $d = $db['devices'][$dev] ?? null;
     $isNew = $d === null;
     if ($isNew) $d = ['status' => $legacy ? 'allowed' : 'pending', 'first' => time(), 'legacy' => $legacy];
     if (($d['ip'] ?? '') !== $ip || empty($d['geo'])) $d['geo'] = geo($ip);
     $d['name'] = $name; $d['kind'] = $kind; $d['ver'] = $ver; $d['ip'] = $ip; $d['seen'] = time();
     if ($user !== '') $d['user'] = $user;
+    $d['playing'] = $playing;
     if ($srvIn !== '' && ($d['server'] ?? '') !== $srvIn) {
         if (!empty($d['server'])) { $d['serverLog'][] = [time(), $d['server'], $srvIn]; $d['serverLog'] = array_slice($d['serverLog'], -8); }
         $d['server'] = $srvIn; $d['serverAt'] = time();

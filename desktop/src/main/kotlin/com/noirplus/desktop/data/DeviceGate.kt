@@ -55,6 +55,11 @@ object DeviceGate {
 
     val state = mutableStateOf(if (Store.bool("gateOk", false)) State.ALLOWED else State.CHECKING)
 
+    /** La app está a la vista (en la tele/móvil: no en segundo plano). */
+    @Volatile var foreground = true
+    /** Qué se está reproduciendo ahora: "Directo", "Película", "Serie" o "" (para «Viendo ahora» del panel). */
+    @Volatile var playing = ""
+
     /** Cuenta del proveedor enviada desde el panel: el aparato pide confirmación antes de activarla. */
     class Offer(val id: String, val server: String, val user: String, val pass: String)
     val offer = mutableStateOf<Offer?>(null)
@@ -93,6 +98,7 @@ object DeviceGate {
                     .header("X-Noir-Device-Kind", "windows")
                     .header("X-Noir-User", enc(if (prefs.type == "m3u") "Lista M3U" else prefs.user))
                     .header("X-Noir-Version", com.noirplus.desktop.BuildInfo.DISPLAY)
+                    .header("X-Noir-Playing", playing)
                     // Solo la dirección del servidor en uso (sin usuario ni contraseña), para verlo en el panel
                     .header("X-Noir-Server", enc(if (prefs.type == "xtream") runCatching { java.net.URI(normalizeServer(prefs.server)).let { u -> u.scheme + "://" + u.host + (if (u.port > 0) ":" + u.port else "") } }.getOrDefault("") else ""))
                     .header("X-Noir-Legacy", if (prefs.bool("gateLegacy", false)) "1" else "0")

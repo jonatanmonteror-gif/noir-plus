@@ -194,6 +194,13 @@ fun App() {
             }
             // Cuenta enviada desde el panel de la web: se pide confirmación antes de activarla
             com.noirplus.tv.data.DeviceGate.offer.value?.let { OfferDialog(it) }
+            // Panel: mientras la app está a la vista, avisa cada 4 minutos de que sigue en uso (y de si está reproduciendo)
+            LaunchedEffect(Unit) {
+                while (true) {
+                    delay(4 * 60_000L)
+                    if (com.noirplus.tv.data.DeviceGate.foreground) runCatching { com.noirplus.tv.data.DeviceGate.check() }
+                }
+            }
             // Al abrir o volver: si el servidor no responde, se prueba solo con los otros del proveedor
             LaunchedEffect(Repo.resumeCount.intValue) { runCatching { Repo.checkServer() } }
             Repo.serverNotice.value?.let { msg ->

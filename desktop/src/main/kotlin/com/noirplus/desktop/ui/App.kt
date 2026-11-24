@@ -66,7 +66,13 @@ fun App() {
     // Permiso por aparato: se comprueba al abrir y cada 10 minutos
     LaunchedEffect(Unit) {
         com.noirplus.desktop.data.DeviceGate.init()
-        while (true) { com.noirplus.desktop.data.DeviceGate.check(); kotlinx.coroutines.delay(10 * 60_000L) }
+        // Cada 4 minutos: permiso al día y, para el panel, que sigue en uso y si está reproduciendo
+        while (true) {
+            com.noirplus.desktop.data.DeviceGate.playing = PlayerHost.req?.let { r ->
+                when { r.isLive -> "Directo"; r.parent != null -> "Serie"; else -> "Película" }
+            } ?: ""
+            com.noirplus.desktop.data.DeviceGate.check(); kotlinx.coroutines.delay(4 * 60_000L)
+        }
     }
     val gate = com.noirplus.desktop.data.DeviceGate.state.value
     if (gate != com.noirplus.desktop.data.DeviceGate.State.ALLOWED) { Box(Modifier.fillMaxSize().background(Col.Bg)) { GateScreen(gate) }; return }
