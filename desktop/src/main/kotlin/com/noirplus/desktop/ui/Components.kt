@@ -53,6 +53,8 @@ sealed interface Screen {
     data class Detail(val item: Item) : Screen
     data class Category(val kind: Kind, val cat: com.noirplus.desktop.data.Category) : Screen
     data class Player(val req: PlayRequest) : Screen
+    /** Ficha de un estreno de «Próximos» (aunque tu proveedor aún no lo tenga). */
+    data class UpInfo(val up: com.noirplus.desktop.data.Upcoming.Up) : Screen
 }
 
 class Nav(start: Screen) {

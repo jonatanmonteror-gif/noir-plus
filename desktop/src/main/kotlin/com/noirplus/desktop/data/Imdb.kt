@@ -138,6 +138,24 @@ object Imdb {
         return Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) JSONObject(r.body!!.string()) else null }
     }
 
+    /** Datos extra de un estreno para su ficha: lema, sinopsis, duración o temporadas, nota y reparto. */
+    data class UpExtra(val tagline: String, val overview: String, val runtime: String, val rating: Double, val cast: List<String>, val director: String)
+
+    suspend fun upExtra(type: String, id: String): UpExtra? = withContext(Dispatchers.IO) {
+        val o = runCatching { tmdbJson("$type/$id", mapOf("language" to "es-ES", "append_to_response" to "credits")) }.getOrNull() ?: return@withContext null
+        val runtime = if (type == "tv") {
+            val s = o.optInt("number_of_seasons"); if (s > 0) "$s temporada" + (if (s == 1) "" else "s") else ""
+        } else o.optInt("runtime").takeIf { it > 0 }?.let { "${it / 60} h ${it % 60} min".removePrefix("0 h ") } ?: ""
+        val credits = o.optJSONObject("credits")
+        val castArr = credits?.optJSONArray("cast")
+        val cast = (0 until minOf(castArr?.length() ?: 0, 10)).mapNotNull { castArr?.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotBlank() } }
+        val crew = credits?.optJSONArray("crew")
+        val director = if (type == "tv") {
+            val cr = o.optJSONArray("created_by"); (0 until (cr?.length() ?: 0)).mapNotNull { cr?.optJSONObject(it)?.optString("name") }.take(2).joinToString(", ")
+        } else (0 until (crew?.length() ?: 0)).mapNotNull { crew?.optJSONObject(it) }.firstOrNull { it.optString("job") == "Director" }?.optString("name") ?: ""
+        UpExtra(o.optString("tagline"), o.optString("overview"), runtime, o.optDouble("vote_average", 0.0), cast, director)
+    }
+
     /** Nota ya conocida, sin hacer consultas (para las tarjetas). */
     fun cached(item: Item): Score? {
         if (item.kind == Kind.LIVE) return null

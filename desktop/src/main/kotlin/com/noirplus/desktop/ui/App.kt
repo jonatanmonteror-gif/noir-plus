@@ -159,6 +159,7 @@ private fun Shell() {
                         is Screen.Detail -> DetailScreen(s.item)
                         is Screen.Category -> CategoryScreen(s.kind, s.cat)
                         is Screen.Player -> {}
+                        is Screen.UpInfo -> UpcomingInfoScreen(s.up)
                     }
                 }
                 update?.let { r ->

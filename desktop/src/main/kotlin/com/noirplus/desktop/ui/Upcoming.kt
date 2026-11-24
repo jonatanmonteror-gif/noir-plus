@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.verticalScroll
+import com.noirplus.desktop.data.Kind
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
@@ -46,9 +48,11 @@ private val TYPES = listOf("all" to "Próximamente", "past" to "Recién estrenad
 fun UpcomingScreen() {
     val nav = LocalNav.current
     val dv = Repo.dataVersion.intValue
-    val list by produceState<List<Upcoming.Shown>?>(null, dv) { value = Upcoming.shown() }
-    var type by remember { mutableStateOf("all") }
-    var plats by remember { mutableStateOf(setOf<String>()) }
+    // Se recuerda la lista, los filtros y por dónde ibas: al volver de una ficha sigues en el mismo sitio
+    val list by produceState(UpMemo.list, dv) { value = Upcoming.shown().also { UpMemo.list = it } }
+    var type by remember { mutableStateOf(UpMemo.type) }
+    var plats by remember { mutableStateOf(UpMemo.plats) }
+    LaunchedEffect(type, plats) { if (type != UpMemo.type || plats != UpMemo.plats) { UpMemo.type = type; UpMemo.plats = plats; UpMemo.index = 0; UpMemo.offset = 0 } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 24.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Próximos estrenos", color = Col.Text, fontSize = 34.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -70,7 +74,8 @@ fun UpcomingScreen() {
                 val today = Upcoming.today()
                 var remindVer by remember { mutableStateOf(0) }
                 val reminded = remember(remindVer) { Upcoming.reminders().map { Upcoming.remindKey(it) }.toSet() }
-                val state = androidx.compose.foundation.lazy.rememberLazyListState()
+                val state = androidx.compose.foundation.lazy.rememberLazyListState(UpMemo.index, UpMemo.offset)
+                DisposableEffect(state) { onDispose { UpMemo.index = state.firstVisibleItemIndex; UpMemo.offset = state.firstVisibleItemScrollOffset } }
                 Store.changes.intValue
                 val cols = Store.upcomingColumns()
                 // Un bloque por día: fecha a la izquierda y los estrenos de ese día en 2 o 3 columnas
@@ -91,8 +96,9 @@ fun UpcomingScreen() {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                         row.forEach { s ->
                                             Box(Modifier.weight(1f)) {
+                                                // Clic en la tarjeta: su ficha (desde ahí, Ver ahora / Avísame / Tráiler)
                                                 UpEntry(s, Upcoming.remindKey(s.up) in reminded, today, compact = cols >= 3) {
-                                                    if (s.available && s.local != null) nav.push(Screen.Detail(s.local)) else { Upcoming.toggleReminder(s.up); remindVer++ }
+                                                    nav.push(Screen.UpInfo(s.up))
                                                 }
                                             }
                                         }
@@ -254,5 +260,85 @@ fun NewEpisodeBanner(modifier: Modifier) {
         NButton("Ver", primary = true) { next(); nav.push(Screen.Detail(item)) }
         Spacer(Modifier.width(8.dp))
         NButton("Cerrar") { next() }
+    }
+}
+
+
+/** Memoria de «Próximos» mientras la app está abierta. */
+private object UpMemo {
+    var list: List<Upcoming.Shown>? = null
+    var type = "all"
+    var plats = setOf<String>()
+    var index = 0
+    var offset = 0
+}
+
+/** Ficha de un estreno: imagen, fecha, plataforma, sinopsis, reparto y botones (Ver ahora / Avísame / Tráiler). */
+@Composable
+fun UpcomingInfoScreen(up: Upcoming.Up) {
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    val shown by produceState<Upcoming.Shown?>(null, up) {
+        value = runCatching { (UpMemo.list ?: Upcoming.shown()).firstOrNull { Upcoming.remindKey(it.up) == Upcoming.remindKey(up) } }.getOrNull()
+    }
+    val extra by produceState<Imdb.UpExtra?>(null, up.id) { value = Imdb.upExtra(up.type, up.id) }
+    val logo by produceState<String?>(null, up.platform) {
+        value = if (up.platform.isBlank()) null else runCatching { Tmdb.logo(up.platform) }.getOrNull()
+    }
+    var remindVer by remember { mutableStateOf(0) }
+    val reminded = remember(remindVer) { Upcoming.reminders().any { Upcoming.remindKey(it) == Upcoming.remindKey(up) } }
+    val today = Upcoming.today()
+    val local = shown?.local
+    val watch = shown?.available == true && local != null
+    Box(Modifier.fillMaxSize().background(Col.Bg)) {
+        (up.backdrop ?: up.poster)?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, alpha = 0.55f, modifier = Modifier.fillMaxSize()) }
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+            0f to Col.Bg, 0.55f to Col.Bg.copy(alpha = 0.85f), 1f to Col.Bg.copy(alpha = 0.25f))))
+        Column(
+            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 56.dp, vertical = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NButton("‹ Volver") { nav.pop() }
+            Spacer(Modifier.height(30.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                logo?.let { AsyncImage(it, up.platform, contentScale = ContentScale.Fit, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(7.dp))) }
+                Text(Upcoming.label(up).uppercase(), color = Col.Text.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+            }
+            Text(up.name, color = Col.Text, fontFamily = InterDisplay, fontSize = 44.sp, fontWeight = FontWeight.Bold, lineHeight = 48.sp,
+                modifier = Modifier.widthIn(max = 820.dp))
+            extra?.tagline?.takeIf { it.isNotBlank() }?.let { Text(it, color = Col.Sub, fontSize = 16.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
+            val meta = listOfNotNull(
+                if (up.date > 0) dayLabel(up.date, today) else null,
+                up.platform.takeIf { it.isNotBlank() },
+                extra?.runtime?.takeIf { it.isNotBlank() },
+                extra?.rating?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
+            ).joinToString("  ·  ")
+            Text(meta, color = Col.Text.copy(alpha = 0.85f), fontSize = 15.sp)
+            Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NButton(when {
+                    watch -> "▶  Ver ahora"
+                    reminded -> "🔔  Te avisaré"
+                    up.date in 1..today -> "Avísame cuando lo suban"
+                    else -> "Avísame"
+                }, primary = true) {
+                    if (watch && local != null) nav.push(Screen.Detail(local)) else { Upcoming.toggleReminder(up); remindVer++ }
+                }
+                NButton("Tráiler") {
+                    scope.launch {
+                        val url = Imdb.trailerUrl(up.type, up.id, up.name)
+                        runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) }
+                    }
+                }
+            }
+            val overview = up.overview.ifBlank { extra?.overview.orEmpty() }
+            Text(overview.ifBlank { "Sin sinopsis todavía." }, color = Col.Text.copy(alpha = 0.92f), fontSize = 16.sp, lineHeight = 25.sp,
+                modifier = Modifier.widthIn(max = 820.dp))
+            extra?.director?.takeIf { it.isNotBlank() }?.let { Text((if (up.type == "tv") "Creada por: " else "Dirección: ") + it, color = Col.Sub, fontSize = 14.sp) }
+            extra?.cast?.takeIf { it.isNotEmpty() }?.let {
+                Text("Reparto: " + it.joinToString(", "), color = Col.Sub, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.widthIn(max = 820.dp))
+            }
+            if (!watch) Text(if (reminded) "Te avisaremos en cuanto tu proveedor lo suba." else "Todavía no está en tu lista. Pulsa «Avísame» y te avisamos cuando tu proveedor lo suba.",
+                color = Col.Sub, fontSize = 13.sp)
+        }
     }
 }
