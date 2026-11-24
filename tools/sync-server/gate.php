@@ -465,7 +465,8 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div class="muted small" style="margin-top:4px">' . h(implode(' · ', array_map(fn($d) => trim((string)($d['label'] ?? '')) ?: ($d['name'] ?? 'Aparato'), $mine)) ?: 'Sin aparatos todavía') . '</div>'
             . (function () use ($mine) {
                 $acc = null; foreach ($mine as $d) if (!empty($d['account']) && (!$acc || (int)$d['account']['at'] > (int)$acc['at'])) $acc = $d['account'];
-                return $acc ? '<div class="small" style="margin-top:6px">' . acc_text($acc) . '</div>' : '';
+                return $acc ? '<div class="small" style="margin-top:6px">' . acc_text($acc) . '</div>'
+                    : ($mine ? '<div class="muted small" style="margin-top:6px">Cuenta: sin datos (actualiza la app de sus aparatos)</div>' : '');
             })()
             . '</div>';
     }
@@ -475,6 +476,40 @@ textarea:focus,input:focus{border-color:var(--acc)}
         . '<input type="text" name="name" maxlength="40" required placeholder="Nuevo usuario (p. ej. Mamá)" style="flex:1;min-width:160px;font-family:inherit;font-size:14px">'
         . '<input type="text" name="note" maxlength="120" placeholder="Nota (opcional)" style="flex:2;min-width:180px;font-family:inherit;font-size:14px">'
         . '<button class="btn pri">Crear usuario</button></form></div>';
+
+    // Cuentas del proveedor: todas a la vez, con caducidad, pantallas y quién las usa
+    $accs = [];
+    foreach ($devs as $id => $d) {
+        $u = trim((string)($d['user'] ?? ''));
+        if ($u === '' || $u === 'Lista M3U') continue;
+        $accs[$u]['devs'][] = $d;
+        if (!empty($d['account']) && (empty($accs[$u]['acc']) || (int)$d['account']['at'] > (int)$accs[$u]['acc']['at'])) $accs[$u]['acc'] = $d['account'];
+    }
+    uasort($accs, fn($x, $y) => ((int)($x['acc']['exp'] ?? PHP_INT_MAX)) <=> ((int)($y['acc']['exp'] ?? PHP_INT_MAX)));
+    echo '<div class="panel" style="margin-bottom:16px"><h2>Cuentas del proveedor (' . count($accs) . ')</h2>';
+    if (!$accs) echo '<p class="muted small">Todavía ningún aparato ha enviado su cuenta.</p>';
+    else echo '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:620px">'
+        . '<tr class="muted" style="text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px"><th style="padding:6px 8px">Cuenta</th><th style="padding:6px 8px">Estado</th><th style="padding:6px 8px">Caducidad</th><th style="padding:6px 8px">Pantallas</th><th style="padding:6px 8px">Quién la usa</th></tr>';
+    foreach ($accs as $u => $x) {
+        $a = $x['acc'] ?? null;
+        $who = [];
+        foreach ($x['devs'] as $d) {
+            $o = (!empty($d['owner']) && isset($users[$d['owner']])) ? $users[$d['owner']]['name'] : '';
+            $who[] = ($o !== '' ? '👤 ' . $o . ' · ' : '') . (trim((string)($d['label'] ?? '')) ?: ($d['name'] ?? 'Aparato'));
+        }
+        if ($a) {
+            $exp = (int)$a['exp']; $days = $exp ? (int)ceil(($exp - time()) / 86400) : null;
+            $col = $days !== null && $days <= 7 ? 'var(--bad)' : ($days !== null && $days <= 30 ? 'var(--warn)' : 'var(--ok)');
+            $expTxt = $exp ? '<span style="color:' . $col . '">' . date('d/m/Y', $exp) . '</span> <span class="muted">(' . ($days < 0 ? 'caducada' : ($days === 0 ? 'hoy' : $days . ' días')) . ')</span>' : 'Sin caducidad';
+            $max = (int)$a['max']; $act = (int)$a['act'];
+            $scr = $max ? '<span style="color:' . ($act >= $max ? 'var(--bad)' : 'var(--tx)') . '">' . $act . ' / ' . $max . '</span>' . ($act >= $max ? ' <span class="small" style="color:var(--bad)">al límite</span>' : '') : '—';
+            $stTxt = h($a['st'] ?: '—') . ' <span class="muted small">· ' . ago((int)$a['at']) . '</span>';
+        } else { $expTxt = '<span class="muted">—</span>'; $scr = '<span class="muted">—</span>'; $stTxt = '<span class="muted small">Sin datos: actualiza la app de sus aparatos</span>'; }
+        echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px" class="mono">' . h($u) . '</td><td style="padding:8px">' . $stTxt . '</td><td style="padding:8px">' . $expTxt . '</td>'
+            . '<td style="padding:8px">' . $scr . '</td><td style="padding:8px" class="small">' . h(implode(' · ', $who)) . '</td></tr>';
+    }
+    if ($accs) echo '</table></div>';
+    echo '<p class="muted small" style="margin:8px 0 0">Cada aparato actualizado pregunta al proveedor por su cuenta cada 30 minutos. Ordenadas por la que caduca antes.</p></div>';
 
     // Mensajes a los usuarios
     $msgs = array_reverse($db['msgs'] ?? []);
@@ -537,7 +572,11 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . h($kindTxt) . ($label !== '' && $owner === '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
             . '<div class="c-st"><span class="badge ' . $stCls . '">' . $stTxt . '</span></div>'
             . '<div class="c-srv">' . $srvHtml . '</div>'
-            . '<div class="c-acc mono">' . h($d['user'] ?? '—') . '</div>'
+            . '<div class="c-acc"><span class="mono">' . h($d['user'] ?? '—') . '</span>'
+            . (!empty($d['account']) ? (function ($a) { $exp = (int)$a['exp']; $days = $exp ? (int)ceil(($exp - time()) / 86400) : null;
+                return '<span class="now" style="color:' . ($days !== null && $days <= 7 ? 'var(--bad)' : ($days !== null && $days <= 30 ? 'var(--warn)' : 'var(--sub)')) . '">'
+                    . ($exp ? 'caduca ' . date('d/m/y', $exp) : 'sin caducidad') . ((int)$a['max'] ? ' · ' . (int)$a['act'] . '/' . (int)$a['max'] : '') . '</span>'; })($d['account']) : '')
+            . '</div>'
             . '<div class="c-geo">' . h($place ?: '—') . (!empty($g['hosting']) ? ' <span class="tag" style="color:var(--bad);background:#2a1212">centro de datos</span>' : '') . '</div>'
             . '<div class="c-seen"><span class="dot' . ($on ? ' on' : '') . '"></span> ' . ($play !== '' ? '<b style="color:var(--blue)">▶ ' . h($play) . '</b>' . (!empty($d['title']) ? '<span class="now" title="' . h($d['title']) . '">' . h($d['title']) . '</span>' : '') : ($on ? 'en uso' : ago((int)($d['seen'] ?? 0)))) . '</div>'
             . '<div class="chev">›</div></div>';
