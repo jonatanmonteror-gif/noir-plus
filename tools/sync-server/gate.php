@@ -380,7 +380,15 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 14px;font-size:13px}.kv span{min-width:0;overflow-wrap:anywhere}.kv span:nth-child(odd){color:var(--sub);white-space:nowrap}
 .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;overflow:hidden}
 .box form{min-width:0}.box select,.box input,.box textarea{max-width:100%;min-width:0}
-.hist li{overflow-wrap:anywhere}.box h3{margin:0 0 8px;font-size:13px}
+.hist li{overflow-wrap:anywhere}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:14px}
+.stat{background:var(--card);padding:10px 12px;min-width:0}.stat span{display:block;color:var(--sub);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.stat b{display:block;font-size:15px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stat small{display:block;color:var(--sub);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--sub);padding:9px 14px;font:600 13px inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.tab.on{color:var(--tx);border-bottom-color:var(--acc)}.pane{display:none}.pane.on{display:block}
+.frow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.frow label{flex:0 0 130px;color:var(--sub);font-size:13px}.frow select,.frow input{flex:1 1 160px}
+.box.danger{border-color:#4a2222}.box h3{margin:0 0 8px;font-size:13px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .hist{font-size:12.5px;margin:0;padding-left:18px}.hist li{margin:3px 0}
 .empty{padding:30px;text-align:center;color:var(--sub)}
@@ -581,90 +589,123 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div class="c-seen"><span class="dot' . ($on ? ' on' : '') . '"></span> ' . ($play !== '' ? '<b style="color:var(--blue)">▶ ' . h($play) . '</b>' . (!empty($d['title']) ? '<span class="now" title="' . h($d['title']) . '">' . h($d['title']) . '</span>' : '') : ($on ? 'en uso' : ago((int)($d['seen'] ?? 0)))) . '</div>'
             . '<div class="chev">›</div></div>';
 
-        // Detalle
-        echo '<div class="det"><div class="actions">'
-            . ($status !== 'allowed' ? '<a class="btn ok" href="' . h(link_for('allow', $id)) . '">✓ Permitir</a>' : '')
-            . ($status !== 'blocked' ? '<a class="btn bad" href="' . h(link_for('block', $id)) . '" onclick="return confirm(\'¿Bloquear este aparato?\')">⛔ Bloquear</a>' : '')
-            . (empty($d['admin']) ? '<a class="btn" href="' . h(link_for('admin', $id)) . '">🛠 Hacer desarrollador</a>' : '<a class="btn" href="' . h(link_for('unadmin', $id)) . '">Quitar desarrollador</a>')
-            . '<a class="btn" href="' . h(link_for('forget', $id)) . '" onclick="return confirm(\'¿Quitarlo de la lista? Si vuelve a abrir la app, aparecerá como aparato nuevo esperando permiso.\')">🗑 Olvidar</a>'
-            . '</div><div class="dgrid">';
-        // Ficha
-        $hist = $d['serverLog'] ?? [];
-        echo '<div class="box"><h3>Ficha</h3><div class="kv">'
-            . '<span>Nombre real</span><span>' . h($d['name'] ?? '—') . '</span>'
-            . '<span>Tipo</span><span>' . h($kindTxt) . ' · v' . h($d['ver'] ?? '?') . '</span>'
-            . '<span>Cuenta</span><span class="mono">' . h($d['user'] ?? '—') . '</span>'
-            . '<span>Servidor</span><span class="mono">' . ($srv !== '' ? h($srv) : '—') . '</span>'
-            . '<span>Desde</span><span>' . ($srv !== '' && !empty($d['serverAt']) ? date('d/m/Y H:i', (int)$d['serverAt']) : '—') . '</span>'
+        // ───── Detalle del aparato: resumen arriba y pestañas (Resumen · Rendimiento · Servidor y cuenta · Control) ─────
+        $q = q_sum($d['quality'] ?? []); $qg = q_grade($q); $q1 = q_sum($d['quality'] ?? [], 1);
+        $sp = $d['speed'] ?? null; $spReq = $d['speedReq'] ?? null;
+        $fs = (string)($d['forceServer'] ?? '');
+        $acc = $d['account'] ?? null;
+        $gradeCol = $qg === 'mala' ? 'var(--bad)' : ($qg === 'regular' ? 'var(--warn)' : ($qg === 'buena' ? 'var(--ok)' : 'var(--sub)'));
+        $spTxt = $sp ? ($sp['mbps'] === 'busy' ? 'No se hizo' : ($sp['mbps'] === 'err' ? 'Falló' : h($sp['mbps']) . ' Mbps')) : '—';
+        $expTxt = '—'; $expCol = 'var(--tx)';
+        if ($acc) { $exp = (int)$acc['exp']; $days = $exp ? (int)ceil(($exp - time()) / 86400) : null;
+            $expTxt = $exp ? date('d/m/Y', $exp) : 'Sin caducidad'; $expCol = $days !== null && $days <= 7 ? 'var(--bad)' : ($days !== null && $days <= 30 ? 'var(--warn)' : 'var(--tx)'); }
+        $sel = 'style="width:100%;min-width:0;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px"';
+        $stat = fn($label, $value, $sub = '', $col = 'var(--tx)') => '<div class="stat"><span>' . $label . '</span><b style="color:' . $col . '">' . $value . '</b>' . ($sub !== '' ? '<small>' . $sub . '</small>' : '') . '</div>';
+
+        echo '<div class="det">';
+        // Cifras clave
+        echo '<div class="stats">'
+            . $stat('Estado', $stTxt, !empty($d['admin']) ? 'Desarrollador' : '', $stCls === 'ok' ? 'var(--ok)' : ($stCls === 'bad' ? 'var(--bad)' : 'var(--warn)'))
+            . $stat('Ahora', $play !== '' ? '▶ ' . h($play) : ($on ? 'App abierta' : 'Sin conectar'), $play !== '' ? h((string)($d['title'] ?? '')) : ago((int)($d['seen'] ?? 0)), $play !== '' ? 'var(--blue)' : ($on ? 'var(--ok)' : 'var(--sub)'))
+            . $stat('Servidor', $srv !== '' ? h(host_of($srv)) : '—', $fs !== '' ? '📌 fijado por ti' : 'automático')
+            . $stat('Calidad 24 h', $qg !== '' ? ucfirst($qg) : 'Sin datos', $q['plays'] ? $q['plays'] . ' repr. · ' . $q['stalls'] . ' cortes' : '', $gradeCol)
+            . $stat('Caducidad', $expTxt, $acc && (int)$acc['max'] ? (int)$acc['act'] . '/' . (int)$acc['max'] . ' pantallas' : '', $expCol)
+            . $stat('Velocidad', $spTxt, $sp ? ago((int)$sp['at']) : '')
+            . '</div>';
+        echo '<div class="tabs"><button class="tab on" data-t="res">Resumen</button><button class="tab" data-t="perf">Rendimiento</button>'
+            . '<button class="tab" data-t="acc">Servidor y cuenta</button><button class="tab" data-t="ctl">Control</button></div>';
+
+        // ── Resumen
+        $wl = array_reverse($d['watchLog'] ?? []);
+        $uOpts = '<option value="">— Sin usuario —</option>';
+        foreach ($users as $uid => $u) $uOpts .= '<option value="' . h($uid) . '"' . ($uid === $owner ? ' selected' : '') . '>' . h($u['name']) . '</option>';
+        echo '<div class="pane on" data-p="res"><div class="dgrid">'
+            . '<div class="box"><h3>Identificación</h3>'
+            . '<form method="post" action="' . h(link_for('owner', $id)) . '" class="frow"><label>Usuario</label><select name="owner" ' . $sel . '>' . $uOpts . '</select><button class="btn">Guardar</button></form>'
+            . '<form method="post" action="' . h(link_for('label', $id)) . '" class="frow"><label>Nombre</label><input name="label" maxlength="50" value="' . h($label) . '" placeholder="Ej.: Tele del salón" style="font-family:inherit;font-size:14px"><button class="btn">Guardar</button></form>'
+            . '<div class="kv" style="margin-top:10px"><span>Nombre del aparato</span><span>' . h($d['name'] ?? '—') . '</span>'
+            . '<span>Tipo</span><span>' . h($kindTxt) . '</span><span>Versión de la app</span><span>' . h($d['ver'] ?? '?') . '</span>'
+            . '<span>ID</span><span class="mono small muted">' . h($id) . '</span></div></div>'
+            . '<div class="box"><h3>Conexión</h3><div class="kv">'
             . '<span>Ubicación</span><span>' . h(implode(', ', array_filter([$g['city'] ?? '', $g['regionName'] ?? '', $g['country'] ?? ''])) ?: '—') . '</span>'
-            . '<span>Internet</span><span>' . h($g['isp'] ?? ($g['org'] ?? '—')) . (!empty($g['mobile']) ? ' · datos móviles' : '') . '</span>'
+            . '<span>Internet</span><span>' . h($g['isp'] ?? ($g['org'] ?? '—')) . (!empty($g['mobile']) ? ' · datos móviles' : '') . (!empty($g['hosting']) ? ' · <span style="color:var(--bad)">centro de datos</span>' : '') . '</span>'
             . '<span>IP</span><span class="mono">' . h($d['ip'] ?? '—') . '</span>'
             . '<span>Primera vez</span><span>' . date('d/m/Y H:i', (int)($d['first'] ?? 0)) . '</span>'
-            . '<span>Última vez</span><span>' . date('d/m/Y H:i', (int)($d['seen'] ?? 0)) . ' (' . ago((int)($d['seen'] ?? 0)) . ')</span>'
-            . '<span>ID</span><span class="mono small muted">' . h($id) . '</span>'
-            . '</div>'
-            . ($hist ? '<h3 style="margin-top:12px">Cambios de servidor</h3><ul class="hist">' . implode('', array_map(fn($e) => '<li>' . date('d/m H:i', (int)$e[0]) . ' · <span class="mono">' . h(host_of((string)$e[1])) . '</span> → <span class="mono">' . h(host_of((string)$e[2])) . '</span></li>', array_reverse($hist))) . '</ul>' : '')
-            . '</div>';
-        // Calidad, cuenta y velocidad
-        $q = q_sum($d['quality'] ?? []); $g = q_grade($q);
-        $sp = $d['speed'] ?? null; $spReq = $d['speedReq'] ?? null;
-        echo '<div class="box"><h3>📶 Calidad y cuenta</h3><div class="kv">'
-            . '<span>Calidad 24 h</span><span style="color:' . ($g === 'mala' ? 'var(--bad)' : ($g === 'regular' ? 'var(--warn)' : 'var(--tx)')) . '">' . h(q_text($q)) . ($g ? ' · <b>' . $g . '</b>' : '') . '</span>'
-            . '<span>Última hora</span><span>' . h(q_text(q_sum($d['quality'] ?? [], 1))) . '</span>'
-            . (!empty($d['lastErr']) ? '<span>Último error</span><span>' . h($d['lastErr'][1]) . ' · ' . ago((int)$d['lastErr'][0]) . '</span>' : '')
-            . '<span>Cuenta</span><span>' . (!empty($d['account']) ? acc_text($d['account']) . ' <span class="muted small">· ' . ago((int)$d['account']['at']) . '</span>' : '<span class="muted">Sin datos todavía</span>') . '</span>'
-            . '<span>Velocidad</span><span>' . ($sp ? ($sp['mbps'] === 'busy' ? 'No se hizo: estaba reproduciendo' : ($sp['mbps'] === 'err' ? 'Falló la prueba' : '<b>' . h($sp['mbps']) . ' Mbps</b> · respuesta ' . (int)$sp['ms'] . ' ms')) . ' <span class="muted small">· ' . ago((int)$sp['at']) . '</span>' : '<span class="muted">Sin medir</span>')
-            . ($spReq ? '<br><span style="color:var(--warn)">⏳ Pedida ' . ago((int)$spReq['at']) . ', esperando al aparato</span>' : '') . '</span>'
-            . '</div><div style="margin-top:10px"><a class="btn" href="' . h(link_for('speed', $id)) . '">⚡ Probar velocidad</a></div>'
-            . '<p class="muted small" style="margin:8px 0 0">Velocidad: descarga unos segundos desde su servidor. Para ver una película en HD hacen falta unos 8 Mbps; en 4K, unos 25.</p></div>';
-        // Servidor de este aparato: automático o fijado por ti
-        $fs = (string)($d['forceServer'] ?? '');
+            . '<span>Última vez</span><span>' . date('d/m/Y H:i', (int)($d['seen'] ?? 0)) . ' · ' . ago((int)($d['seen'] ?? 0)) . '</span></div></div>'
+            . '<div class="box"><h3>Actividad</h3>'
+            . ($play !== '' ? '<p class="small" style="margin:0 0 10px;color:var(--blue)">▶ Viendo ahora: <b>' . h((string)($d['title'] ?? '')) . '</b> <span class="muted">(' . h($play) . ')</span></p>' : '')
+            . ($wl ? '<ul class="hist">' . implode('', array_map(fn($e) => '<li><span class="muted">' . date('d/m H:i', (int)$e[0]) . ' · ' . h($e[1]) . '</span><br>' . h($e[2]) . '</li>', array_slice($wl, 0, 8))) . '</ul>'
+                : '<p class="muted small" style="margin:0">Todavía no ha visto nada desde la última versión de la app.</p>')
+            . '</div></div></div>';
+
+        // ── Rendimiento
+        $hist = $d['serverLog'] ?? [];
+        echo '<div class="pane" data-p="perf"><div class="dgrid">'
+            . '<div class="box"><h3>Calidad de imagen</h3><div class="kv">'
+            . '<span>Últimas 24 h</span><span>' . h(q_text($q)) . ($qg ? ' · <b style="color:' . $gradeCol . '">' . $qg . '</b>' : '') . '</span>'
+            . '<span>Última hora</span><span>' . h(q_text($q1)) . '</span>'
+            . '<span>Último error</span><span>' . (!empty($d['lastErr']) ? h($d['lastErr'][1]) . ' · ' . ago((int)$d['lastErr'][0]) : '<span class="muted">Ninguno</span>') . '</span></div>'
+            . '<p class="muted small" style="margin:10px 0 0">Arranque: lo que tarda en empezar a verse. Corte: cada vez que se para a cargar con el vídeo ya en marcha.</p></div>'
+            . '<div class="box"><h3>Velocidad</h3><div class="kv">'
+            . '<span>Descarga</span><span>' . ($sp ? ($sp['mbps'] === 'busy' ? 'No se hizo: estaba reproduciendo' : ($sp['mbps'] === 'err' ? 'Falló la prueba' : '<b>' . h($sp['mbps']) . ' Mbps</b>')) : '<span class="muted">Sin medir</span>') . '</span>'
+            . '<span>Respuesta</span><span>' . ($sp && is_numeric($sp['mbps']) ? (int)$sp['ms'] . ' ms' : '—') . '</span>'
+            . '<span>Medida</span><span>' . ($sp ? ago((int)$sp['at']) . (!empty($sp['server']) ? ' · ' . h(host_of($sp['server'])) : '') : '—') . '</span></div>'
+            . ($spReq ? '<p class="small" style="color:var(--warn);margin:10px 0 0">⏳ Pedida ' . ago((int)$spReq['at']) . ': la hará en su próximo aviso si tiene la app abierta y no está reproduciendo.</p>' : '')
+            . '<div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">HD ≈ 8 Mbps · 4K ≈ 25 Mbps</span><a class="btn" href="' . h(link_for('speed', $id)) . '">⚡ Probar velocidad</a></div></div>'
+            . '<div class="box"><h3>Cambios de servidor</h3>'
+            . ($hist ? '<ul class="hist">' . implode('', array_map(fn($e) => '<li><span class="muted">' . date('d/m H:i', (int)$e[0]) . '</span> · <span class="mono">' . h(host_of((string)$e[1])) . '</span> → <span class="mono">' . h(host_of((string)$e[2])) . '</span></li>', array_reverse($hist))) . '</ul>'
+                : '<p class="muted small" style="margin:0">Sin cambios: siempre ha usado el mismo servidor.</p>')
+            . '</div></div></div>';
+
+        // ── Servidor y cuenta
         $sOpts = '<option value="">Automático (el recomendado' . (!empty($db['best']) ? ': ' . h(host_of($db['best'])) : '') . ')</option>';
         foreach ($servers as $i => $s) {
             $hh = $db['health'][$s] ?? null;
-            $sOpts .= '<option value="' . h($s) . '"' . (strtolower($s) === $fs ? ' selected' : '') . '>' . ($i + 1) . '. ' . h(host_of($s)) . ($hh ? (!empty($hh['ok']) ? ' · funciona' : ' · NO funciona') : '') . '</option>';
+            $sOpts .= '<option value="' . h($s) . '"' . (strtolower($s) === $fs ? ' selected' : '') . '>' . ($i + 1) . '. ' . h(host_of($s)) . ($hh ? (!empty($hh['ok']) ? ' · funciona' : ' · no funciona') : '') . '</option>';
         }
-        echo '<div class="box"><h3>🌐 Servidor de este aparato</h3>'
-            . '<p class="small" style="margin:0 0 8px">Ahora usa: <b class="mono">' . ($srv !== '' ? h(host_of($srv)) : '—') . '</b>' . ($fs !== '' ? ' · <span style="color:var(--acc)">fijado por ti a ' . h(host_of($fs)) . ($srv !== '' && strtolower($srv) !== $fs ? ' (cambiando…)' : '') . '</span>' : ' · automático') . '</p>'
-            . '<form method="post" action="' . h(link_for('srvset', $id)) . '" style="display:flex;gap:8px;flex-wrap:wrap">'
-            . '<select name="server" style="flex:1 1 200px;min-width:0;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px">' . $sOpts . '</select>'
-            . '<button class="btn">Cambiar</button></form>'
-            . '<p class="muted small" style="margin:8px 0 0">Fijado: se queda en ese aunque haya otro recomendado. Si el fijado deja de funcionar, la app se pasa sola a otro para no quedarse sin servicio.</p></div>';
-        // Reproductor a distancia
+        $o = $d['offer'] ?? null;
+        $offerState = '';
+        if ($o) $offerState = '<p class="small" style="color:var(--warn);margin:0 0 8px">⏳ Enviada (' . h($o['user']) . '), esperando que la actives en el aparato · <a class="muted" href="' . h(link_for('unassign', $id)) . '">retirar</a></p>';
+        elseif (($d['offerResult'] ?? '') === 'ok') $offerState = '<p class="small" style="color:var(--ok);margin:0 0 8px">✓ Última cuenta enviada: activada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
+        elseif (($d['offerResult'] ?? '') === 'no') $offerState = '<p class="small" style="color:var(--bad);margin:0 0 8px">✗ Última cuenta enviada: rechazada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
+        echo '<div class="pane" data-p="acc"><div class="dgrid">'
+            . '<div class="box"><h3>Servidor</h3><div class="kv">'
+            . '<span>En uso</span><span class="mono">' . ($srv !== '' ? h($srv) : '—') . '</span>'
+            . '<span>Desde</span><span>' . (!empty($d['serverAt']) ? date('d/m/Y H:i', (int)$d['serverAt']) : '—') . '</span>'
+            . '<span>Modo</span><span>' . ($fs !== '' ? '<span style="color:var(--acc)">📌 Fijado a ' . h(host_of($fs)) . ($srv !== '' && strtolower($srv) !== $fs ? ' (cambiando…)' : '') . '</span>' : 'Automático') . '</span></div>'
+            . '<form method="post" action="' . h(link_for('srvset', $id)) . '" class="frow" style="margin-top:12px"><select name="server" ' . $sel . '>' . $sOpts . '</select><button class="btn">Cambiar</button></form>'
+            . '<p class="muted small" style="margin:8px 0 0">Fijado: se queda en ese aunque haya otro recomendado. Si deja de funcionar, la app se pasa sola a otro.</p></div>'
+            . '<div class="box"><h3>Cuenta del proveedor</h3><div class="kv">'
+            . '<span>Usuario</span><span class="mono">' . h($d['user'] ?? '—') . '</span>'
+            . '<span>Estado</span><span>' . ($acc ? h($acc['st'] ?: '—') : '—') . '</span>'
+            . '<span>Caducidad</span><span>' . ($acc ? acc_text(['exp' => $acc['exp'], 'max' => 0, 'act' => 0]) : '<span class="muted">Sin datos</span>') . '</span>'
+            . '<span>Pantallas</span><span>' . ($acc && (int)$acc['max'] ? '<span style="color:' . ((int)$acc['act'] >= (int)$acc['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$acc['act'] . ' en uso de ' . (int)$acc['max'] . '</span>' : '—') . '</span>'
+            . '<span>Actualizado</span><span>' . ($acc ? ago((int)$acc['at']) : '—') . '</span></div></div>'
+            . '<div class="box"><h3>Asignar otra cuenta</h3>' . $offerState
+            . '<form method="post" action="' . h(link_for('assign', $id)) . '"><textarea name="link" rows="3" required placeholder="Pega el enlace del proveedor (M3U con username= y password=)"></textarea>'
+            . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">El aparato pedirá confirmación.</span><button class="btn pri">Asignar</button></div></form></div>'
+            . '</div></div>';
+
+        // ── Control
         $cfg = $d['cfg'] ?? ['buffer' => 'normal', 'live' => 'auto'];
         $opt = fn($v, $l, $cur) => '<option value="' . $v . '"' . ($v === $cur ? ' selected' : '') . '>' . $l . '</option>';
-        $selStyle = 'style="width:100%;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px"';
-        echo '<div class="box"><h3>⚙️ Reproductor a distancia</h3><form method="post" action="' . h(link_for('cfg', $id)) . '"><div class="kv" style="align-items:center">'
-            . '<span>Reserva de vídeo</span><span><select name="buffer" ' . $selStyle . '>' . $opt('normal', 'Normal (por defecto)', $cfg['buffer']) . $opt('grande', 'Grande (menos cortes)', $cfg['buffer']) . $opt('max', 'Máxima (internet flojo)', $cfg['buffer']) . '</select></span>'
-            . '<span>Formato del directo</span><span><select name="live" ' . $selStyle . '>' . $opt('auto', 'El que tenga elegido', $cfg['live']) . $opt('ts', 'TS (más estable)', $cfg['live']) . $opt('m3u8', 'HLS / m3u8', $cfg['live']) . '</select></span>'
-            . '</div><div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si da tirones: prueba «Grande» y «TS».</span><button class="btn">Enviar ajustes</button></div></form></div>';
-        // Mensaje a este aparato
-        echo '<div class="box"><h3>💬 Mensaje a este aparato</h3><form method="post" action="' . h(link_for('msg')) . '"><input type="hidden" name="to" value="dev:' . h($id) . '">'
-            . '<textarea name="text" rows="2" maxlength="400" placeholder="Le saldrá en la pantalla" style="font-family:inherit;font-size:14px"></textarea>'
-            . '<div style="margin-top:8px;text-align:right"><button class="btn">Enviar</button></div></form></div>';
-        // Usuario al que pertenece
-        $opts = '<option value="">— Sin usuario —</option>';
-        foreach ($users as $uid => $u) $opts .= '<option value="' . h($uid) . '"' . ($uid === $owner ? ' selected' : '') . '>' . h($u['name']) . '</option>';
-        echo '<div class="box"><h3>👤 Usuario</h3><form method="post" action="' . h(link_for('owner', $id)) . '" style="display:flex;gap:8px;flex-wrap:wrap">'
-            . '<select name="owner" style="flex:1 1 160px;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font:14px inherit;font-family:inherit">' . $opts . '</select>'
-            . '<button class="btn">Guardar</button></form>' . (!$users ? '<p class="muted small" style="margin:6px 0 0">Crea usuarios arriba, en «Usuarios».</p>' : '');
-        $wl = array_reverse($d['watchLog'] ?? []);
-        echo '<h3 style="margin-top:14px">📺 Lo último que ha visto</h3>' . ($wl ? '<ul class="hist">' . implode('', array_map(fn($e) => '<li>' . date('d/m H:i', (int)$e[0]) . ' · <span class="muted">' . h($e[1]) . '</span> · ' . h($e[2]) . '</li>', array_slice($wl, 0, 8))) . '</ul>' : '<p class="muted small" style="margin:0">Todavía nada (llega desde la última versión de la app).</p>')
-            . '</div>';
-        // Nombre
-        echo '<div class="box"><h3>🏷 Nombre</h3><form method="post" action="' . h(link_for('label', $id)) . '">'
-            . '<input name="label" maxlength="50" value="' . h($label) . '" placeholder="Ej.: Tele del salón de mamá" style="font-family:inherit;font-size:14px">'
-            . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center"><span class="muted small">Vacío para quitarlo</span><button class="btn">Guardar</button></div></form></div>';
-        // Cuenta
-        $o = $d['offer'] ?? null;
-        $state = '';
-        if ($o) $state = '<p class="small" style="color:var(--warn);margin:0 0 8px">⏳ Enviada (' . h($o['user']) . ' · ' . h(host_of($o['server'])) . '), esperando que la actives en el aparato · <a class="muted" href="' . h(link_for('unassign', $id)) . '">retirar</a></p>';
-        elseif (($d['offerResult'] ?? '') === 'ok') $state = '<p class="small" style="color:var(--ok);margin:0 0 8px">✓ Activada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
-        elseif (($d['offerResult'] ?? '') === 'no') $state = '<p class="small" style="color:var(--bad);margin:0 0 8px">✗ Rechazada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
-        echo '<div class="box"><h3>🔑 Asignar cuenta del proveedor</h3>' . $state
-            . '<form method="post" action="' . h(link_for('assign', $id)) . '"><textarea name="link" rows="3" required placeholder="Pega el enlace del proveedor (M3U con username= y password=)"></textarea>'
-            . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Se saca solo servidor, usuario y contraseña. El aparato pedirá confirmación.</span><button class="btn pri">Asignar</button></div></form></div>';
-        echo '</div></div></div>';
+        echo '<div class="pane" data-p="ctl"><div class="dgrid">'
+            . '<div class="box"><h3>Reproductor a distancia</h3><form method="post" action="' . h(link_for('cfg', $id)) . '">'
+            . '<div class="frow"><label>Reserva de vídeo</label><select name="buffer" ' . $sel . '>' . $opt('normal', 'Normal (por defecto)', $cfg['buffer']) . $opt('grande', 'Grande (menos cortes)', $cfg['buffer']) . $opt('max', 'Máxima (internet flojo)', $cfg['buffer']) . '</select></div>'
+            . '<div class="frow"><label>Formato del directo</label><select name="live" ' . $sel . '>' . $opt('auto', 'El que tenga elegido', $cfg['live']) . $opt('ts', 'TS (más estable)', $cfg['live']) . $opt('m3u8', 'HLS / m3u8', $cfg['live']) . '</select></div>'
+            . '<div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si da tirones: «Grande» y «TS».</span><button class="btn pri">Enviar ajustes</button></div></form></div>'
+            . '<div class="box"><h3>Mensaje en pantalla</h3><form method="post" action="' . h(link_for('msg')) . '"><input type="hidden" name="to" value="dev:' . h($id) . '">'
+            . '<textarea name="text" rows="3" maxlength="400" placeholder="Le saldrá en la pantalla de este aparato" style="font-family:inherit;font-size:14px"></textarea>'
+            . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Se marca como leído al cerrarlo.</span><button class="btn pri">Enviar</button></div></form></div>'
+            . '<div class="box danger"><h3>Permisos</h3><p class="muted small" style="margin:0 0 10px">Estado actual: <b style="color:' . ($stCls === 'ok' ? 'var(--ok)' : ($stCls === 'bad' ? 'var(--bad)' : 'var(--warn)')) . '">' . $stTxt . '</b>' . (!empty($d['admin']) ? ' · desarrollador' : '') . '</p>'
+            . '<div class="actions" style="margin:0">'
+            . ($status !== 'allowed' ? '<a class="btn ok" href="' . h(link_for('allow', $id)) . '">✓ Permitir</a>' : '')
+            . (empty($d['admin']) ? '<a class="btn" href="' . h(link_for('admin', $id)) . '">🛠 Hacer desarrollador</a>' : '<a class="btn" href="' . h(link_for('unadmin', $id)) . '">Quitar desarrollador</a>')
+            . ($status !== 'blocked' ? '<a class="btn bad" href="' . h(link_for('block', $id)) . '" onclick="return confirm(\'¿Bloquear este aparato? Dejará de poder usar Noir+.\')">⛔ Bloquear</a>' : '')
+            . '<a class="btn bad" href="' . h(link_for('forget', $id)) . '" onclick="return confirm(\'¿Quitarlo de la lista? Si vuelve a abrir la app, aparecerá como aparato nuevo esperando permiso.\')">🗑 Olvidar</a>'
+            . '</div></div>'
+            . '</div></div>';
+        echo '</div></div>';
     }
     echo '<p class="muted small" style="margin-top:20px">«En uso» = la app está abierta en ese aparato (avisa cada 4 minutos). «Reproduciendo» dice qué está viendo (directo, película o serie, con su título). El servidor en uso y estos avisos llegan desde la última versión de cada app; los aparatos sin actualizar solo avisan al abrir la app.</p>';
     echo '<script>
@@ -673,7 +714,8 @@ function apply(){devs.forEach(function(d){var okF=f==="all"||(" "+d.dataset.f+" 
 document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c.dataset.f===f)})}
 document.getElementById("q").addEventListener("input",function(e){q=e.target.value.toLowerCase().trim();apply()});
 document.querySelectorAll(".chip,.kpi[data-f],.ucard").forEach(function(c){c.addEventListener("click",function(){f=(f===c.dataset.f&&c.classList.contains("ucard"))?"all":c.dataset.f;apply();document.querySelectorAll(".ucard").forEach(function(u){u.classList.toggle("on",u.dataset.f===f)});if(c.classList.contains("ucard"))document.getElementById("q").scrollIntoView({behavior:"smooth"})})});
-if(devs.length===1)devs[0].classList.add("open");})();
+if(devs.length===1)devs[0].classList.add("open");
+document.querySelectorAll(".det .tab").forEach(function(b){b.addEventListener("click",function(){var det=b.closest(".det");det.querySelectorAll(".tab").forEach(function(x){x.classList.toggle("on",x===b)});det.querySelectorAll(".pane").forEach(function(p){p.classList.toggle("on",p.dataset.p===b.dataset.t)})})});})();
 </script></div></body></html>';
 }
 
