@@ -512,7 +512,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             $max = (int)$a['max']; $act = (int)$a['act']; $nd = count($x['devs']);
             // Izquierda: aparatos que usan esta cuenta · derecha: pantallas contratadas
             $scr = $max ? '<span style="color:' . ($nd > $max ? 'var(--bad)' : 'var(--tx)') . ';font-weight:700">' . $nd . ' / ' . $max . '</span>'
-                . ($nd > $max ? '<br><span class="small" style="color:var(--bad)">Más aparatos que pantallas: no podrán ver todos a la vez</span>' : '')
+                . ($nd > $max ? ' <span class="tag" style="background:#2a1212;color:var(--bad)" title="Hay ' . ($nd - $max) . ' aparato(s) más que pantallas contratadas: no podrán ver todos a la vez">+' . ($nd - $max) . ' de más</span>' : '')
                 . '<br><span class="small muted">Viendo ahora: ' . $act . ($act >= $max ? ' <span style="color:var(--bad)">(al límite)</span>' : '') . '</span>' : '—';
             $stTxt = h($a['st'] ?: '—') . ' <span class="muted small">· ' . ago((int)$a['at']) . '</span>';
         } else { $expTxt = '<span class="muted">—</span>'; $scr = '<span class="muted">—</span>'; $stTxt = '<span class="muted small">Sin datos: actualiza la app de sus aparatos</span>'; }
@@ -520,7 +520,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<td style="padding:8px">' . $scr . '</td><td style="padding:8px" class="small">' . h(implode(' · ', $who)) . '</td></tr>';
     }
     if ($accs) echo '</table></div>';
-    echo '<p class="muted small" style="margin:8px 0 0">«Aparatos / contratadas»: cuántos aparatos tienen esa cuenta y cuántas pantallas a la vez permite. «Viendo ahora»: las que el proveedor dice que están en uso en este momento. Se actualiza cada 30 minutos. Ordenadas por la que caduca antes.</p></div>';
+    echo '<p class="muted small" style="margin:8px 0 0">«Aparatos / contratadas»: cuántos aparatos tienen esa cuenta y cuántas pantallas a la vez permite («+N de más»: no podrán ver todos a la vez). «Viendo ahora»: las que el proveedor dice que están en uso en este momento. Se actualiza cada 30 minutos. Ordenadas por la que caduca antes.</p></div>';
 
     // Mensajes a los usuarios
     $msgs = array_reverse($db['msgs'] ?? []);
@@ -686,7 +686,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
                 if (!$acc || !(int)$acc['max']) return '<span>Pantallas</span><span>—</span>';
                 $nd = count(array_filter($devs, fn($x) => ($x['user'] ?? '') !== '' && ($x['user'] ?? '') === ($d['user'] ?? '')));
                 $max = (int)$acc['max'];
-                return '<span>Aparatos / contratadas</span><span style="color:' . ($nd > $max ? 'var(--bad)' : 'var(--tx)') . '"><b>' . $nd . ' / ' . $max . '</b>' . ($nd > $max ? ' · más aparatos que pantallas' : '') . '</span>'
+                return '<span>Aparatos / contratadas</span><span style="color:' . ($nd > $max ? 'var(--bad)' : 'var(--tx)') . '"><b>' . $nd . ' / ' . $max . '</b>' . ($nd > $max ? ' <span class="tag" style="background:#2a1212;color:var(--bad)">+' . ($nd - $max) . ' de más</span>' : '') . '</span>'
                     . '<span>Viendo ahora</span><span>' . (int)$acc['act'] . ' de ' . $max . '</span>';
             })()
             . '<span>Actualizado</span><span>' . ($acc ? ago((int)$acc['at']) : '—') . '</span></div></div>'
