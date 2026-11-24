@@ -97,10 +97,12 @@ private val ResizeModes = listOf(
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(req: PlayRequest) {
-    // Para el panel: este aparato está reproduciendo (solo el tipo, no el título)
+    // Para el panel: este aparato está reproduciendo (tipo y título)
     androidx.compose.runtime.DisposableEffect(req.key) {
-        com.noirplus.tv.data.DeviceGate.playing = when { req.isLive -> "Directo"; req.parent != null || req.episodes.isNotEmpty() -> "Serie"; else -> "Película" }
-        onDispose { com.noirplus.tv.data.DeviceGate.playing = "" }
+        com.noirplus.tv.data.DeviceGate.reportPlaying(
+            when { req.isLive -> "Directo"; req.parent != null || req.episodes.isNotEmpty() -> "Serie"; else -> "Película" },
+            listOfNotNull(req.seriesName?.takeIf { it.isNotBlank() && !req.title.contains(it, true) }, req.title).joinToString(" · "))
+        onDispose { com.noirplus.tv.data.DeviceGate.reportPlaying("", "") }
     }
     val ctx = LocalContext.current
     val src = Repo.source

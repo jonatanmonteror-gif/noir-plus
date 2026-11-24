@@ -268,6 +268,9 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .hist{font-size:12.5px;margin:0;padding-left:18px}.hist li{margin:3px 0}
 .empty{padding:30px;text-align:center;color:var(--sub)}
+.ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.ucard{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}.ucard:hover,.ucard.on{border-color:var(--acc)}
+.now{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--tx)}
 @media(max-width:860px){.row{grid-template-columns:1fr auto;gap:6px}.row .c-srv,.row .c-acc,.row .c-geo,.row .c-seen{grid-column:1/-1;font-size:12.5px}.row .c-st{justify-self:end}.chev{display:none}.hdr{display:none}}
 .hdr{display:grid;grid-template-columns:minmax(220px,2fr) 110px minmax(160px,1.4fr) minmax(120px,1fr) minmax(140px,1.2fr) 100px 24px;gap:12px;padding:0 16px 8px;color:var(--sub);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
 </style></head><body><div class="wrap">';
@@ -304,6 +307,26 @@ textarea:focus,input:focus{border-color:var(--acc)}
         . '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px"><span class="muted small">El orden importa: el primero es el principal.</span>'
         . '<button class="btn pri">Guardar servidores</button></div></form></div></div>';
 
+    // Usuarios: cada persona con sus aparatos
+    $users = $db['users'] ?? [];
+    echo '<div class="panel" style="margin-bottom:16px"><h2>Usuarios</h2><div class="ugrid">';
+    foreach ($users as $uid => $u) {
+        $mine = array_filter($devs, fn($d) => ($d['owner'] ?? '') === $uid);
+        $uOn = count(array_filter($mine, $online)); $uPlay = count(array_filter($mine, $watching));
+        echo '<div class="ucard" data-f="u:' . h($uid) . '"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0">'
+            . '<div class="name">👤 ' . h($u['name']) . '</div>' . (!empty($u['note']) ? '<div class="muted small">' . h($u['note']) . '</div>' : '') . '</div>'
+            . '<a class="muted small" href="' . h(link_for('user_del', $uid)) . '" onclick="event.stopPropagation();return confirm(\'¿Borrar el usuario «' . h(addslashes($u['name'])) . '»? Sus aparatos no se bloquean, solo quedan sin usuario.\')">borrar</a></div>'
+            . '<div class="small" style="margin-top:8px">' . count($mine) . ' aparato' . (count($mine) === 1 ? '' : 's')
+            . ($uOn ? ' · <span style="color:var(--ok)">' . $uOn . ' en uso</span>' : '') . ($uPlay ? ' · <span style="color:var(--blue)">▶ ' . $uPlay . '</span>' : '') . '</div>'
+            . '<div class="muted small" style="margin-top:4px">' . h(implode(' · ', array_map(fn($d) => trim((string)($d['label'] ?? '')) ?: ($d['name'] ?? 'Aparato'), $mine)) ?: 'Sin aparatos todavía') . '</div></div>';
+    }
+    $noOwner = count(array_filter($devs, fn($d) => empty($d['owner']) || !isset($users[$d['owner']])));
+    if ($noOwner) echo '<div class="ucard" data-f="nouser"><div class="name muted">Sin usuario</div><div class="small" style="margin-top:8px">' . $noOwner . ' aparato' . ($noOwner === 1 ? '' : 's') . '</div><div class="muted small" style="margin-top:4px">Asígnalos desde la ficha de cada aparato.</div></div>';
+    echo '</div><form method="post" action="' . h(link_for('user_add')) . '" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'
+        . '<input type="text" name="name" maxlength="40" required placeholder="Nuevo usuario (p. ej. Mamá)" style="flex:1;min-width:160px;font-family:inherit;font-size:14px">'
+        . '<input type="text" name="note" maxlength="120" placeholder="Nota (opcional)" style="flex:2;min-width:180px;font-family:inherit;font-size:14px">'
+        . '<button class="btn pri">Crear usuario</button></form></div>';
+
     // Aparatos
     echo '<div class="tools"><input type="search" id="q" placeholder="Buscar por nombre, usuario, servidor, ciudad, IP…">'
         . '<button class="chip on" data-f="all">Todos</button><button class="chip" data-f="on">En uso</button><button class="chip" data-f="play">Reproduciendo</button><button class="chip" data-f="pending">Esperando</button>'
@@ -325,17 +348,19 @@ textarea:focus,input:focus{border-color:var(--acc)}
         $on = $online($d);
         $search = strtolower(implode(' ', [$name, $d['name'] ?? '', $d['user'] ?? '', $srv, $place, $g['isp'] ?? '', $d['ip'] ?? '', $kindTxt, $d['ver'] ?? '']));
         $play = $watching($d) ? (string)$d['playing'] : '';
-        $flags = implode(' ', array_filter([$status, $on ? 'on' : '', $play !== '' ? 'play' : '', !empty($d['admin']) ? 'admin' : '']));
+        $owner = (!empty($d['owner']) && isset($users[$d['owner']])) ? $d['owner'] : '';
+        $flags = implode(' ', array_filter([$status, $on ? 'on' : '', $play !== '' ? 'play' : '', !empty($d['admin']) ? 'admin' : '', $owner !== '' ? 'u:' . $owner : 'nouser']));
+        $search .= ' ' . strtolower($owner !== '' ? $users[$owner]['name'] : '') . ' ' . strtolower((string)($d['title'] ?? ''));
         echo '<div class="dev" data-s="' . h($search) . '" data-f="' . h($flags) . '">'
             . '<div class="row" onclick="this.parentNode.classList.toggle(\'open\')">'
             . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0"><div class="name">' . h($name)
             . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . '</div>'
-            . '<div class="muted small">' . h($kindTxt) . ($label !== '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
+            . '<div class="muted small">' . ($owner !== '' ? '<span style="color:var(--acc)">👤 ' . h($users[$owner]['name']) . '</span> · ' : '') . h($kindTxt) . ($label !== '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
             . '<div class="c-st"><span class="badge ' . $stCls . '">' . $stTxt . '</span></div>'
             . '<div class="c-srv">' . $srvHtml . '</div>'
             . '<div class="c-acc mono">' . h($d['user'] ?? '—') . '</div>'
             . '<div class="c-geo">' . h($place ?: '—') . (!empty($g['hosting']) ? ' <span class="tag" style="color:var(--bad);background:#2a1212">centro de datos</span>' : '') . '</div>'
-            . '<div class="c-seen"><span class="dot' . ($on ? ' on' : '') . '"></span> ' . ($play !== '' ? '<b style="color:var(--blue)">▶ ' . h($play) . '</b>' : ($on ? 'en uso' : ago((int)($d['seen'] ?? 0)))) . '</div>'
+            . '<div class="c-seen"><span class="dot' . ($on ? ' on' : '') . '"></span> ' . ($play !== '' ? '<b style="color:var(--blue)">▶ ' . h($play) . '</b>' . (!empty($d['title']) ? '<span class="now" title="' . h($d['title']) . '">' . h($d['title']) . '</span>' : '') : ($on ? 'en uso' : ago((int)($d['seen'] ?? 0)))) . '</div>'
             . '<div class="chev">›</div></div>';
 
         // Detalle
@@ -362,6 +387,15 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '</div>'
             . ($hist ? '<h3 style="margin-top:12px">Cambios de servidor</h3><ul class="hist">' . implode('', array_map(fn($e) => '<li>' . date('d/m H:i', (int)$e[0]) . ' · <span class="mono">' . h(host_of((string)$e[1])) . '</span> → <span class="mono">' . h(host_of((string)$e[2])) . '</span></li>', array_reverse($hist))) . '</ul>' : '')
             . '</div>';
+        // Usuario al que pertenece
+        $opts = '<option value="">— Sin usuario —</option>';
+        foreach ($users as $uid => $u) $opts .= '<option value="' . h($uid) . '"' . ($uid === $owner ? ' selected' : '') . '>' . h($u['name']) . '</option>';
+        echo '<div class="box"><h3>👤 Usuario</h3><form method="post" action="' . h(link_for('owner', $id)) . '" style="display:flex;gap:8px">'
+            . '<select name="owner" style="flex:1;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font:14px inherit;font-family:inherit">' . $opts . '</select>'
+            . '<button class="btn">Guardar</button></form>' . (!$users ? '<p class="muted small" style="margin:6px 0 0">Crea usuarios arriba, en «Usuarios».</p>' : '');
+        $wl = array_reverse($d['watchLog'] ?? []);
+        echo '<h3 style="margin-top:14px">📺 Lo último que ha visto</h3>' . ($wl ? '<ul class="hist">' . implode('', array_map(fn($e) => '<li>' . date('d/m H:i', (int)$e[0]) . ' · <span class="muted">' . h($e[1]) . '</span> · ' . h($e[2]) . '</li>', array_slice($wl, 0, 8))) . '</ul>' : '<p class="muted small" style="margin:0">Todavía nada (llega desde la última versión de la app).</p>')
+            . '</div>';
         // Nombre
         echo '<div class="box"><h3>🏷 Nombre</h3><form method="post" action="' . h(link_for('label', $id)) . '">'
             . '<input name="label" maxlength="50" value="' . h($label) . '" placeholder="Ej.: Tele del salón de mamá" style="font-family:inherit;font-size:14px">'
@@ -377,13 +411,13 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Se saca solo servidor, usuario y contraseña. El aparato pedirá confirmación.</span><button class="btn pri">Asignar</button></div></form></div>';
         echo '</div></div></div>';
     }
-    echo '<p class="muted small" style="margin-top:20px">«En uso» = la app está abierta en ese aparato (avisa cada 4 minutos). «Reproduciendo» dice si está viendo directo, una película o una serie. El servidor en uso y estos avisos llegan desde la última versión de cada app; los aparatos sin actualizar solo avisan al abrir la app.</p>';
+    echo '<p class="muted small" style="margin-top:20px">«En uso» = la app está abierta en ese aparato (avisa cada 4 minutos). «Reproduciendo» dice qué está viendo (directo, película o serie, con su título). El servidor en uso y estos avisos llegan desde la última versión de cada app; los aparatos sin actualizar solo avisan al abrir la app.</p>';
     echo '<script>
 (function(){var f="all",q="";var devs=[].slice.call(document.querySelectorAll(".dev"));
 function apply(){devs.forEach(function(d){var okF=f==="all"||(" "+d.dataset.f+" ").indexOf(" "+f+" ")>=0;var okQ=!q||d.dataset.s.indexOf(q)>=0;d.style.display=okF&&okQ?"":"none"});
 document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c.dataset.f===f)})}
 document.getElementById("q").addEventListener("input",function(e){q=e.target.value.toLowerCase().trim();apply()});
-document.querySelectorAll(".chip,.kpi[data-f]").forEach(function(c){c.addEventListener("click",function(){f=c.dataset.f;apply()})});
+document.querySelectorAll(".chip,.kpi[data-f],.ucard").forEach(function(c){c.addEventListener("click",function(){f=(f===c.dataset.f&&c.classList.contains("ucard"))?"all":c.dataset.f;apply();document.querySelectorAll(".ucard").forEach(function(u){u.classList.toggle("on",u.dataset.f===f)});if(c.classList.contains("ucard"))document.getElementById("q").scrollIntoView({behavior:"smooth"})})});
 if(devs.length===1)devs[0].classList.add("open");})();
 </script></div></body></html>';
 }
@@ -409,9 +443,34 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a === 'servers') {
+    if ($a === 'user_add') {
+        $un = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 40);
+        $note = mb_substr(trim(strip_tags((string)($_POST['note'] ?? ''))), 0, 120);
+        $msg = $un === '' ? '⚠️ Ponle un nombre al usuario.' : with_db($file, function (&$db) use ($un, $note) {
+            $db['users'][bin2hex(random_bytes(4))] = ['name' => $un, 'note' => $note, 'created' => time()];
+            return '👤 Usuario «' . h($un) . '» creado. Ahora asígnale sus aparatos (en la ficha de cada aparato).';
+        });
+    } elseif ($a === 'user_del') {
+        $msg = with_db($file, function (&$db) use ($dev) {
+            if (!isset($db['users'][$dev])) return 'Ese usuario ya no existe.';
+            $n = $db['users'][$dev]['name'];
+            unset($db['users'][$dev]);
+            foreach ($db['devices'] as &$d) if (($d['owner'] ?? '') === $dev) unset($d['owner']);
+            unset($d);
+            return 'Usuario «' . h($n) . '» borrado (sus aparatos quedan sin usuario, no se bloquean).';
+        });
+    } elseif ($a === 'owner') {
+        $uid = (string)($_POST['owner'] ?? '');
+        $msg = with_db($file, function (&$db) use ($dev, $uid) {
+            if (!isset($db['devices'][$dev])) return 'Ese aparato ya no está en la lista.';
+            $n = h(trim((string)($db['devices'][$dev]['label'] ?? '')) ?: ($db['devices'][$dev]['name'] ?? 'Aparato'));
+            if ($uid === '' || !isset($db['users'][$uid])) { unset($db['devices'][$dev]['owner']); return '«' . $n . '» ya no tiene usuario.'; }
+            $db['devices'][$dev]['owner'] = $uid;
+            return '👤 «' . $n . '» ahora es de <b>' . h($db['users'][$uid]['name']) . '</b>.';
+        });
+    } elseif ($a === 'servers') {
         $srv = parse_servers((string)($_POST['servers'] ?? ''));
         with_db($file, function (&$db) use ($srv) { $db['servers'] = $srv; });
         $msg = $srv ? '🌐 Guardados ' . count($srv) . ' servidor(es). Los aparatos los recibirán al abrir la app.' : 'Lista de servidores vaciada.';
@@ -491,6 +550,7 @@ $legacy = ($_SERVER['HTTP_X_NOIR_LEGACY'] ?? '') === '1';
 // Servidor que usa el aparato (solo la dirección, sin usuario ni contraseña)
 $srvIn = trim(rawurldecode($_SERVER['HTTP_X_NOIR_SERVER'] ?? ''));
 $playing = in_array($_SERVER['HTTP_X_NOIR_PLAYING'] ?? '', ['Directo', 'Película', 'Serie'], true) ? $_SERVER['HTTP_X_NOIR_PLAYING'] : '';
+$titleIn = $playing === '' ? '' : mb_substr(trim(strip_tags(rawurldecode($_SERVER['HTTP_X_NOIR_TITLE'] ?? ''))), 0, 90);
 $srvIn = preg_match('~^https?://[\w.-]+(:\d+)?$~i', $srvIn) ? strtolower($srvIn) : '';
 $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
 
@@ -541,7 +601,7 @@ if (isset($_GET['api'])) {
     exit;
 }
 
-[$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip, $srvIn, $playing) {
+[$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip, $srvIn, $playing, $titleIn) {
     $d = $db['devices'][$dev] ?? null;
     $isNew = $d === null;
     if ($isNew) $d = ['status' => $legacy ? 'allowed' : 'pending', 'first' => time(), 'legacy' => $legacy];
@@ -549,6 +609,12 @@ if (isset($_GET['api'])) {
     $d['name'] = $name; $d['kind'] = $kind; $d['ver'] = $ver; $d['ip'] = $ip; $d['seen'] = time();
     if ($user !== '') $d['user'] = $user;
     $d['playing'] = $playing;
+    // Qué está viendo (y un pequeño historial de lo último visto)
+    if ($titleIn !== '' && ($d['title'] ?? '') !== $titleIn) {
+        $d['watchLog'][] = [time(), $playing, $titleIn];
+        $d['watchLog'] = array_slice($d['watchLog'], -12);
+    }
+    $d['title'] = $titleIn;
     if ($srvIn !== '' && ($d['server'] ?? '') !== $srvIn) {
         if (!empty($d['server'])) { $d['serverLog'][] = [time(), $d['server'], $srvIn]; $d['serverLog'] = array_slice($d['serverLog'], -8); }
         $d['server'] = $srvIn; $d['serverAt'] = time();

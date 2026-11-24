@@ -49,3 +49,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - El panel de control ve qué servidor usa cada aparato.
 - Próximos: haz clic en un estreno para ver su ficha (sinopsis, reparto, duración, nota, Avísame y Tráiler); al volver sigues donde estabas, con los mismos filtros.
 - El panel de control ve en tiempo real qué aparatos están en uso y si están reproduciendo.
+- El panel de control puede ver qué está viendo cada aparato y agrupar los aparatos por usuarios.

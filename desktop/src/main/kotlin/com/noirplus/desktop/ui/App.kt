@@ -68,9 +68,6 @@ fun App() {
         com.noirplus.desktop.data.DeviceGate.init()
         // Cada 4 minutos: permiso al día y, para el panel, que sigue en uso y si está reproduciendo
         while (true) {
-            com.noirplus.desktop.data.DeviceGate.playing = PlayerHost.req?.let { r ->
-                when { r.isLive -> "Directo"; r.parent != null -> "Serie"; else -> "Película" }
-            } ?: ""
             com.noirplus.desktop.data.DeviceGate.check(); kotlinx.coroutines.delay(4 * 60_000L)
         }
     }
@@ -315,8 +312,17 @@ object PlayerHost {
     var mini by mutableStateOf(false)
     var session by mutableIntStateOf(0)
         private set
-    fun open(r: com.noirplus.desktop.data.PlayRequest) { req = r; mini = false; session++ }
-    fun close() { req = null; mini = false; com.noirplus.desktop.data.Sync.request(800) }
+    fun open(r: com.noirplus.desktop.data.PlayRequest) {
+        req = r; mini = false; session++
+        // Para el panel: qué se está viendo en este aparato
+        com.noirplus.desktop.data.DeviceGate.reportPlaying(
+            when { r.isLive -> "Directo"; r.parent != null -> "Serie"; else -> "Película" },
+            listOfNotNull(r.seriesName?.takeIf { it.isNotBlank() && !r.title.contains(it, true) }, r.title).joinToString(" · "))
+    }
+    fun close() {
+        req = null; mini = false; com.noirplus.desktop.data.Sync.request(800)
+        com.noirplus.desktop.data.DeviceGate.reportPlaying("", "")
+    }
     var lastPush = 0L
     /** Lo pone el reproductor: guarda por dónde vas antes de cerrar Noir+. */
     var beforeExit: (() -> Unit)? = null

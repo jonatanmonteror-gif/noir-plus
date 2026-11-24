@@ -2,6 +2,7 @@ package com.noirplus.desktop.data
 
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -59,6 +60,15 @@ object DeviceGate {
     @Volatile var foreground = true
     /** Qué se está reproduciendo ahora: "Directo", "Película", "Serie" o "" (para «Viendo ahora» del panel). */
     @Volatile var playing = ""
+    /** Título de lo que se reproduce (para «Viendo ahora» del panel). */
+    @Volatile var title = ""
+
+    private val pingScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    /** Avisa al panel ya mismo (al empezar o dejar de reproducir). */
+    fun reportPlaying(kind: String, what: String) {
+        playing = kind; title = what.take(90)
+        pingScope.launch { runCatching { check() } }
+    }
 
     /** Cuenta del proveedor enviada desde el panel: el aparato pide confirmación antes de activarla. */
     class Offer(val id: String, val server: String, val user: String, val pass: String)
@@ -99,6 +109,7 @@ object DeviceGate {
                     .header("X-Noir-User", enc(if (prefs.type == "m3u") "Lista M3U" else prefs.user))
                     .header("X-Noir-Version", com.noirplus.desktop.BuildInfo.DISPLAY)
                     .header("X-Noir-Playing", playing)
+                    .header("X-Noir-Title", enc(if (playing.isEmpty()) "" else title))
                     // Solo la dirección del servidor en uso (sin usuario ni contraseña), para verlo en el panel
                     .header("X-Noir-Server", enc(if (prefs.type == "xtream") runCatching { java.net.URI(normalizeServer(prefs.server)).let { u -> u.scheme + "://" + u.host + (if (u.port > 0) ":" + u.port else "") } }.getOrDefault("") else ""))
                     .header("X-Noir-Legacy", if (prefs.bool("gateLegacy", false)) "1" else "0")
