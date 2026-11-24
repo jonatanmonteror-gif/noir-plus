@@ -42,3 +42,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Al cerrar Noir+ con un vídeo puesto, se guarda y se sube antes de salir.
 - Las listas de películas, series y canales se actualizan solas al abrir la app si tienen más de 30 minutos, y luego cada 30 minutos mientras está abierta (en segundo plano; si falla, se sigue con la anterior).
 - Atajos en el reproductor: A abre «Audio y subtítulos» y S las opciones de subtítulos (tamaño, color, fondo…).
+- Si una serie no carga sus capítulos, ahora sale el motivo y un botón «Reintentar» (antes se quedaba vacía sin decir nada y no volvía a intentarlo).

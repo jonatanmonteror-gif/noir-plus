@@ -120,8 +120,16 @@ private fun SeriesDetail(item: Item) {
     val nav = LocalNav.current
     val changes = Store.changes.intValue
     var failed by remember { mutableStateOf(false) }
-    val sd by produceState<SeriesDetails?>(null, item.key) {
-        val r = runCatching { src.seriesDetails(item) }.getOrNull()
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val sd by produceState<SeriesDetails?>(null, item.key, attempt) {
+        failed = false; errorMsg = null
+        val res = runCatching { src.seriesDetails(item) }
+        res.exceptionOrNull()?.let { e ->
+            errorMsg = e.message ?: "Error desconocido"
+            com.noirplus.desktop.data.ErrorLog.note("Capítulos de serie", e)
+        }
+        val r = res.getOrNull()
         if (r == null) failed = true
         value = r
     }
@@ -156,7 +164,11 @@ private fun SeriesDetail(item: Item) {
                 Spacer(Modifier.height(28.dp))
                 when {
                     sd == null && !failed -> Text("Cargando episodios…", color = Col.Sub)
-                    seasons.isEmpty() -> Text("No hay episodios disponibles", color = Col.Sub)
+                    seasons.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("No se han podido cargar los capítulos", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        errorMsg?.let { Text(it, color = Col.Sub, fontSize = 13.sp) }
+                        NButton("Reintentar") { attempt++ }
+                    }
                     else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(seasons) { s ->
                             val sel = s == season

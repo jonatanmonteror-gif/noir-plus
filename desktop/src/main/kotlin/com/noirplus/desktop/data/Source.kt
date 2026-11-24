@@ -217,7 +217,18 @@ class XtreamSource(
         if (item.url != null) return null
         series[item.id]?.let { return it }
         val text = Http.get(api("&action=get_series_info&series_id=${item.id}"))
-        val sd = withContext(Dispatchers.Default) { parseSeries(item, text) } ?: return null
+        val sd = withContext(Dispatchers.Default) { parseSeries(item, text) }
+            ?: throw java.io.IOException(when {
+                text.isBlank() -> "El proveedor ha respondido vacío"
+                !text.trimStart().startsWith("{") -> "El proveedor no ha respondido con datos (${text.trim().take(60).replace(Regex("\\s+"), " ")})"
+                else -> "El proveedor ha respondido sin la ficha de la serie"
+            })
+        // Sin capítulos no se guarda: al volver a entrar se pide otra vez
+        if (sd.seasons.isEmpty()) {
+            val auth = runCatching { JSONObject(text).optJSONObject("user_info")?.optString("auth") }.getOrNull()
+            throw java.io.IOException(if (auth == "0") "El proveedor ha rechazado la cuenta al pedir los capítulos"
+                else "El proveedor no ha devuelto capítulos de esta serie")
+        }
         series[item.id] = sd
         return sd
     }
