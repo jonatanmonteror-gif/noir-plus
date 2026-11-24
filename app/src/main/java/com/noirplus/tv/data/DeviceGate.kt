@@ -95,6 +95,11 @@ object DeviceGate {
                     val o = JSONObject(resp.body?.string() ?: "{}")
                     admin.value = o.optBoolean("admin")
                     pending.value = o.optInt("pending")
+                    // Servidores del proveedor guardados en el panel (para cambiar solo si uno deja de ir)
+                    o.optJSONArray("servers")?.let { a ->
+                        val list = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
+                        if (list.isNotEmpty() && list != Repo.prefs.servers) Repo.prefs.servers = list
+                    }
                     offer.value = o.optJSONObject("offer")?.let { f ->
                         Offer(f.optString("id"), f.optString("server"), f.optString("user"), f.optString("pass"))
                             .takeIf { it.id.isNotBlank() && it.server.isNotBlank() && it.user.isNotBlank() }

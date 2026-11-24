@@ -44,3 +44,5 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Atajos en el reproductor: A abre «Audio y subtítulos» y S las opciones de subtítulos (tamaño, color, fondo…).
 - Si una serie no carga sus capítulos, ahora sale el motivo y un botón «Reintentar» (antes se quedaba vacía sin decir nada y no volvía a intentarlo).
 - Si te asignan la cuenta del proveedor desde el panel de Noir+, el aparato te la enseña y te pide confirmar antes de activarla.
+- Plataformas sin repetir: si una película o serie está en varias, solo sale en la principal (Netflix, luego HBO Max, Disney+, Apple TV+…).
+- Varios servidores: si el servidor deja de dar la lista, Noir+ prueba solo los otros del proveedor y se queda con el que funcione. También puedes elegirlo en Ajustes → Cuenta.

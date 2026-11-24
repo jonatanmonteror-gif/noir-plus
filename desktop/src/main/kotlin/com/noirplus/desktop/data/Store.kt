@@ -73,11 +73,29 @@ object Store {
         set(v) { o.put("accessOk", v); save() }
 
     fun saveXtream(server: String, user: String, pass: String) {
-        o.put("type", "xtream").put("server", server).put("user", user).put("pass", pass); save()
+        // La sincronización va con el servidor con el que se entró: si luego se cambia solo de servidor, no se pierde nada
+        val keepSync = user == this.user && type == "xtream" && s("syncServer").isNotBlank()
+        o.put("type", "xtream").put("server", server).put("user", user).put("pass", pass)
+        if (!keepSync) o.put("syncServer", server)
+        save()
+    }
+
+    /** Servidor con el que se identifica la cuenta para sincronizar (el de entrada, aunque luego se cambie de servidor). */
+    val syncServer: String get() = s("syncServer").ifBlank { server }
+
+    /** Otros servidores del proveedor (vienen del panel): si el actual deja de ir, se prueban por orden. */
+    var servers: List<String>
+        get() = s("servers").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) { o.put("servers", v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")); save() }
+
+    /** Cambia al servidor [server] sin tocar la cuenta ni la sincronización. */
+    fun switchServer(server: String) {
+        if (s("syncServer").isBlank()) o.put("syncServer", this.server)
+        o.put("server", server); save()
     }
     fun saveM3u(url: String) { o.put("type", "m3u").put("m3u", url); save() }
     fun logout() {
-        listOf("type", "server", "user", "pass", "m3u", "favs", "history", "syncState").forEach { o.remove(it) }; save()
+        listOf("type", "server", "syncServer", "user", "pass", "m3u", "favs", "history", "syncState").forEach { o.remove(it) }; save()
     }
 
     var name: String

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -72,6 +73,7 @@ fun SettingsScreen() {
                 NButton("Cambiar de cuenta") { Store.logout(); Repo.rebuild() }
             }
             refreshMsg?.let { Text(it, color = Col.Sub, fontSize = 13.sp) }
+            if (Store.type == "xtream") ServerChooser()
         }
         Card("Sincronización") {
             val sv = Sync.version.intValue
@@ -261,4 +263,40 @@ object SettingsTabs {
         "Desarrollador · Aparatos" -> "Desarrollador"
         else -> "Cuenta"
     }
+}
+
+/** Servidores del proveedor: el que está en uso y los demás para cambiar a mano (la app cambia sola si uno deja de ir). */
+@Composable
+private fun ServerChooser() {
+    val scope = rememberCoroutineScope()
+    var ver by remember { mutableIntStateOf(0) }
+    val servers = remember(ver, Store.server) { Repo.knownServers() }
+    var msg by remember { mutableStateOf<String?>(null) }
+    if (servers.size < 2) return
+    val busy = msg?.startsWith("Probando") == true
+    Text("Servidor", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        servers.forEachIndexed { i, s ->
+            val inUse = i == 0
+            val host = runCatching { java.net.URI(s).host }.getOrNull() ?: s
+            NButton((if (inUse) "✓ " else "") + "Servidor ${i + 1} · $host", primary = inUse) {
+                if (inUse || busy) return@NButton
+                msg = "Probando el servidor ${i + 1}…"
+                scope.launch {
+                    val ok = Repo.testServer(s)
+                    msg = if (ok != null) { Repo.useServer(ok); ver++; "Ahora usas el servidor ${i + 1}." }
+                    else "El servidor ${i + 1} no responde con tu cuenta. Sigues en el que estabas."
+                }
+            }
+        }
+        NButton("Probar y elegir uno que funcione") {
+            if (busy) return@NButton
+            msg = "Probando servidores…"
+            scope.launch {
+                msg = if (Repo.checkServer(force = true)) Repo.serverNotice.value.also { Repo.serverNotice.value = null; ver++ }
+                else "El servidor en uso funciona bien (o ninguno de los otros responde)."
+            }
+        }
+    }
+    Text(msg ?: "Si el servidor en uso deja de dar la lista, Noir+ prueba los demás solo y se queda con el que funcione.", color = Col.Sub, fontSize = 13.sp)
 }

@@ -155,6 +155,39 @@ function check_account(string $server, string $user, string $pass): array {
     return ['ok' => true, 'text' => 'Cuenta válida · ' . h($ui['status'] ?? 'Active') . ' · ' . $exp . $con];
 }
 
+/** Lista de servidores: una dirección por línea (con o sin http://, con o sin el resto del enlace). */
+function parse_servers(string $t): array {
+    $out = [];
+    foreach (preg_split('/[\s,;]+/', trim($t)) as $tok) {
+        if ($tok === '') continue;
+        if (!preg_match('~^https?://~i', $tok)) {
+            if (!preg_match('~^[\w.-]+\.[a-z]{2,}(:\d+)?(/.*)?$~i', $tok) && !preg_match('~^\d+\.\d+\.\d+\.\d+(:\d+)?(/.*)?$~', $tok)) continue;
+            $tok = 'http://' . $tok;
+        }
+        $u = parse_url($tok);
+        if (!$u || empty($u['host'])) continue;
+        $o = strtolower($u['scheme']) . '://' . strtolower($u['host']) . (isset($u['port']) ? ':' . $u['port'] : '');
+        if (!in_array($o, $out, true)) $out[] = $o;
+    }
+    return array_slice($out, 0, 20);
+}
+
+/** Servidores del proveedor: todos los aparatos los reciben y, si el suyo deja de ir, prueban los demás solos. */
+function servers_box(array $db): string {
+    $s = $db['servers'] ?? [];
+    $list = $s ? '<ol style="margin:6px 0 10px;padding-left:22px;color:#ddd">' . implode('', array_map(fn($x) => '<li>' . h($x) . '</li>', $s)) . '</ol>'
+        : '<p style="color:#888">Todavía no hay ninguno. Pega aquí las direcciones que te da el proveedor.</p>';
+    return '<details style="background:#1c1c1f;border-radius:14px;padding:14px 16px;margin:10px 0"' . ($s ? '' : ' open') . '>'
+        . '<summary style="cursor:pointer;font-weight:700;font-size:16px">🌐 Servidores del proveedor (' . count($s) . ')</summary>'
+        . '<p style="color:#aaa;font-size:13px">Si el servidor de un aparato deja de dar la lista, la app prueba estos por orden y se queda con el primero que funcione (la próxima vez sigue en ese).</p>'
+        . $list
+        . '<form method="post" action="' . h(link_for('servers')) . '">'
+        . '<textarea name="servers" rows="5" placeholder="Una dirección por línea, p. ej.&#10;http://servidor1.com:8080&#10;servidor2.net:80" '
+        . 'style="width:100%;box-sizing:border-box;background:#0f0f11;color:#eee;border:1px solid #333;border-radius:10px;padding:10px;font:14px monospace">'
+        . h(implode("\n", $s)) . '</textarea>'
+        . '<button style="margin-top:8px;padding:10px 18px;border:0;border-radius:24px;background:#e0a43a;color:#000;font:600 15px sans-serif;cursor:pointer">Guardar servidores</button></form></details>';
+}
+
 function mask(string $s): string { $n = mb_strlen($s); return $n <= 2 ? str_repeat('•', $n) : mb_substr($s, 0, 1) . str_repeat('•', max(2, $n - 2)) . mb_substr($s, -1); }
 
 // ───────────── Panel: pedir el enlace por email ─────────────
@@ -178,9 +211,13 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a !== 'list') {
+    if ($a === 'servers') {
+        $srv = parse_servers((string)($_POST['servers'] ?? ''));
+        with_db($file, function (&$db) use ($srv) { $db['servers'] = $srv; });
+        $msg = $srv ? '🌐 Guardados ' . count($srv) . ' servidor(es). Los aparatos los recibirán al abrir la app.' : 'Lista de servidores vaciada.';
+    } elseif ($a !== 'list') {
         // Asignar cuenta: se saca servidor, usuario y contraseña del enlace pegado y se comprueba con el proveedor
         $acc = null; $chk = null;
         if ($a === 'assign') {
@@ -193,6 +230,8 @@ if (isset($_GET['a'])) {
             if ($a === 'assign') {
                 if (!$acc) return '⚠️ No he sabido sacar el servidor, el usuario y la contraseña de lo que has pegado. Pega el enlace M3U que te da el proveedor (el que lleva username= y password=).';
                 $db['devices'][$dev]['offer'] = ['id' => bin2hex(random_bytes(6)), 'server' => $acc[0], 'user' => $acc[1], 'pass' => $acc[2], 'at' => time()];
+                $db['servers'] = $db['servers'] ?? [];
+                if (!in_array(strtolower($acc[0]), $db['servers'], true)) $db['servers'][] = strtolower($acc[0]);
                 unset($db['devices'][$dev]['offerResult']);
                 if (($db['devices'][$dev]['status'] ?? '') !== 'blocked') $db['devices'][$dev]['status'] = 'allowed';
                 return '📨 Cuenta enviada a «' . $n . '».<br><small>Servidor: <b>' . h($acc[0]) . '</b> · Usuario: <b>' . h($acc[1]) . '</b> · Contraseña: <b>' . h(mask($acc[2])) . '</b><br>'
@@ -226,6 +265,7 @@ if (isset($_GET['a'])) {
     echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Noir+ · Panel</title>'
         . '<body style="background:#0b0b0c;color:#eee;font:15px sans-serif;max-width:680px;margin:auto;padding:20px">'
         . '<h2 style="font-weight:600">Noir+ · Panel de aparatos</h2>' . ($msg ? '<div style="font-size:17px;background:#1c1c1f;border-left:3px solid #e0a43a;border-radius:8px;padding:12px 14px;margin:12px 0">' . $msg . '</div>' : '');
+    echo servers_box($db);
     $devs = $db['devices'] ?? [];
     uasort($devs, fn($x, $y) => ($y['seen'] ?? 0) <=> ($x['seen'] ?? 0));
     foreach ($devs as $id => $d) {
@@ -331,5 +371,6 @@ if ($isNew) {
 }
 $offer = $status === 'allowed' ? ($db['devices'][$dev]['offer'] ?? null) : null;
 echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pending]
+    + ($status === 'allowed' && !empty($db['servers']) ? ['servers' => array_values($db['servers'])] : [])
     + ($offer ? ['offer' => ['id' => $offer['id'], 'server' => $offer['server'], 'user' => $offer['user'], 'pass' => $offer['pass']]] : []),
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

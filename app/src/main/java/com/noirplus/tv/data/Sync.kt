@@ -73,7 +73,7 @@ object Sync {
     /** Se sincronizan todos los perfiles (y la lista de perfiles), sea cual sea el que está en uso. */
     fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null
 
-    private fun identity() = SyncCore.identity(prefs.type, prefs.server, prefs.user, prefs.pass, prefs.m3u)
+    private fun identity() = SyncCore.identity(prefs.type, prefs.syncServer, prefs.user, prefs.pass, prefs.m3u)
 
     // ---------- Datos locales ----------
     private val local = object : SyncLocal {

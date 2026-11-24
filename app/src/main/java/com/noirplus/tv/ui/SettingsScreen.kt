@@ -228,6 +228,36 @@ fun SettingsContent() {
                     if (prefs.type == "xtream") Note(prefs.server)
                     Note(info ?: "Comprobando cuenta…")
                 }
+                // Servidores: si el proveedor tiene varios, se puede elegir (y la app cambia sola si uno deja de ir)
+                if (prefs.type == "xtream") {
+                    val servers = remember(prefs.server, prefs.servers) { Repo.knownServers() }
+                    var srvMsg by remember { mutableStateOf<String?>(null) }
+                    if (servers.size > 1) Column {
+                        Text("Servidor", color = Col.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        servers.forEachIndexed { i, s ->
+                            val host = runCatching { android.net.Uri.parse(s).host }.getOrNull() ?: s
+                            val inUse = i == 0
+                            LinkRow("Servidor ${i + 1}" + if (inUse) "  ·  en uso" else "", host, key = "srv-$i") {
+                                if (inUse || srvMsg?.startsWith("Probando") == true) return@LinkRow
+                                srvMsg = "Probando el servidor ${i + 1}…"
+                                scope.launch {
+                                    val ok = Repo.testServer(s)
+                                    if (ok != null) { Repo.useServer(ok); srvMsg = "Ahora usas el servidor ${i + 1}." }
+                                    else srvMsg = "El servidor ${i + 1} no responde con tu cuenta. Sigues en el que estabas."
+                                }
+                            }
+                        }
+                        LinkRow("Probar y elegir uno que funcione", key = "srv-auto") {
+                            if (srvMsg?.startsWith("Probando") == true) return@LinkRow
+                            srvMsg = "Probando servidores…"
+                            scope.launch {
+                                srvMsg = if (Repo.checkServer(force = true)) Repo.serverNotice.value.also { Repo.serverNotice.value = null }
+                                else "El servidor en uso funciona bien (o ninguno de los otros responde)."
+                            }
+                        }
+                        Note(srvMsg ?: "Si el servidor en uso deja de dar la lista, Noir+ prueba los demás solo y se queda con el que funcione.")
+                    }
+                }
                 Column {
                     LinkRow("Cambiar de lista", key = "set-logout", danger = true) {
                         prefs.clearAccount()

@@ -42,3 +42,5 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Las listas de películas, series y canales se actualizan solas al abrir la app si tienen más de 30 minutos, y luego cada 30 minutos mientras está abierta (en segundo plano; si falla, se sigue con la anterior).
 - Si te asignan la cuenta del proveedor desde el panel de Noir+, el aparato te la enseña y te pide confirmar antes de activarla.
 - Tele: arreglado un cierre de la app al moverse por la portada cuando desaparecía la pastilla «Disponible en…».
+- Plataformas sin repetir: si una película o serie está en varias, solo sale en la principal (Netflix, luego HBO Max, Disney+, Apple TV+…).
+- Varios servidores: si el servidor deja de dar la lista, Noir+ prueba solo los otros del proveedor y se queda con el que funcione. También puedes elegirlo en Ajustes → Cuenta → Servidor.

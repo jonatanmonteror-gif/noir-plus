@@ -86,6 +86,15 @@ fun App() {
             color = Color.Black, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                 .background(Color(0xFFE0A43A)).padding(horizontal = 16.dp, vertical = 8.dp))
+        // Al abrir: si el servidor no responde, se prueba solo con los otros del proveedor
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(3000); runCatching { Repo.checkServer() } }
+        Repo.serverNotice.value?.let { msg ->
+            LaunchedEffect(msg) { kotlinx.coroutines.delay(7000); Repo.serverNotice.value = null }
+            Box(Modifier.fillMaxSize().padding(bottom = 40.dp), contentAlignment = Alignment.BottomCenter) {
+                Text(msg, color = Color.White, fontSize = 15.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xE61E1E22)).padding(horizontal = 20.dp, vertical = 12.dp))
+            }
+        }
         // Cuenta enviada desde el panel de la web: se pide confirmación antes de activarla
         com.noirplus.desktop.data.DeviceGate.offer.value?.let { OfferDialog(it) }
         // Varios perfiles: al abrir se elige quién está viendo (y desde Ajustes, cuando quieras)

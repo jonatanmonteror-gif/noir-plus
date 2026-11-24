@@ -32,9 +32,13 @@ object Library {
         when {
             catId == com.noirplus.tv.ui.ALL_ID -> visibleAll(kind)
             catId.startsWith(PLAT) -> {
-                val c = Tmdb.catalog(kind, catId.removePrefix(PLAT)) ?: return@withContext emptyList()
+                val g = catId.removePrefix(PLAT)
+                val c = Tmdb.catalog(kind, g) ?: return@withContext emptyList()
+                // Sin repetir: lo que también está en una plataforma más importante solo sale allí
+                val higher = Platforms.priority.takeWhile { it != g }.mapNotNull { runCatching { Tmdb.catalog(kind, it) }.getOrNull() }
                 // Lo último estrenado primero (por fecha de estreno, no por cuándo lo añadió el proveedor)
                 visibleAll(kind).asSequence().map { Tmdb.prep(it) }
+                    .filter { p -> c.match(p) != null && higher.none { it.match(p) != null } }
                     .mapNotNull { p -> c.match(p)?.let { _ -> p to Tmdb.releaseDate(p.item) } }
                     .distinctBy { it.first.key }
                     .sortedByDescending { it.second }

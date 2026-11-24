@@ -338,8 +338,26 @@ class Prefs(ctx: Context) {
     }
 
     fun saveXtream(server: String, user: String, pass: String) {
+        // La sincronización va con el servidor con el que se entró: si luego se cambia solo de servidor, no se pierde nada
+        val keepSync = user == this.user && s("type") == "xtream" && s("syncServer").isNotBlank()
         sp.edit().putString("type", "xtream").putString("server", server)
-            .putString("user", user).putString("pass", pass).apply()
+            .putString("user", user).putString("pass", pass)
+            .apply { if (!keepSync) putString("syncServer", server) }.apply()
+        bump()
+    }
+
+    /** Servidor con el que se identifica la cuenta para sincronizar (el de entrada, aunque luego se cambie de servidor). */
+    val syncServer: String get() = s("syncServer").ifBlank { server }
+
+    /** Otros servidores del proveedor (vienen del panel): si el actual deja de ir, se prueban por orden. */
+    var servers: List<String>
+        get() = s("servers").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) { sp.edit().putString("servers", v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")).apply() }
+
+    /** Cambia al servidor [server] sin tocar la cuenta ni la sincronización. */
+    fun switchServer(server: String) {
+        if (s("syncServer").isBlank()) sp.edit().putString("syncServer", this.server).apply()
+        sp.edit().putString("server", server).apply()
         bump()
     }
 

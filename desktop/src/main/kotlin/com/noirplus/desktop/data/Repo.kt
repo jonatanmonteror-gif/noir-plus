@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.sync.withLock
 
 /** Origen de datos activo (Xtream o M3U) creado a partir de la cuenta guardada. */
 object Repo {
@@ -61,7 +62,50 @@ object Repo {
         if (source == null || autoBusy) return
         if (System.currentTimeMillis() - Store.lastListRefresh < 30 * 60_000L) return
         autoBusy = true
-        try { refreshNow() } finally { autoBusy = false }
+        try { runCatching { checkServer() }; refreshNow() } finally { autoBusy = false }
+    }
+
+
+    /** Aviso de que se ha cambiado solo de servidor (se enseña una vez). */
+    val serverNotice = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var lastServerCheck = 0L
+    private val serverLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Todos los servidores conocidos: el actual primero y luego los del panel. */
+    fun knownServers(): List<String> =
+        (listOf(Store.server) + Store.servers).map { normalizeServer(it) }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+
+    /** ¿Responde [server] con esta cuenta? Devuelve la dirección buena (puede cambiar https→http) o null. */
+    suspend fun testServer(server: String): String? =
+        runCatching { kotlinx.coroutines.withTimeout(15_000) { xtreamLoginAuto(server, Store.user, Store.pass) } }.getOrNull()
+
+    /**
+     * Si el servidor actual no responde, prueba los demás por orden y se queda con el primero que funcione
+     * (la próxima vez ya arranca en ese). Solo comprueba la entrada a la cuenta: no toca el reproductor.
+     * Como mucho una vez cada 10 minutos salvo [force]. Devuelve true si ha cambiado de servidor.
+     */
+    suspend fun checkServer(force: Boolean = false): Boolean = serverLock.withLock {
+        if (Store.type != "xtream" || Store.user.isBlank()) return@withLock false
+        val now = System.currentTimeMillis()
+        if (!force && now - lastServerCheck < 10 * 60_000L) return@withLock false
+        lastServerCheck = now
+        val all = knownServers()
+        if (all.size < 2) return@withLock false
+        if (testServer(all.first()) != null) return@withLock false
+        for ((i, alt) in all.drop(1).withIndex()) {
+            val ok = testServer(alt) ?: continue
+            useServer(ok)
+            serverNotice.value = "El servidor no respondía: Noir+ se ha cambiado solo al servidor ${i + 2}."
+            ErrorLog.note("Cambio automático de servidor", Exception("Servidor ${i + 2} de ${all.size}"))
+            return@withLock true
+        }
+        false
+    }
+
+    /** Pasa a usar [server] (misma cuenta) y recarga las listas. */
+    fun useServer(server: String) {
+        Store.switchServer(server)
+        rebuild()
     }
 
     /** Lo último añadido de un tipo (para la portada e Inicio). */

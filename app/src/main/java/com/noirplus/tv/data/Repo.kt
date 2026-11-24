@@ -6,6 +6,7 @@ import coil.Coil
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import kotlinx.coroutines.sync.withLock
 
 object Repo {
     lateinit var prefs: Prefs
@@ -59,7 +60,51 @@ object Repo {
         if (source == null || autoBusy) return
         if (System.currentTimeMillis() - prefs.lastListRefresh < 30 * 60_000L) return
         autoBusy = true
-        try { refresh(null) } finally { autoBusy = false }
+        try { runCatching { checkServer() }; refresh(null) } finally { autoBusy = false }
+    }
+
+
+    /** Aviso de que se ha cambiado solo de servidor (se enseña una vez). */
+    val serverNotice = androidx.compose.runtime.mutableStateOf<String?>(null)
+    private var lastServerCheck = 0L
+    private val serverLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Todos los servidores conocidos: el actual primero y luego los del panel. */
+    fun knownServers(): List<String> =
+        (listOf(prefs.server) + prefs.servers).map { normalizeServer(it) }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+
+    /** ¿Responde [server] con esta cuenta? Devuelve la dirección buena (puede cambiar https→http) o null. */
+    suspend fun testServer(server: String): String? =
+        runCatching { kotlinx.coroutines.withTimeout(15_000) { xtreamLoginAuto(server, prefs.user, prefs.pass) } }.getOrNull()
+
+    /**
+     * Si el servidor actual no responde, prueba los demás por orden y se queda con el primero que funcione
+     * (la próxima vez ya arranca en ese). Solo comprueba la entrada a la cuenta: no toca el reproductor.
+     * Como mucho una vez cada 10 minutos salvo [force]. Devuelve true si ha cambiado de servidor.
+     */
+    suspend fun checkServer(force: Boolean = false): Boolean = serverLock.withLock {
+        if (prefs.type != "xtream" || prefs.user.isBlank()) return@withLock false
+        val now = System.currentTimeMillis()
+        if (!force && now - lastServerCheck < 10 * 60_000L) return@withLock false
+        lastServerCheck = now
+        val all = knownServers()
+        if (all.size < 2) return@withLock false
+        if (testServer(all.first()) != null) return@withLock false
+        for ((i, alt) in all.drop(1).withIndex()) {
+            val ok = testServer(alt) ?: continue
+            useServer(ok)
+            serverNotice.value = "El servidor no respondía: Noir+ se ha cambiado solo al servidor ${i + 2}."
+            ErrorLog.note("Cambio automático de servidor", Exception("Servidor ${i + 2} de ${all.size}"))
+            return@withLock true
+        }
+        false
+    }
+
+    /** Pasa a usar [server] (misma cuenta) y recarga las listas. */
+    fun useServer(server: String) {
+        prefs.switchServer(server)
+        rebuild()
+        invalidate()
     }
 
     /** Vuelve a descargar las listas indicadas (todas si kinds es null) y avisa del progreso. */

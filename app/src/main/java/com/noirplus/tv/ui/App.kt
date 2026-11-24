@@ -190,6 +190,15 @@ fun App() {
             }
             // Cuenta enviada desde el panel de la web: se pide confirmación antes de activarla
             com.noirplus.tv.data.DeviceGate.offer.value?.let { OfferDialog(it) }
+            // Al abrir o volver: si el servidor no responde, se prueba solo con los otros del proveedor
+            LaunchedEffect(Repo.resumeCount.intValue) { runCatching { Repo.checkServer() } }
+            Repo.serverNotice.value?.let { msg ->
+                LaunchedEffect(msg) { delay(7000); Repo.serverNotice.value = null }
+                Box(Modifier.fillMaxSize().padding(bottom = 40.dp), contentAlignment = Alignment.BottomCenter) {
+                    Text(msg, color = Color.White, fontSize = 15.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xE61E1E22)).padding(horizontal = 20.dp, vertical = 12.dp))
+                }
+            }
             // Sin cuenta todavía: se pregunta al panel cada 15 s por si le asignas una
             LaunchedEffect(Repo.resumeCount.intValue) {
                 while (!Repo.prefs.hasAccount()) { delay(15_000); com.noirplus.tv.data.DeviceGate.check() }

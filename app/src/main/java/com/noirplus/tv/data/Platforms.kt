@@ -32,6 +32,9 @@ object Platforms {
     /** Plataformas que se ofrecen siempre en el filtro, en este orden. */
     val main = listOf("Netflix", "Disney+", "Max", "Prime Video", "Apple TV+", "Movistar Plus+", "SkyShowtime", "Filmin")
 
+    /** Si un título está en varias plataformas, solo sale en la primera de esta lista (Netflix, HBO Max, Disney+, Apple TV+…). */
+    val priority = listOf("Netflix", "Max", "Disney+", "Apple TV+", "Prime Video", "Movistar Plus+", "SkyShowtime", "Filmin")
+
     private val marks = Regex("\\p{Mn}+")
     private fun norm(s: String) = marks.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase()
 
