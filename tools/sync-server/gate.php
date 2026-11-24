@@ -95,7 +95,7 @@ function probe_server(string $server, ?array $acct = null): array {
         return [false, $ms, 'No acepta la cuenta (respuesta ' . $code . ')'];
     }
     if (is_array($ui) || isset($j['server_info'])) return [true, $ms, 'Contesta como panel Xtream'];
-    if (in_array($code, [401, 403, 404], true)) return [true, $ms, 'Contesta (pon una cuenta de prueba para confirmarlo del todo)'];
+    if (in_array($code, [401, 403, 404], true)) return [true, $ms, 'Contesta'];
     return [false, $ms, 'Contesta, pero no como panel Xtream (' . $code . ')'];
 }
 
@@ -378,7 +378,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div class="bar"><i style="width:' . round($n / $max * 100) . '%"></i></div></div>';
     }
     echo '<div class="small" style="margin-top:10px;background:var(--card2);border-radius:10px;padding:10px 12px;line-height:1.5">'
-        . '<b>Cómo funciona:</b> cada 10 minutos este panel entra en cada servidor ' . (!empty($db['probe']['user']) ? 'con tu cuenta de prueba (igual que lo haría la app)' : 'sin cuenta (pon una cuenta de prueba para que la prueba sea real)') . ' y mira si funciona y cuánto tarda. '
+        . '<b>Cómo funciona:</b> cada 10 minutos este panel entra en cada servidor ' . (!empty($db['probe']['user']) ? 'con tu cuenta de prueba (igual que lo haría la app)' : 'sin cuenta') . ' y mira si funciona y cuánto tarda. '
         . 'El <b>recomendado</b> es el primero de tu lista que funciona. Cuando cambia, los aparatos se pasan solos a ese servidor la próxima vez que avisan (como mucho en 4 minutos), '
         . 'después de comprobar que su cuenta entra; si están reproduciendo, esperan a que terminen. '
         . ($best ? 'Ahora mismo se recomienda <b>' . h(host_of($best)) . '</b>.' : ($servers && $hAt ? '<span style="color:var(--bad)">Ahora mismo ninguno funciona: los aparatos se quedan en el que tienen.</span>' : '')) . '</div>';
