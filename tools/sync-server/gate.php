@@ -532,7 +532,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0">'
             // Arriba el usuario (si tiene); debajo, el aparato que está usando
             . '<div class="name">' . ($owner !== '' ? '👤 ' . h($users[$owner]['name']) : h($name))
-            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . '</div>'
+            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . (!empty($d['forceServer']) ? '<span class="tag">📌 servidor fijado</span>' : '') . '</div>'
             . '<div class="muted small">' . ($owner !== '' ? '<span style="color:var(--tx)">' . h($name) . '</span> · ' : '')
             . h($kindTxt) . ($label !== '' && $owner === '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
             . '<div class="c-st"><span class="badge ' . $stCls . '">' . $stTxt . '</span></div>'
@@ -578,6 +578,19 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . ($spReq ? '<br><span style="color:var(--warn)">⏳ Pedida ' . ago((int)$spReq['at']) . ', esperando al aparato</span>' : '') . '</span>'
             . '</div><div style="margin-top:10px"><a class="btn" href="' . h(link_for('speed', $id)) . '">⚡ Probar velocidad</a></div>'
             . '<p class="muted small" style="margin:8px 0 0">Velocidad: descarga unos segundos desde su servidor. Para ver una película en HD hacen falta unos 8 Mbps; en 4K, unos 25.</p></div>';
+        // Servidor de este aparato: automático o fijado por ti
+        $fs = (string)($d['forceServer'] ?? '');
+        $sOpts = '<option value="">Automático (el recomendado' . (!empty($db['best']) ? ': ' . h(host_of($db['best'])) : '') . ')</option>';
+        foreach ($servers as $i => $s) {
+            $hh = $db['health'][$s] ?? null;
+            $sOpts .= '<option value="' . h($s) . '"' . (strtolower($s) === $fs ? ' selected' : '') . '>' . ($i + 1) . '. ' . h(host_of($s)) . ($hh ? (!empty($hh['ok']) ? ' · funciona' : ' · NO funciona') : '') . '</option>';
+        }
+        echo '<div class="box"><h3>🌐 Servidor de este aparato</h3>'
+            . '<p class="small" style="margin:0 0 8px">Ahora usa: <b class="mono">' . ($srv !== '' ? h(host_of($srv)) : '—') . '</b>' . ($fs !== '' ? ' · <span style="color:var(--acc)">fijado por ti a ' . h(host_of($fs)) . ($srv !== '' && strtolower($srv) !== $fs ? ' (cambiando…)' : '') . '</span>' : ' · automático') . '</p>'
+            . '<form method="post" action="' . h(link_for('srvset', $id)) . '" style="display:flex;gap:8px;flex-wrap:wrap">'
+            . '<select name="server" style="flex:1 1 200px;min-width:0;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px">' . $sOpts . '</select>'
+            . '<button class="btn">Cambiar</button></form>'
+            . '<p class="muted small" style="margin:8px 0 0">Fijado: se queda en ese aunque haya otro recomendado. Si el fijado deja de funcionar, la app se pasa sola a otro para no quedarse sin servicio.</p></div>';
         // Reproductor a distancia
         $cfg = $d['cfg'] ?? ['buffer' => 'normal', 'live' => 'auto'];
         $opt = fn($v, $l, $cur) => '<option value="' . $v . '"' . ($v === $cur ? ' selected' : '') . '>' . $l . '</option>';
@@ -646,9 +659,23 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a === 'cfg') {
+    if ($a === 'srvset') {
+        $want = strtolower(trim((string)($_POST['server'] ?? '')));
+        $msg = with_db($file, function (&$db) use ($dev, $want) {
+            if (!isset($db['devices'][$dev])) return 'Ese aparato ya no está en la lista.';
+            $n = trim((string)($db['devices'][$dev]['label'] ?? '')) ?: ($db['devices'][$dev]['name'] ?? 'Aparato');
+            if ($want === '' || !in_array($want, array_map('strtolower', $db['servers'] ?? []), true)) {
+                unset($db['devices'][$dev]['forceServer']);
+                log_event($db, '📌', $n . ': servidor en automático');
+                return '«' . h($n) . '» vuelve a elegir servidor solo (el recomendado).';
+            }
+            $db['devices'][$dev]['forceServer'] = $want;
+            log_event($db, '📌', $n . ': servidor fijado a ' . host_of($want));
+            return '📌 «' . h($n) . '» se pasará a <b>' . h(host_of($want)) . '</b> en su próximo aviso (máx. 4 min con la app abierta, o al abrirla). Antes comprueba que su cuenta entra; si está viendo algo, espera a que termine.';
+        });
+    } elseif ($a === 'cfg') {
         $buf = in_array($_POST['buffer'] ?? '', ['normal', 'grande', 'max'], true) ? $_POST['buffer'] : 'normal';
         $live = in_array($_POST['live'] ?? '', ['auto', 'ts', 'm3u8'], true) ? $_POST['live'] : 'auto';
         $msg = with_db($file, function (&$db) use ($dev, $buf, $live) {
@@ -958,7 +985,8 @@ if ($status === 'allowed') foreach (array_reverse($db['msgs'] ?? []) as $m) {
 }
 echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pending]
     + ($status === 'allowed' && !empty($db['servers']) ? ['servers' => array_values($db['servers'])] : [])
-    + ($status === 'allowed' && !empty($db['best']) ? ['preferred' => $db['best']] : [])
+    + ($status === 'allowed' && !empty($me['forceServer']) ? ['preferred' => $me['forceServer'], 'pinned' => true]
+        : ($status === 'allowed' && !empty($db['best']) ? ['preferred' => $db['best']] : []))
     + ($status === 'allowed' && !empty($me['cfg']) ? ['cfg' => $me['cfg']] : [])
     + ($status === 'allowed' && !empty($me['speedReq']) && time() - (int)$me['speedReq']['at'] < 1800 ? ['speed' => $me['speedReq']['id']] : [])
     + ($msgOut ? ['msg' => $msgOut] : [])
