@@ -11,6 +11,7 @@
  *   <?php const ADMIN_EMAIL = 'tu@correo'; const SECRET = '…64 caracteres al azar…'; const FROM = 'noir@tudominio';
  */
 require __DIR__ . '/config.php';
+date_default_timezone_set('Europe/Madrid');
 
 const APP_KEY = 'noirplus-sync-v1';
 
@@ -262,9 +263,11 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
 .det{display:none;border-top:1px solid var(--line);padding:16px;background:#0e0e11}.dev.open .det{display:block}.dev.open .chev{transform:rotate(90deg)}
 .chev{transition:.15s;color:var(--sub)}
-.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
-.kv{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:13px}.kv span:nth-child(odd){color:var(--sub)}
-.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.box h3{margin:0 0 8px;font-size:13px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 14px;font-size:13px}.kv span{min-width:0;overflow-wrap:anywhere}.kv span:nth-child(odd){color:var(--sub);white-space:nowrap}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0;overflow:hidden}
+.box form{min-width:0}.box select,.box input,.box textarea{max-width:100%;min-width:0}
+.hist li{overflow-wrap:anywhere}.box h3{margin:0 0 8px;font-size:13px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .hist{font-size:12.5px;margin:0;padding-left:18px}.hist li{margin:3px 0}
 .empty{padding:30px;text-align:center;color:var(--sub)}
@@ -390,8 +393,8 @@ textarea:focus,input:focus{border-color:var(--acc)}
         // Usuario al que pertenece
         $opts = '<option value="">— Sin usuario —</option>';
         foreach ($users as $uid => $u) $opts .= '<option value="' . h($uid) . '"' . ($uid === $owner ? ' selected' : '') . '>' . h($u['name']) . '</option>';
-        echo '<div class="box"><h3>👤 Usuario</h3><form method="post" action="' . h(link_for('owner', $id)) . '" style="display:flex;gap:8px">'
-            . '<select name="owner" style="flex:1;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font:14px inherit;font-family:inherit">' . $opts . '</select>'
+        echo '<div class="box"><h3>👤 Usuario</h3><form method="post" action="' . h(link_for('owner', $id)) . '" style="display:flex;gap:8px;flex-wrap:wrap">'
+            . '<select name="owner" style="flex:1 1 160px;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font:14px inherit;font-family:inherit">' . $opts . '</select>'
             . '<button class="btn">Guardar</button></form>' . (!$users ? '<p class="muted small" style="margin:6px 0 0">Crea usuarios arriba, en «Usuarios».</p>' : '');
         $wl = array_reverse($d['watchLog'] ?? []);
         echo '<h3 style="margin-top:14px">📺 Lo último que ha visto</h3>' . ($wl ? '<ul class="hist">' . implode('', array_map(fn($e) => '<li>' . date('d/m H:i', (int)$e[0]) . ' · <span class="muted">' . h($e[1]) . '</span> · ' . h($e[2]) . '</li>', array_slice($wl, 0, 8))) . '</ul>' : '<p class="muted small" style="margin:0">Todavía nada (llega desde la última versión de la app).</p>')
