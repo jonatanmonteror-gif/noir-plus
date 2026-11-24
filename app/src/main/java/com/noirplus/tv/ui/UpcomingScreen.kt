@@ -8,6 +8,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +63,8 @@ fun UpcomingContent() {
     val nav = LocalNav.current
     val dv = Repo.dataVersion.intValue
     val changes = Repo.prefs.changes.intValue
-    val list by produceState<List<Upcoming.Shown>?>(null, dv, changes / 50) { value = Upcoming.shown() }
+    // Se guarda en memoria: al volver de una ficha no se recarga ni salta arriba
+    val list by produceMemo<List<Upcoming.Shown>?>("upcoming", null, dv, changes / 50) { Upcoming.shown() }
     var type by rememberSaveable { mutableStateOf("all") }
     var platsRaw by rememberSaveable { mutableStateOf("") }
     val plats = remember(platsRaw) { platsRaw.split('|').filter { it.isNotEmpty() }.toSet() }
@@ -109,8 +113,13 @@ fun UpcomingContent() {
             color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(start = d.edge, end = d.edge, top = 10.dp, bottom = 4.dp),
         )
         if (shown.isEmpty()) return Message(if (l.isEmpty()) "No se pudieron cargar los próximos estrenos. Revisa la conexión." else "Nada con estos filtros")
-        // Siempre se abre desde arriba (sin recordar dónde se quedó la última vez)
-        val listState = remember(shown) { androidx.compose.foundation.lazy.LazyListState() }
+        // Se recuerda por dónde ibas (al volver de una ficha o del tráiler); al cambiar de filtro, arriba del todo
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        var lastFilter by rememberSaveable { mutableStateOf("$type|$platsRaw") }
+        LaunchedEffect(type, platsRaw) {
+            val f = "$type|$platsRaw"
+            if (f != lastFilter) { lastFilter = f; runCatching { listState.scrollToItem(0) } }
+        }
         // Tele y tableta: dos columnas por día; móvil: una
         val cols = if (d.compact) 1 else 2
         val rows = remember(shown, cols) {
@@ -183,8 +192,32 @@ private fun EntryButtons(s: Upcoming.Shown, st: UpState, onAction: () -> Unit) {
             }
         }) { f -> TrailerPill(f, iconOnly = compact) }
     }
-    // Uno al lado del otro: primero el aviso y luego el tráiler (en el móvil el tráiler solo con su icono)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { action(); trailer() }
+    val nav = LocalNav.current
+    val info: @Composable () -> Unit = {
+        Focusable(key = "upi/${Upcoming.remindKey(s.up)}", shape = RoundedCornerShape(50), focusScale = 1.08f, onClick = { nav.push(Screen.UpInfo(s.up)) }) { f ->
+            InfoPill(f, iconOnly = compact)
+        }
+    }
+    // Uno al lado del otro: el aviso, la ficha y el tráiler (en el móvil, ficha y tráiler solo con su icono)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { action(); info(); trailer() }
+}
+
+@Composable
+private fun InfoPill(focused: Boolean, iconOnly: Boolean = false) {
+    val fg = if (focused) Color.Black else Col.Text
+    val base = Modifier.clip(RoundedCornerShape(50)).background(if (focused) Color.White else Color.Transparent)
+        .border(1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.3f), RoundedCornerShape(50))
+    if (iconOnly) {
+        Box(base.size(30.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Info, "Ficha", tint = fg, modifier = Modifier.size(17.dp))
+        }
+        return
+    }
+    Row(base.padding(horizontal = 11.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Info, "Ficha", tint = fg, modifier = Modifier.size(14.dp))
+        Text("Ficha", color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            modifier = Modifier.padding(start = 5.dp))
+    }
 }
 
 @Composable
@@ -364,6 +397,103 @@ fun NewEpisodeNotice() {
                 Spacer(Modifier.width(8.dp))
                 ActionButton("Ver", primary = true, key = "ne-ver") { next(); nav.push(Screen.Detail(item)) }
             }
+        }
+    }
+}
+
+
+/**
+ * Ficha de un estreno de «Próximos»: imagen, fecha, plataforma, sinopsis, reparto y botones
+ * (Ver ahora si ya lo tiene tu proveedor, Avísame y Tráiler). Atrás vuelve justo a donde estabas.
+ */
+@Composable
+fun UpcomingInfoScreen(up: Upcoming.Up) {
+    val d = LocalDims.current
+    val nav = LocalNav.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val changes = Repo.prefs.changes.intValue
+    val shown by produceState<Upcoming.Shown?>(null, up, changes / 50) {
+        value = runCatching { Upcoming.shown().firstOrNull { Upcoming.remindKey(it.up) == Upcoming.remindKey(up) } }.getOrNull()
+    }
+    val extra by produceMemo<com.noirplus.tv.data.Tmdb.UpExtra?>("upx:${up.type}:${up.id}", null, up.id) {
+        com.noirplus.tv.data.Tmdb.upExtra(up.type, up.id)
+    }
+    val logo by produceState<String?>(null, up.platform) {
+        value = if (up.platform.isBlank()) null else runCatching { com.noirplus.tv.data.Tmdb.logo(up.platform) }.getOrNull()
+    }
+    var remindVer by remember { mutableStateOf(0) }
+    val reminded = remember(remindVer, changes) { Upcoming.reminders().any { Upcoming.remindKey(it) == Upcoming.remindKey(up) } }
+    val today = Upcoming.today()
+    val local = shown?.local
+    val st = when {
+        shown?.available == true && local != null -> UpState.WATCH
+        reminded -> UpState.REMINDED
+        up.date in 1..today -> UpState.REMIND_UPLOAD
+        else -> UpState.REMIND
+    }
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.activity.compose.BackHandler { nav.pop() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { first.requestFocus() } }
+
+    Box(Modifier.fillMaxSize().background(Col.Bg)) {
+        (up.backdrop ?: up.poster)?.let {
+            AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().fillMaxHeight(if (d.compact) 0.42f else 1f), alpha = if (d.compact) 0.9f else 0.55f)
+        }
+        Box(Modifier.matchParentSize().background(
+            if (d.compact) androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.38f to Col.Bg.copy(alpha = 0.6f), 0.5f to Col.Bg)
+            else androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Col.Bg, 0.55f to Col.Bg.copy(alpha = 0.85f), 1f to Col.Bg.copy(alpha = 0.2f))))
+        Column(
+            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(start = d.edge, end = d.edge, top = if (d.compact) 220.dp else 56.dp, bottom = d.bottomPad),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                logo?.let { AsyncImage(it, up.platform, contentScale = ContentScale.Fit, modifier = Modifier.size(30.dp).clip(RoundedCornerShape(7.dp))) }
+                Text(Upcoming.label(up).uppercase(), color = Col.Text.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+            }
+            Text(up.name, color = Col.Text, fontFamily = InterDisplay, fontSize = if (d.compact) 26.sp else 38.sp, fontWeight = FontWeight.Bold,
+                lineHeight = if (d.compact) 30.sp else 42.sp, modifier = Modifier.widthIn(max = 760.dp))
+            extra?.tagline?.takeIf { it.isNotBlank() }?.let { Text(it, color = Col.Sub, fontSize = 15.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic) }
+            val kind = if (up.type == "tv") com.noirplus.tv.data.Kind.SERIES else com.noirplus.tv.data.Kind.MOVIE
+            val meta = listOfNotNull(
+                if (up.date > 0) dayLabel(up.date, today) else null,
+                up.platform.takeIf { it.isNotBlank() },
+                extra?.runtime?.takeIf { it.isNotBlank() },
+                extra?.rating?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) },
+                up.genres.mapNotNull { com.noirplus.tv.data.Tmdb.genreNames(kind)[it] }.take(3).joinToString(", ").takeIf { it.isNotBlank() },
+            ).joinToString("  ·  ")
+            Text(meta, color = Col.Text.copy(alpha = 0.85f), fontSize = 14.sp)
+            Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val actionTxt = when (st) {
+                    UpState.WATCH -> "▶  Ver ahora"
+                    UpState.REMINDED -> "🔔  Te avisaré"
+                    UpState.REMIND_UPLOAD -> "Avísame cuando lo suban"
+                    UpState.REMIND -> "Avísame"
+                }
+                ActionButton(actionTxt, primary = true, key = "upinfo-act", focusRequester = first) {
+                    if (st == UpState.WATCH && local != null) nav.push(Screen.Detail(local))
+                    else { Upcoming.toggleReminder(up); remindVer++ }
+                }
+                ActionButton("Tráiler", key = "upinfo-trailer") {
+                    scope.launch {
+                        val url = runCatching { com.noirplus.tv.data.Tmdb.trailerById(up.type, up.id) }.getOrNull()
+                        openTrailer(ctx, url, up.name)
+                    }
+                }
+            }
+            val overview = up.overview.ifBlank { extra?.overview.orEmpty() }
+            Text(overview.ifBlank { "Sin sinopsis todavía." }, color = Col.Text.copy(alpha = 0.9f), fontSize = if (d.compact) 14.sp else 16.sp,
+                lineHeight = if (d.compact) 20.sp else 24.sp, modifier = Modifier.widthIn(max = 760.dp))
+            extra?.director?.takeIf { it.isNotBlank() }?.let {
+                Text((if (up.type == "tv") "Creada por: " else "Dirección: ") + it, color = Col.Sub, fontSize = 13.sp)
+            }
+            extra?.cast?.takeIf { it.isNotEmpty() }?.let {
+                Text("Reparto: " + it.joinToString(", "), color = Col.Sub, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.widthIn(max = 760.dp))
+            }
+            if (st != UpState.WATCH) Text(
+                if (reminded) "Te avisaremos en cuanto tu proveedor lo suba." else "Todavía no está en tu lista. Pulsa «Avísame» y te avisamos cuando tu proveedor lo suba.",
+                color = Col.Sub, fontSize = 12.sp)
         }
     }
 }

@@ -373,6 +373,24 @@ object Tmdb {
     }
 
     /** Tráiler en español (de España si lo hay) de un título de TMDB. */
+    /** Datos extra de un estreno para su ficha: lema, duración o temporadas, nota y reparto. */
+    data class UpExtra(val tagline: String, val overview: String, val runtime: String, val rating: Double, val cast: List<String>, val director: String)
+
+    suspend fun upExtra(type: String, id: String): UpExtra? {
+        val o = get("/$type/$id", "append_to_response=credits") ?: return null
+        val runtime = if (type == "tv") {
+            val s = o.optInt("number_of_seasons"); if (s > 0) "$s temporada" + (if (s == 1) "" else "s") else ""
+        } else o.optInt("runtime").takeIf { it > 0 }?.let { "${it / 60} h ${it % 60} min".removePrefix("0 h ") } ?: ""
+        val credits = o.optJSONObject("credits")
+        val castArr = credits?.optJSONArray("cast")
+        val cast = (0 until minOf(castArr?.length() ?: 0, 8)).mapNotNull { castArr?.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotBlank() } }
+        val crew = credits?.optJSONArray("crew")
+        val director = if (type == "tv") {
+            val cr = o.optJSONArray("created_by"); (0 until (cr?.length() ?: 0)).mapNotNull { cr?.optJSONObject(it)?.optString("name") }.take(2).joinToString(", ")
+        } else (0 until (crew?.length() ?: 0)).mapNotNull { crew?.optJSONObject(it) }.firstOrNull { it.optString("job") == "Director" }?.optString("name") ?: ""
+        return UpExtra(o.optString("tagline"), o.optString("overview"), runtime, o.optDouble("vote_average", 0.0), cast, director)
+    }
+
     suspend fun trailerById(type: String, id: String): String? {
         val arr = get("/$type/$id/videos", "include_video_language=es")?.optJSONArray("results") ?: return null
         val vids = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }

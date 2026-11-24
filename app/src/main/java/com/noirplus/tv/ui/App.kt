@@ -65,6 +65,8 @@ sealed interface Screen {
     data class Detail(val item: Item) : Screen
     data class Player(val req: PlayRequest) : Screen
     data class Category(val kind: Kind, val cat: com.noirplus.tv.data.Category, val search: Boolean = false) : Screen
+    /** Ficha de un estreno de «Próximos» (aunque tu proveedor aún no lo tenga). */
+    data class UpInfo(val up: com.noirplus.tv.data.Upcoming.Up) : Screen
 }
 
 class Nav(initial: Screen) {
@@ -97,6 +99,7 @@ private fun keyOf(s: Screen): String = when (s) {
     is Screen.Detail -> "detail:" + s.item.key
     is Screen.Player -> "player:" + s.req.key
     is Screen.Category -> "cat:" + s.kind.name + ":" + s.cat.id
+    is Screen.UpInfo -> "up:" + s.up.type + ":" + s.up.id
 }
 
 @Composable
@@ -165,7 +168,7 @@ fun App() {
                 label = "screens",
             ) { screen ->
                 // Móvil: la barra de abajo está siempre (menos en el reproductor, el saludo y la configuración)
-                val withBar = dims.compact && (screen is Screen.Detail || screen is Screen.Category || screen == Screen.Folders)
+                val withBar = dims.compact && (screen is Screen.Detail || screen is Screen.UpInfo || screen is Screen.Category || screen == Screen.Folders)
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(Col.Bg)) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         holder.SaveableStateProvider(keyOf(screen)) {
@@ -177,6 +180,7 @@ fun App() {
                                 is Screen.Detail -> DetailScreen(screen.item)
                                 is Screen.Player -> PlayerScreen(screen.req)
                                 is Screen.Category -> CategoryScreen(screen.kind, screen.cat, screen.search)
+                                is Screen.UpInfo -> UpcomingInfoScreen(screen.up)
                             }
                         }
                     }
