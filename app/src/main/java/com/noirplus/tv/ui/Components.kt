@@ -905,7 +905,12 @@ fun PlatformBadge(item: Item?, modifier: Modifier = Modifier) {
     val list by produceState<List<com.noirplus.tv.data.Tmdb.Provider>>(emptyList(), item?.key, Repo.dataVersion.intValue, Repo.prefs.tmdbKey) {
         value = item?.let { com.noirplus.tv.data.Platforms.providers(it) } ?: emptyList()
     }
+    // Mientras se va con la animación, se sigue pintando la última lista que tenía algo (si no, la app se cerraba)
+    var shown by remember { mutableStateOf(list) }
+    if (list.isNotEmpty()) shown = list
     androidx.compose.animation.AnimatedVisibility(list.isNotEmpty(), modifier = modifier, enter = androidx.compose.animation.fadeIn(tween(300))) {
+        val list = shown
+        if (list.isEmpty()) return@AnimatedVisibility
         Row(
             Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))
                 .border(0.8.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(50)).padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
