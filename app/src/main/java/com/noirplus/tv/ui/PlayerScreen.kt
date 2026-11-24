@@ -420,6 +420,7 @@ fun PlayerScreen(req: PlayRequest) {
             exo.trackSelectionParameters = b.build()
         }
         exo.setMediaItem(MediaItem.fromUri(url))
+        com.noirplus.tv.data.DeviceGate.Qos.begin()
         exo.prepare()
         var ask = false
         if (!startApplied[0]) {
@@ -501,6 +502,7 @@ fun PlayerScreen(req: PlayRequest) {
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
                 com.noirplus.tv.data.ErrorLog.note("Reproducción", e, "Código: ${e.errorCodeName}")
+                com.noirplus.tv.data.DeviceGate.Qos.error(e.errorCodeName)
                 when {
                     e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
                         exo.seekToDefaultPosition()
@@ -540,6 +542,9 @@ fun PlayerScreen(req: PlayRequest) {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                // Calidad para el panel: cuánto tarda en arrancar y cuántas veces se para a cargar
+                if (state == Player.STATE_READY) com.noirplus.tv.data.DeviceGate.Qos.ready()
+                if (state == Player.STATE_BUFFERING && exo.playWhenReady) com.noirplus.tv.data.DeviceGate.Qos.stall()
                 if (state == Player.STATE_ENDED && !cur.isLive) {
                     prefs.removeProgress(cur.key)
                     if (prefs.autoNext && nextRequest() != null) nextCountdown = 8
@@ -948,12 +953,14 @@ private fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
         .setReadTimeoutMs(20_000)
     val renderers = NoirRenderersFactory(ctx).setEnableDecoderFallback(true)
     val bandwidth = DefaultBandwidthMeter.Builder(ctx).setInitialBitrateEstimate(12_000_000L).build()
+    // Reserva de vídeo: la normal o la que se haya puesto desde el panel para este aparato
+    val lvl = runCatching { com.noirplus.tv.data.Repo.prefs.bufferLevel }.getOrDefault("normal")
     val load = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-            if (live) 8_000 else 15_000,
-            if (live) 30_000 else 50_000,
-            1_200,
-            2_500,
+            when (lvl) { "max" -> if (live) 20_000 else 30_000; "grande" -> if (live) 14_000 else 22_000; else -> if (live) 8_000 else 15_000 },
+            when (lvl) { "max" -> if (live) 60_000 else 90_000; "grande" -> if (live) 45_000 else 70_000; else -> if (live) 30_000 else 50_000 },
+            when (lvl) { "max" -> 3_000; "grande" -> 2_000; else -> 1_200 },
+            when (lvl) { "max" -> 6_000; "grande" -> 4_000; else -> 2_500 },
         )
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()

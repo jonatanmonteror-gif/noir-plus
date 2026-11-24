@@ -98,3 +98,22 @@ private fun OfferButton(text: String, primary: Boolean, modifier: Modifier, fr: 
         )
     }
 }
+
+/** Mensaje enviado desde el panel de Noir+: se enseña una vez y «Entendido» lo marca como leído. */
+@Composable
+fun PanelMessageDialog(msg: DeviceGate.Msg) {
+    val fr = remember { FocusRequester() }
+    Dialog(onDismissRequest = { DeviceGate.ackMessage(msg) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 480.dp).padding(20.dp).clip(RoundedCornerShape(18.dp)).background(Col.Surface2).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text("Mensaje de Noir+", color = Col.Sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(msg.text, color = Col.Text, fontSize = 18.sp, lineHeight = 25.sp)
+                OfferButton("Entendido", true, Modifier.fillMaxWidth(), fr) { DeviceGate.ackMessage(msg) }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { delay(150); runCatching { fr.requestFocus() } }
+}

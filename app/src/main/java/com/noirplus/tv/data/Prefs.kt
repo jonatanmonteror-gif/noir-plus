@@ -109,6 +109,11 @@ class Prefs(ctx: Context) {
     val pass: String get() = s("pass")
     val m3u: String get() = s("m3u")
 
+    /** Reserva de vídeo del reproductor (la pone el panel): "normal", "grande" o "max". */
+    var bufferLevel: String
+        get() = s("bufferLevel").ifEmpty { "normal" }
+        set(v) { sp.edit().putString("bufferLevel", v).apply() }
+
     var liveFormat: String
         get() = s("liveFormat").ifEmpty { "m3u8" }
         set(v) { sp.edit().putString("liveFormat", v).apply(); bump() }

@@ -70,3 +70,22 @@ fun OfferDialog(offer: DeviceGate.Offer) {
         }
     }
 }
+
+/** Mensaje enviado desde el panel de Noir+: se enseña una vez y «Entendido» lo marca como leído. */
+@Composable
+fun PanelMessageDialog(msg: DeviceGate.Msg) {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f))
+            .clickable(remember { MutableInteractionSource() }, indication = null) {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 500.dp).clip(RoundedCornerShape(18.dp)).background(Col.Surface).padding(26.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Mensaje de Noir+", color = Col.Sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(msg.text, color = Col.Text, fontSize = 18.sp, lineHeight = 25.sp)
+            NButton("Entendido", primary = true) { DeviceGate.ackMessage(msg) }
+        }
+    }
+}

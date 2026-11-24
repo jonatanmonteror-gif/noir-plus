@@ -70,6 +70,87 @@ object DeviceGate {
         pingScope.launch { runCatching { check() } }
     }
 
+
+    // ───────── Panel de control: calidad, cuenta, velocidad, ajustes y mensajes ─────────
+
+    /** Calidad de reproducción desde el último aviso (arranque, cortes y errores), para el panel. */
+    object Qos {
+        private var t0 = 0L; private var started = false; private var lastStall = 0L
+        private var plays = 0; private var startSum = 0L; private var stalls = 0; private var errors = 0; private var lastErr = ""
+        @Synchronized fun begin() { t0 = System.currentTimeMillis(); started = false }
+        @Synchronized fun ready() { if (!started && t0 > 0) { started = true; plays++; startSum += (System.currentTimeMillis() - t0).coerceIn(0, 120_000) } }
+        @Synchronized fun stall() { val n = System.currentTimeMillis(); if (started && n - lastStall > 3000) { stalls++; lastStall = n } }
+        @Synchronized fun error(code: String) { errors++; lastErr = code.replace(Regex("[^A-Za-z0-9 _.:-]"), "").take(40) }
+        @Synchronized fun take(): String {
+            if (plays == 0 && stalls == 0 && errors == 0) return ""
+            val s = "p=$plays;s=${if (plays > 0) startSum / plays else 0};b=$stalls;e=$errors;x=" + URLEncoder.encode(lastErr, "UTF-8")
+            plays = 0; startSum = 0; stalls = 0; errors = 0; lastErr = ""
+            return s
+        }
+    }
+
+    // Caducidad y conexiones de la cuenta (se pregunta al proveedor como mucho cada 30 minutos)
+    private var accountTxt = ""
+    private var accountAt = 0L
+    private suspend fun accountStats(): String {
+        if (prefs.type != "xtream" || prefs.user.isBlank()) return ""
+        if (accountTxt.isNotEmpty() && System.currentTimeMillis() - accountAt < 30 * 60_000L) return accountTxt
+        accountAt = System.currentTimeMillis()
+        runCatching {
+            val ui = XtreamSource(prefs.server, prefs.user, prefs.pass).login().getJSONObject("user_info")
+            accountTxt = "exp=${ui.optString("exp_date").toLongOrNull() ?: 0};max=${ui.optString("max_connections").toIntOrNull() ?: 0}" +
+                ";act=${ui.optString("active_cons").toIntOrNull() ?: 0};st=" + URLEncoder.encode(ui.optString("status"), "UTF-8")
+        }
+        return accountTxt
+    }
+
+    // Prueba de velocidad pedida desde el panel: descarga unos segundos de una película desde su servidor
+    @Volatile private var speedResult = ""
+    @Volatile private var speedDone = ""
+    private fun startSpeedTest(id: String) {
+        if (id == speedDone) return
+        speedDone = id
+        pingScope.launch {
+            speedResult = runCatching { speedTest(id) }.getOrElse { "$id;err;0" }
+            runCatching { check() }
+        }
+    }
+    private suspend fun speedTest(id: String): String = withContext(Dispatchers.IO) {
+        if (playing.isNotEmpty()) return@withContext "$id;busy;0"
+        val src = Repo.source ?: return@withContext "$id;err;0"
+        val t0 = System.currentTimeMillis()
+        runCatching { XtreamSource(prefs.server, prefs.user, prefs.pass).login() }
+        val ping = System.currentTimeMillis() - t0
+        val item = runCatching { src.all(Kind.MOVIE).firstOrNull() }.getOrNull()
+            ?: runCatching { src.all(Kind.LIVE).firstOrNull() }.getOrNull() ?: return@withContext "$id;err;$ping"
+        val req = Request.Builder().url(src.streamUrl(item)).header("User-Agent", Http.UA).build()
+        var bytes = 0L
+        val s0 = System.currentTimeMillis()
+        Http.client.newCall(req).execute().use { r ->
+            val inp = r.body?.byteStream() ?: return@use
+            val buf = ByteArray(64 * 1024)
+            while (System.currentTimeMillis() - s0 < 7000 && bytes < 60_000_000) { val n = inp.read(buf); if (n < 0) break; bytes += n }
+        }
+        val secs = (System.currentTimeMillis() - s0).coerceAtLeast(1) / 1000.0
+        "$id;" + String.format(java.util.Locale.US, "%.1f", bytes * 8 / secs / 1_000_000) + ";$ping"
+    }
+
+    /** Mensaje del panel para enseñar en pantalla. */
+    class Msg(val id: String, val text: String)
+    val message = mutableStateOf<Msg?>(null)
+    private val shownMsgs = HashSet<String>()
+    fun ackMessage(m: Msg) {
+        message.value = null
+        pingScope.launch { runCatching { Http.client.newCall(request("?msgack=" + URLEncoder.encode(m.id, "UTF-8"))).execute().close() } }
+    }
+
+    /** Ajustes del reproductor puestos desde el panel para este aparato. */
+    private fun applyCfg(cfg: JSONObject?) {
+        val buf = cfg?.optString("buffer")?.takeIf { it in listOf("normal", "grande", "max") } ?: "normal"
+        if (prefs.bufferLevel != buf) prefs.bufferLevel = buf
+        cfg?.optString("live")?.takeIf { it == "ts" || it == "m3u8" }?.let { if (prefs.liveFormat != it) prefs.liveFormat = it }
+    }
+
     /** Cuenta del proveedor enviada desde el panel: el aparato pide confirmación antes de activarla. */
     class Offer(val id: String, val server: String, val user: String, val pass: String)
     val offer = mutableStateOf<Offer?>(null)
@@ -100,7 +181,13 @@ object DeviceGate {
         val r = withContext(Dispatchers.IO) {
             runCatching {
                 fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+                val qos = Qos.take()
+                val acc = accountStats()
+                val sentSpeed = speedResult
                 val req = Request.Builder().url(URL)
+                    .header("X-Noir-Qos", qos)
+                    .header("X-Noir-Account", acc)
+                    .header("X-Noir-Speed", sentSpeed)
                     .header("User-Agent", "NoirPlus")
                     .header("X-Noir-App", "noirplus-sync-v1")
                     .header("X-Noir-Device", Sync.deviceId)
@@ -127,6 +214,13 @@ object DeviceGate {
                     // Servidor recomendado por el panel (el primero de la lista que funciona): la app se pasa sola
                     o.optString("preferred").takeIf { it.isNotBlank() }?.let { pref ->
                         pingScope.launch { runCatching { Repo.followPreferred(pref) } }
+                    }
+                    if (sentSpeed.isNotEmpty() && speedResult == sentSpeed) speedResult = ""
+                    applyCfg(o.optJSONObject("cfg"))
+                    o.optString("speed").takeIf { it.isNotBlank() }?.let { startSpeedTest(it) }
+                    o.optJSONObject("msg")?.let { m ->
+                        val id = m.optString("id")
+                        if (id.isNotBlank() && shownMsgs.add(id)) message.value = Msg(id, m.optString("text"))
                     }
                     offer.value = o.optJSONObject("offer")?.let { f ->
                         Offer(f.optString("id"), f.optString("server"), f.optString("user"), f.optString("pass"))

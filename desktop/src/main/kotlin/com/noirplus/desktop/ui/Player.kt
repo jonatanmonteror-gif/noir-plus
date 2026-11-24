@@ -198,7 +198,10 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
 
     fun load(r: PlayRequest) {
         error = null; ended = false; buffering = true; countdown = null; time = 0; length = 0
-        val opts = mutableListOf(":http-user-agent=${Http.UA}", ":network-caching=${if (r.isLive) 3000 else 1500}")
+        // Reserva de vídeo: la normal o la que se haya puesto desde el panel para este aparato
+        val mult = when (Store.bufferLevel) { "max" -> 3; "grande" -> 2; else -> 1 }
+        val opts = mutableListOf(":http-user-agent=${Http.UA}", ":network-caching=${(if (r.isLive) 3000 else 1500) * mult}")
+        com.noirplus.desktop.data.DeviceGate.Qos.begin()
         if (r.startMs > 0) opts += ":start-time=${r.startMs / 1000}"
         scope.launch(Dispatchers.IO) { video.mp.media().play(r.url, *opts.toTypedArray()) }
     }
@@ -248,6 +251,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         video.mp.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
             override fun playing(mediaPlayer: MediaPlayer) {
                 buffering = false; playing = true
+                com.noirplus.desktop.data.DeviceGate.Qos.ready()
                 // Idioma de audio y subtítulos que elegiste la última vez en esta serie
                 val r = req
                 if (!r.isLive && r.parent != null && tracksFor != r.url) {
@@ -279,9 +283,14 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                 }
             }
             override fun paused(mediaPlayer: MediaPlayer) { playing = false }
-            override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) { buffering = newCache < 100f }
+            override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
+                // Un parón a cargar con el vídeo ya en marcha cuenta como corte (para el panel)
+                if (newCache < 100f && !buffering && playing) com.noirplus.desktop.data.DeviceGate.Qos.stall()
+                buffering = newCache < 100f
+            }
             override fun finished(mediaPlayer: MediaPlayer) { ended = true }
             override fun error(mediaPlayer: MediaPlayer) {
+                com.noirplus.desktop.data.DeviceGate.Qos.error(if (req.isLive) "VLC directo" else "VLC")
                 // Directo: si el canal tiene otras calidades, se prueba la siguiente antes de dar error
                 if (req.isLive) {
                     val alts = LiveIndex.alternatives(req.key)

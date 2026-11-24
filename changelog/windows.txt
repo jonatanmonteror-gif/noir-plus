@@ -52,3 +52,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - El panel de control puede ver qué está viendo cada aparato y agrupar los aparatos por usuarios.
 - La dirección del servidor ya no se muestra en la app (ni en Ajustes ni en los mensajes de error); solo la ven los aparatos de desarrollador.
 - Si el panel detecta que otro servidor del proveedor funciona mejor, la app se pasa sola a él (comprobando antes que tu cuenta entra y sin cortar lo que estés viendo).
+- Panel de control: la app envía la calidad de imagen (arranque, cortes y errores), la caducidad y las pantallas de tu cuenta, y puede recibir ajustes del reproductor, pruebas de velocidad y mensajes en pantalla.

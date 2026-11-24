@@ -109,20 +109,61 @@ function check_servers(string $file): void {
         $prevBest = $db['best'] ?? '';
         foreach ($res as $s => [$ok, $ms, $why]) {
             $h = $db['health'][$s] ?? [];
-            if (isset($h['ok']) && $h['ok'] !== $ok) log_event($db, $ok ? '🟢' : '🔴', host_of($s) . ($ok ? ' vuelve a funcionar' : ' ha dejado de funcionar: ' . $why));
+            if (isset($h['ok']) && $h['ok'] !== $ok) {
+                log_event($db, $ok ? '🟢' : '🔴', host_of($s) . ($ok ? ' vuelve a funcionar' : ' ha dejado de funcionar: ' . $why));
+                alert_admin($db, 'srv:' . $s . ':' . ($ok ? 'up' : 'down'), 3600, ($ok ? '🟢 Vuelve a funcionar ' : '🔴 Se ha caído ') . host_of($s),
+                    '<p>' . ($ok ? 'El servidor <b>' . h(host_of($s)) . '</b> vuelve a funcionar.' : 'El servidor <b>' . h(host_of($s)) . '</b> ha dejado de funcionar: ' . h($why) . '.') . '</p>');
+            }
             $h['ok'] = $ok; $h['ms'] = $ms; $h['why'] = $why; $h['at'] = time();
             if ($ok) { $h['lastOk'] = time(); $h['fails'] = 0; } else { $h['fails'] = (int)($h['fails'] ?? 0) + 1; }
             $db['health'][$s] = $h;
         }
         $db['healthAt'] = time();
         $best = '';
-        foreach ($db['servers'] ?? [] as $s) if (!empty($db['health'][$s]['ok'])) { $best = $s; break; }
+        // El primero de tu lista que funciona, saltando los que en la última hora van mal en los aparatos (si hay otro)
+        $okList = array_values(array_filter($db['servers'] ?? [], fn($s) => !empty($db['health'][$s]['ok'])));
+        foreach ($okList as $s) if (q_grade(q_sum($db['quality'][$s] ?? [], 1)) !== 'mala') { $best = $s; break; }
+        if ($best === '' && $okList) $best = $okList[0];
         if ($best !== $prevBest) {
             if ($best !== '') log_event($db, '⭐', 'Servidor recomendado: ' . host_of($best) . ($prevBest ? ' (antes ' . host_of($prevBest) . ')' : '') . '. Los aparatos se cambiarán solos.');
-            else log_event($db, '⚠️', 'Ningún servidor de la lista funciona ahora mismo');
+            else {
+                log_event($db, '⚠️', 'Ningún servidor de la lista funciona ahora mismo');
+                alert_admin($db, 'none', 3600, '⚠️ Ningún servidor funciona', '<p>Ahora mismo ninguno de los servidores de tu lista funciona. Los aparatos se quedan en el que tienen.</p>');
+            }
         }
         $db['best'] = $best;
     });
+}
+
+/** Resumen de calidad de unas muestras [t, reproducciones, arranque ms, cortes, errores]: solo las de las últimas [$hours] horas. */
+function q_sum(array $samples, int $hours = 24): array {
+    $from = time() - $hours * 3600; $p = 0; $ms = 0; $b = 0; $e = 0;
+    foreach ($samples as $s) { if ((int)$s[0] < $from) continue; $p += (int)$s[1]; $ms += (int)$s[2] * max(1, (int)$s[1]); $b += (int)$s[3]; $e += (int)$s[4]; }
+    return ['plays' => $p, 'start' => $p ? (int)round($ms / $p) : 0, 'stalls' => $b, 'errors' => $e];
+}
+
+/** Texto corto de calidad: «12 reproducciones · arranque 1,8 s · 2 cortes · 0 errores». */
+function q_text(array $q): string {
+    if (!$q['plays'] && !$q['errors']) return 'Sin datos todavía';
+    return $q['plays'] . ' reproducción' . ($q['plays'] === 1 ? '' : 'es') . ' · arranque ' . number_format($q['start'] / 1000, 1, ',', '') . ' s · '
+        . $q['stalls'] . ' corte' . ($q['stalls'] === 1 ? '' : 's') . ' · ' . $q['errors'] . ' error' . ($q['errors'] === 1 ? '' : 'es');
+}
+
+/** Nota de calidad: buena / regular / mala (para colores y para elegir servidor). */
+function q_grade(array $q): string {
+    if ($q['plays'] + $q['errors'] < 3) return '';
+    $tot = max(1, $q['plays'] + $q['errors']);
+    $bad = $q['errors'] / $tot + $q['stalls'] / max(1, $q['plays']) / 3;
+    if ($bad > 0.5 || $q['start'] > 12000) return 'mala';
+    if ($bad > 0.2 || $q['start'] > 6000) return 'regular';
+    return 'buena';
+}
+
+/** Correo de aviso, como mucho uno por [$key] cada [$every] segundos. */
+function alert_admin(array &$db, string $key, int $every, string $subject, string $html): void {
+    if (time() - (int)($db['alerts'][$key] ?? 0) < $every) return;
+    $db['alerts'][$key] = time();
+    mail_admin('Noir+ · ' . $subject, '<div style="font:15px sans-serif">' . $html . '<p><a href="' . h(link_for('list')) . '">Abrir el panel</a></p></div>');
 }
 
 function mail_admin(string $subject, string $html) {
@@ -264,6 +305,17 @@ function ago(int $t): string {
     return date('d/m/Y', $t);
 }
 
+/** «Caduca el 12/03/2027 (en 108 días) · 1/2 pantallas» con colores si está cerca o al límite. */
+function acc_text(array $a): string {
+    $exp = (int)($a['exp'] ?? 0);
+    $days = $exp ? (int)ceil(($exp - time()) / 86400) : null;
+    $e = $exp ? 'Caduca el ' . date('d/m/Y', $exp) . ' (' . ($days < 0 ? 'caducada' : ($days === 0 ? 'hoy' : 'en ' . $days . ' días')) . ')' : 'Sin caducidad';
+    $eColor = $days !== null && $days <= 7 ? 'var(--bad)' : ($days !== null && $days <= 30 ? 'var(--warn)' : 'var(--tx)');
+    $max = (int)($a['max'] ?? 0); $act = (int)($a['act'] ?? 0);
+    $c = $max ? ' · <span style="color:' . ($act >= $max ? 'var(--bad)' : 'var(--tx)') . '">' . $act . '/' . $max . ' pantallas en uso</span>' : '';
+    return '<span style="color:' . $eColor . '">' . $e . '</span>' . $c;
+}
+
 function host_of(string $u): string { $h = parse_url($u, PHP_URL_HOST); $p = parse_url($u, PHP_URL_PORT); return $h ? $h . ($p ? ':' . $p : '') : $u; }
 
 /** Panel de control completo (una sola página, sin nada externo). */
@@ -374,6 +426,8 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div style="min-width:0;flex:1.6"><div class="mono" style="overflow:hidden;text-overflow:ellipsis">' . h(host_of($s))
             . ($isBest ? ' <span class="tag">⭐ RECOMENDADO</span>' : '') . '</div>'
             . '<div class="small">' . $hst . '</div>'
+            . (function () use ($db, $s) { $q = q_sum($db['quality'][$s] ?? []); $g = q_grade($q);
+                return '<div class="small" style="color:' . ($g === 'mala' ? 'var(--bad)' : ($g === 'regular' ? 'var(--warn)' : 'var(--sub)')) . '">📶 24 h: ' . h(q_text($q)) . ($g ? ' · calidad ' . $g : '') . '</div>'; })()
             . '<div class="muted small">' . ($i === 0 ? 'Principal' : 'Reserva') . ' · ' . $n . ' aparato' . ($n === 1 ? '' : 's') . ' lo usan</div></div>'
             . '<div class="bar"><i style="width:' . round($n / $max * 100) . '%"></i></div></div>';
     }
@@ -408,7 +462,12 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<a class="muted small" href="' . h(link_for('user_del', $uid)) . '" onclick="event.stopPropagation();return confirm(\'¿Borrar el usuario «' . h(addslashes($u['name'])) . '»? Sus aparatos no se bloquean, solo quedan sin usuario.\')">borrar</a></div>'
             . '<div class="small" style="margin-top:8px">' . count($mine) . ' aparato' . (count($mine) === 1 ? '' : 's')
             . ($uOn ? ' · <span style="color:var(--ok)">' . $uOn . ' en uso</span>' : '') . ($uPlay ? ' · <span style="color:var(--blue)">▶ ' . $uPlay . '</span>' : '') . '</div>'
-            . '<div class="muted small" style="margin-top:4px">' . h(implode(' · ', array_map(fn($d) => trim((string)($d['label'] ?? '')) ?: ($d['name'] ?? 'Aparato'), $mine)) ?: 'Sin aparatos todavía') . '</div></div>';
+            . '<div class="muted small" style="margin-top:4px">' . h(implode(' · ', array_map(fn($d) => trim((string)($d['label'] ?? '')) ?: ($d['name'] ?? 'Aparato'), $mine)) ?: 'Sin aparatos todavía') . '</div>'
+            . (function () use ($mine) {
+                $acc = null; foreach ($mine as $d) if (!empty($d['account']) && (!$acc || (int)$d['account']['at'] > (int)$acc['at'])) $acc = $d['account'];
+                return $acc ? '<div class="small" style="margin-top:6px">' . acc_text($acc) . '</div>' : '';
+            })()
+            . '</div>';
     }
     $noOwner = count(array_filter($devs, fn($d) => empty($d['owner']) || !isset($users[$d['owner']])));
     if ($noOwner) echo '<div class="ucard" data-f="nouser"><div class="name muted">Sin usuario</div><div class="small" style="margin-top:8px">' . $noOwner . ' aparato' . ($noOwner === 1 ? '' : 's') . '</div><div class="muted small" style="margin-top:4px">Asígnalos desde la ficha de cada aparato.</div></div>';
@@ -416,6 +475,23 @@ textarea:focus,input:focus{border-color:var(--acc)}
         . '<input type="text" name="name" maxlength="40" required placeholder="Nuevo usuario (p. ej. Mamá)" style="flex:1;min-width:160px;font-family:inherit;font-size:14px">'
         . '<input type="text" name="note" maxlength="120" placeholder="Nota (opcional)" style="flex:2;min-width:180px;font-family:inherit;font-size:14px">'
         . '<button class="btn pri">Crear usuario</button></form></div>';
+
+    // Mensajes a los usuarios
+    $msgs = array_reverse($db['msgs'] ?? []);
+    $toOpts = '<option value="all">Todos los aparatos</option>';
+    foreach ($users as $uid => $u) $toOpts .= '<option value="user:' . h($uid) . '">👤 ' . h($u['name']) . '</option>';
+    echo '<div class="panel" style="margin-bottom:16px"><h2>Mensajes en pantalla</h2>'
+        . '<form method="post" action="' . h(link_for('msg')) . '" style="display:flex;gap:8px;flex-wrap:wrap">'
+        . '<select name="to" style="flex:0 1 200px;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px">' . $toOpts . '</select>'
+        . '<input type="text" name="text" maxlength="400" required placeholder="P. ej.: Esta noche hay mantenimiento de 2 a 3" style="flex:1;min-width:200px;font-family:inherit;font-size:14px">'
+        . '<button class="btn pri">Enviar</button></form>';
+    foreach (array_slice($msgs, 0, 6) as $m) {
+        $to = $m['to'] === 'all' ? 'Todos' : (substr($m['to'], 0, 5) === 'user:' ? '👤 ' . ($users[substr($m['to'], 5)]['name'] ?? 'usuario borrado') : '📺 ' . (trim((string)($devs[substr($m['to'], 4)]['label'] ?? '')) ?: ($devs[substr($m['to'], 4)]['name'] ?? 'aparato')));
+        echo '<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13px"><span style="flex:1;min-width:0;overflow-wrap:anywhere">' . h($m['text']) . '</span>'
+            . '<span class="muted small" style="white-space:nowrap">' . h($to) . ' · ' . count($m['reads'] ?? []) . ' leído' . (count($m['reads'] ?? []) === 1 ? '' : 's') . ' · ' . ago((int)$m['at']) . '</span>'
+            . '<a class="muted small" href="' . h(link_for('msgdel', $m['id'])) . '">retirar</a></div>';
+    }
+    echo '</div>';
 
     // Actividad reciente
     $log = array_reverse($db['log'] ?? []);
@@ -490,6 +566,30 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '</div>'
             . ($hist ? '<h3 style="margin-top:12px">Cambios de servidor</h3><ul class="hist">' . implode('', array_map(fn($e) => '<li>' . date('d/m H:i', (int)$e[0]) . ' · <span class="mono">' . h(host_of((string)$e[1])) . '</span> → <span class="mono">' . h(host_of((string)$e[2])) . '</span></li>', array_reverse($hist))) . '</ul>' : '')
             . '</div>';
+        // Calidad, cuenta y velocidad
+        $q = q_sum($d['quality'] ?? []); $g = q_grade($q);
+        $sp = $d['speed'] ?? null; $spReq = $d['speedReq'] ?? null;
+        echo '<div class="box"><h3>📶 Calidad y cuenta</h3><div class="kv">'
+            . '<span>Calidad 24 h</span><span style="color:' . ($g === 'mala' ? 'var(--bad)' : ($g === 'regular' ? 'var(--warn)' : 'var(--tx)')) . '">' . h(q_text($q)) . ($g ? ' · <b>' . $g . '</b>' : '') . '</span>'
+            . '<span>Última hora</span><span>' . h(q_text(q_sum($d['quality'] ?? [], 1))) . '</span>'
+            . (!empty($d['lastErr']) ? '<span>Último error</span><span>' . h($d['lastErr'][1]) . ' · ' . ago((int)$d['lastErr'][0]) . '</span>' : '')
+            . '<span>Cuenta</span><span>' . (!empty($d['account']) ? acc_text($d['account']) . ' <span class="muted small">· ' . ago((int)$d['account']['at']) . '</span>' : '<span class="muted">Sin datos todavía</span>') . '</span>'
+            . '<span>Velocidad</span><span>' . ($sp ? ($sp['mbps'] === 'busy' ? 'No se hizo: estaba reproduciendo' : ($sp['mbps'] === 'err' ? 'Falló la prueba' : '<b>' . h($sp['mbps']) . ' Mbps</b> · respuesta ' . (int)$sp['ms'] . ' ms')) . ' <span class="muted small">· ' . ago((int)$sp['at']) . '</span>' : '<span class="muted">Sin medir</span>')
+            . ($spReq ? '<br><span style="color:var(--warn)">⏳ Pedida ' . ago((int)$spReq['at']) . ', esperando al aparato</span>' : '') . '</span>'
+            . '</div><div style="margin-top:10px"><a class="btn" href="' . h(link_for('speed', $id)) . '">⚡ Probar velocidad</a></div>'
+            . '<p class="muted small" style="margin:8px 0 0">Velocidad: descarga unos segundos desde su servidor. Para ver una película en HD hacen falta unos 8 Mbps; en 4K, unos 25.</p></div>';
+        // Reproductor a distancia
+        $cfg = $d['cfg'] ?? ['buffer' => 'normal', 'live' => 'auto'];
+        $opt = fn($v, $l, $cur) => '<option value="' . $v . '"' . ($v === $cur ? ' selected' : '') . '>' . $l . '</option>';
+        $selStyle = 'style="width:100%;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px"';
+        echo '<div class="box"><h3>⚙️ Reproductor a distancia</h3><form method="post" action="' . h(link_for('cfg', $id)) . '"><div class="kv" style="align-items:center">'
+            . '<span>Reserva de vídeo</span><span><select name="buffer" ' . $selStyle . '>' . $opt('normal', 'Normal (por defecto)', $cfg['buffer']) . $opt('grande', 'Grande (menos cortes)', $cfg['buffer']) . $opt('max', 'Máxima (internet flojo)', $cfg['buffer']) . '</select></span>'
+            . '<span>Formato del directo</span><span><select name="live" ' . $selStyle . '>' . $opt('auto', 'El que tenga elegido', $cfg['live']) . $opt('ts', 'TS (más estable)', $cfg['live']) . $opt('m3u8', 'HLS / m3u8', $cfg['live']) . '</select></span>'
+            . '</div><div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si da tirones: prueba «Grande» y «TS».</span><button class="btn">Enviar ajustes</button></div></form></div>';
+        // Mensaje a este aparato
+        echo '<div class="box"><h3>💬 Mensaje a este aparato</h3><form method="post" action="' . h(link_for('msg')) . '"><input type="hidden" name="to" value="dev:' . h($id) . '">'
+            . '<textarea name="text" rows="2" maxlength="400" placeholder="Le saldrá en la pantalla" style="font-family:inherit;font-size:14px"></textarea>'
+            . '<div style="margin-top:8px;text-align:right"><button class="btn">Enviar</button></div></form></div>';
         // Usuario al que pertenece
         $opts = '<option value="">— Sin usuario —</option>';
         foreach ($users as $uid => $u) $opts .= '<option value="' . h($uid) . '"' . ($uid === $owner ? ' selected' : '') . '>' . h($u['name']) . '</option>';
@@ -546,9 +646,40 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a === 'probe') {
+    if ($a === 'cfg') {
+        $buf = in_array($_POST['buffer'] ?? '', ['normal', 'grande', 'max'], true) ? $_POST['buffer'] : 'normal';
+        $live = in_array($_POST['live'] ?? '', ['auto', 'ts', 'm3u8'], true) ? $_POST['live'] : 'auto';
+        $msg = with_db($file, function (&$db) use ($dev, $buf, $live) {
+            if (!isset($db['devices'][$dev])) return 'Ese aparato ya no está en la lista.';
+            if ($buf === 'normal' && $live === 'auto') unset($db['devices'][$dev]['cfg']); else $db['devices'][$dev]['cfg'] = ['buffer' => $buf, 'live' => $live];
+            $n = trim((string)($db['devices'][$dev]['label'] ?? '')) ?: ($db['devices'][$dev]['name'] ?? 'Aparato');
+            log_event($db, '⚙️', $n . ': reproductor → reserva ' . $buf . ', directo ' . $live);
+            return '⚙️ Ajustes enviados a «' . h($n) . '». Se aplican en su próximo aviso (máx. 4 min) y en el siguiente vídeo que abra.';
+        });
+    } elseif ($a === 'speed') {
+        $msg = with_db($file, function (&$db) use ($dev) {
+            if (!isset($db['devices'][$dev])) return 'Ese aparato ya no está en la lista.';
+            $db['devices'][$dev]['speedReq'] = ['id' => bin2hex(random_bytes(4)), 'at' => time()];
+            return '⚡ Prueba de velocidad pedida. El aparato la hará en su próximo aviso (máx. 4 min, con la app abierta y sin estar reproduciendo). Recarga el panel en unos minutos.';
+        });
+    } elseif ($a === 'msg') {
+        $text = mb_substr(trim(strip_tags((string)($_POST['text'] ?? ''))), 0, 400);
+        $to = (string)($_POST['to'] ?? 'all');
+        if (!preg_match('~^(all|user:[a-f0-9]+|dev:[a-zA-Z0-9-]+)$~', $to)) $to = 'all';
+        $msg = $text === '' ? '⚠️ Escribe el mensaje.' : with_db($file, function (&$db) use ($text, $to) {
+            $db['msgs'][] = ['id' => bin2hex(random_bytes(4)), 'text' => $text, 'to' => $to, 'at' => time(), 'reads' => []];
+            $db['msgs'] = array_slice($db['msgs'], -30);
+            log_event($db, '💬', 'Mensaje enviado (' . $to . '): ' . mb_substr($text, 0, 60));
+            return '💬 Mensaje enviado. Le saldrá en pantalla en su próximo aviso (máx. 4 min con la app abierta, o al abrirla).';
+        });
+    } elseif ($a === 'msgdel') {
+        $msg = with_db($file, function (&$db) use ($dev) {
+            $db['msgs'] = array_values(array_filter($db['msgs'] ?? [], fn($m) => $m['id'] !== $dev));
+            return 'Mensaje retirado.';
+        });
+    } elseif ($a === 'probe') {
         $raw = (string)($_POST['link'] ?? '');
         if (trim($raw) === '') {
             with_db($file, function (&$db) { unset($db['probe']); log_event($db, '🔑', 'Cuenta de prueba quitada'); });
@@ -678,6 +809,21 @@ $playing = in_array($_SERVER['HTTP_X_NOIR_PLAYING'] ?? '', ['Directo', 'Películ
 $titleIn = $playing === '' ? '' : mb_substr(trim(strip_tags(rawurldecode($_SERVER['HTTP_X_NOIR_TITLE'] ?? ''))), 0, 90);
 $srvIn = preg_match('~^https?://[\w.-]+(:\d+)?$~i', $srvIn) ? strtolower($srvIn) : '';
 $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
+// Calidad desde el último aviso: p=reproducciones;s=arranque medio ms;b=cortes;e=errores;x=último error
+parse_str(str_replace(';', '&', (string)($_SERVER['HTTP_X_NOIR_QOS'] ?? '')), $qosIn);
+// Cuenta del proveedor: exp=caducidad;max=conexiones;act=activas;st=estado
+parse_str(str_replace(';', '&', (string)($_SERVER['HTTP_X_NOIR_ACCOUNT'] ?? '')), $accIn);
+// Prueba de velocidad: id;megabits;ms
+$speedIn = explode(';', (string)($_SERVER['HTTP_X_NOIR_SPEED'] ?? ''));
+
+// El aparato ha leído un mensaje: ?msgack=id
+if (isset($_GET['msgack'])) {
+    $mid = (string)$_GET['msgack'];
+    with_db($file, function (&$db) use ($dev, $mid) {
+        foreach ($db['msgs'] ?? [] as $i => $m) if ($m['id'] === $mid) $db['msgs'][$i]['reads'][$dev] = time();
+    });
+    exit('{"ok":true}');
+}
 
 // Respuesta del aparato a la cuenta enviada desde el panel: ?offer=ok|no&id=…
 if (isset($_GET['offer'])) {
@@ -727,7 +873,7 @@ if (isset($_GET['api'])) {
     exit;
 }
 
-[$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip, $srvIn, $playing, $titleIn) {
+[$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip, $srvIn, $playing, $titleIn, $qosIn, $accIn, $speedIn) {
     $d = $db['devices'][$dev] ?? null;
     $isNew = $d === null;
     if ($isNew) { $d = ['status' => $legacy ? 'allowed' : 'pending', 'first' => time(), 'legacy' => $legacy]; log_event($db, '🆕', 'Aparato nuevo: ' . $name . ($legacy ? '' : ' (esperando permiso)')); }
@@ -747,6 +893,38 @@ if (isset($_GET['api'])) {
             log_event($db, '🔀', (trim((string)($d['label'] ?? '')) ?: $name) . ' cambió de servidor: ' . host_of($d['server']) . ' → ' . host_of($srvIn));
         }
         $d['server'] = $srvIn; $d['serverAt'] = time();
+    }
+    // Calidad de reproducción: por aparato y por servidor (últimos 2 días)
+    if (!empty($qosIn['p']) || !empty($qosIn['e'])) {
+        $smp = [time(), (int)($qosIn['p'] ?? 0), (int)($qosIn['s'] ?? 0), (int)($qosIn['b'] ?? 0), (int)($qosIn['e'] ?? 0)];
+        $keep = fn($a) => array_values(array_filter($a, fn($s) => (int)$s[0] > time() - 2 * 86400));
+        $d['quality'] = array_slice($keep(array_merge($d['quality'] ?? [], [$smp])), -300);
+        $sv = $d['server'] ?? '';
+        if ($sv !== '') $db['quality'][$sv] = array_slice($keep(array_merge($db['quality'][$sv] ?? [], [$smp])), -600);
+        if (!empty($qosIn['x'])) $d['lastErr'] = [time(), mb_substr((string)$qosIn['x'], 0, 40)];
+        $who = trim((string)($d['label'] ?? '')) ?: $name;
+        if ($smp[3] >= 5 || $smp[4] >= 3) {
+            log_event($db, '📉', $who . ': ' . $smp[3] . ' cortes y ' . $smp[4] . ' errores en pocos minutos');
+            alert_admin($db, 'q:' . $dev, 3600, '📉 Problemas de imagen en ' . $who,
+                '<p><b>' . h($who) . '</b> ha tenido ' . $smp[3] . ' cortes y ' . $smp[4] . ' errores en los últimos minutos' . ($sv ? ' (servidor ' . h(host_of($sv)) . ')' : '') . '.</p>');
+        }
+    }
+    // Cuenta: caducidad y conexiones
+    if (!empty($accIn)) {
+        $d['account'] = ['exp' => (int)($accIn['exp'] ?? 0), 'max' => (int)($accIn['max'] ?? 0), 'act' => (int)($accIn['act'] ?? 0),
+            'st' => mb_substr((string)($accIn['st'] ?? ''), 0, 20), 'at' => time()];
+        $exp = (int)($accIn['exp'] ?? 0);
+        if ($exp > 0 && $exp - time() < 7 * 86400 && $exp > time() - 86400) {
+            $days = max(0, (int)ceil(($exp - time()) / 86400));
+            alert_admin($db, 'exp:' . ($user ?: $dev), 86400, '⏳ La cuenta ' . $user . ' caduca ' . ($days ? 'en ' . $days . ' días' : 'hoy'),
+                '<p>La cuenta <b>' . h($user) . '</b> caduca el <b>' . date('d/m/Y', $exp) . '</b>. Renuévala para que no se corte.</p>');
+        }
+    }
+    // Resultado de la prueba de velocidad pedida desde el panel
+    if (count($speedIn) >= 3 && !empty($d['speedReq']) && hash_equals((string)$d['speedReq']['id'], $speedIn[0])) {
+        $d['speed'] = ['mbps' => $speedIn[1], 'ms' => (int)$speedIn[2], 'at' => time(), 'server' => $d['server'] ?? ''];
+        unset($d['speedReq']);
+        log_event($db, '⚡', (trim((string)($d['label'] ?? '')) ?: $name) . ': prueba de velocidad ' . ($speedIn[1] === 'busy' ? 'no hecha (estaba reproduciendo)' : ($speedIn[1] === 'err' ? 'falló' : $speedIn[1] . ' Mbps, ' . (int)$speedIn[2] . ' ms')));
     }
     $db['devices'][$dev] = $d;
     return [$d['status'], $isNew];
@@ -770,9 +948,20 @@ if ($isNew) {
     }
 }
 $offer = $status === 'allowed' ? ($db['devices'][$dev]['offer'] ?? null) : null;
+$me = $db['devices'][$dev] ?? [];
+// Mensaje sin leer para este aparato (a todos, a su usuario o solo a él), de los últimos 7 días
+$msgOut = null;
+if ($status === 'allowed') foreach (array_reverse($db['msgs'] ?? []) as $m) {
+    if ((int)$m['at'] < time() - 7 * 86400 || isset($m['reads'][$dev])) continue;
+    $tg = (string)$m['to'];
+    if ($tg === 'all' || $tg === 'dev:' . $dev || ($tg === 'user:' . ($me['owner'] ?? '-'))) { $msgOut = ['id' => $m['id'], 'text' => $m['text']]; break; }
+}
 echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pending]
     + ($status === 'allowed' && !empty($db['servers']) ? ['servers' => array_values($db['servers'])] : [])
     + ($status === 'allowed' && !empty($db['best']) ? ['preferred' => $db['best']] : [])
+    + ($status === 'allowed' && !empty($me['cfg']) ? ['cfg' => $me['cfg']] : [])
+    + ($status === 'allowed' && !empty($me['speedReq']) && time() - (int)$me['speedReq']['at'] < 1800 ? ['speed' => $me['speedReq']['id']] : [])
+    + ($msgOut ? ['msg' => $msgOut] : [])
     + ($offer ? ['offer' => ['id' => $offer['id'], 'server' => $offer['server'], 'user' => $offer['user'], 'pass' => $offer['pass']]] : []),
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 

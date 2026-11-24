@@ -103,6 +103,11 @@ object Store {
         set(v) { o.put("name", v.trim()); save() }
 
     /** Formato de los canales en directo: "ts" o "m3u8". */
+    /** Reserva de vídeo del reproductor (la pone el panel): "normal", "grande" o "max". */
+    var bufferLevel: String
+        get() = s("bufferLevel").ifBlank { "normal" }
+        set(v) { o.put("bufferLevel", v); save() }
+
     var liveFormat: String
         get() = s("liveFormat").ifBlank { "ts" }
         set(v) { o.put("liveFormat", v); save() }

@@ -100,6 +100,8 @@ fun App() {
         }
         // Cuenta enviada desde el panel de la web: se pide confirmación antes de activarla
         com.noirplus.desktop.data.DeviceGate.offer.value?.let { OfferDialog(it) }
+        // Mensaje enviado desde el panel
+        com.noirplus.desktop.data.DeviceGate.message.value?.let { PanelMessageDialog(it) }
         // Varios perfiles: al abrir se elige quién está viendo (y desde Ajustes, cuando quieras)
         var gate by remember { mutableStateOf(!ProfileGate.asked && Store.hasAccount && Store.profiles().size > 1) }
         if (hasAccount && (gate || ProfileGate.open.value)) WhoIsWatching { ProfileGate.asked = true; gate = false; ProfileGate.open.value = false }
