@@ -64,6 +64,57 @@ function with_db(string $file, callable $fn) {
     return $out;
 }
 
+/** Apunta un suceso en el registro de actividad del panel (los últimos 80). */
+function log_event(array &$db, string $icon, string $text): void {
+    $db['log'][] = [time(), $icon, $text];
+    $db['log'] = array_slice($db['log'], -80);
+}
+
+/**
+ * Comprueba un servidor del proveedor sin usar ninguna cuenta: pide su API Xtream y mira si contesta como tal.
+ * Devuelve [funciona, milisegundos, motivo].
+ */
+function probe_server(string $server): array {
+    $t0 = microtime(true);
+    $ctx = stream_context_create(['http' => ['timeout' => 5, 'header' => "User-Agent: NoirPlus-Check\r\n", 'ignore_errors' => true],
+        'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+    $body = @file_get_contents(rtrim($server, '/') . '/player_api.php', false, $ctx);
+    $ms = (int)round((microtime(true) - $t0) * 1000);
+    $code = 0;
+    foreach ($http_response_header ?? [] as $hl) if (preg_match('~^HTTP/\S+\s+(\d{3})~', $hl, $m)) $code = (int)$m[1];
+    if ($body === false || $code === 0) return [false, $ms, $ms >= 4900 ? 'No contesta (tiempo agotado)' : 'No se puede conectar'];
+    if ($code >= 500) return [false, $ms, 'Error del servidor (' . $code . ')'];
+    $j = json_decode($body, true);
+    if (is_array($j) && (isset($j['user_info']) || isset($j['server_info']))) return [true, $ms, 'Contesta como panel Xtream'];
+    if ($code === 401 || $code === 403) return [true, $ms, 'Contesta (pide cuenta)'];
+    return [false, $ms, 'Contesta, pero no como panel Xtream (' . $code . ')'];
+}
+
+/** Comprueba todos los servidores y guarda el resultado; el recomendado es el primero de tu lista que funcione. */
+function check_servers(string $file): void {
+    $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
+    $res = [];
+    foreach (array_slice($db['servers'] ?? [], 0, 12) as $s) $res[$s] = probe_server($s);
+    with_db($file, function (&$db) use ($res) {
+        $prevBest = $db['best'] ?? '';
+        foreach ($res as $s => [$ok, $ms, $why]) {
+            $h = $db['health'][$s] ?? [];
+            if (isset($h['ok']) && $h['ok'] !== $ok) log_event($db, $ok ? '🟢' : '🔴', host_of($s) . ($ok ? ' vuelve a funcionar' : ' ha dejado de funcionar: ' . $why));
+            $h['ok'] = $ok; $h['ms'] = $ms; $h['why'] = $why; $h['at'] = time();
+            if ($ok) { $h['lastOk'] = time(); $h['fails'] = 0; } else { $h['fails'] = (int)($h['fails'] ?? 0) + 1; }
+            $db['health'][$s] = $h;
+        }
+        $db['healthAt'] = time();
+        $best = '';
+        foreach ($db['servers'] ?? [] as $s) if (!empty($db['health'][$s]['ok'])) { $best = $s; break; }
+        if ($best !== $prevBest) {
+            if ($best !== '') log_event($db, '⭐', 'Servidor recomendado: ' . host_of($best) . ($prevBest ? ' (antes ' . host_of($prevBest) . ')' : '') . '. Los aparatos se cambiarán solos.');
+            else log_event($db, '⚠️', 'Ningún servidor de la lista funciona ahora mismo');
+        }
+        $db['best'] = $best;
+    });
+}
+
 function mail_admin(string $subject, string $html) {
     $headers = "MIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\nFrom: Noir+ <" . FROM . ">\r\n";
     @mail(ADMIN_EMAIL, '=?UTF-8?B?' . base64_encode($subject) . '?=', $html, $headers);
@@ -293,18 +344,37 @@ textarea:focus,input:focus{border-color:var(--acc)}
         . '<div class="kpi blue"><span class="muted small">Servidores</span><b>' . count($servers) . '</b></div></div>';
 
     // Servidores: lista ordenada, cuántos aparatos usan cada uno y edición
-    echo '<div class="grid2"><div class="panel"><h2>Servidores del proveedor</h2>';
+    // Servidores: estado de la última comprobación, cuál es el recomendado y cuántos aparatos usa cada uno
+    $health = $db['health'] ?? [];
+    $best = $db['best'] ?? '';
+    $hAt = (int)($db['healthAt'] ?? 0);
+    echo '<div class="grid2"><div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px"><h2 style="margin:0">Servidores del proveedor</h2>'
+        . '<a class="btn" href="' . h(link_for('check')) . '">🔎 Comprobar ahora</a></div>'
+        . '<div class="muted small" style="margin-bottom:8px">' . ($hAt ? 'Última comprobación automática: ' . ago($hAt) . ' · se repite cada 10 min' : 'Aún sin comprobar') . '</div>';
     if (!$servers) echo '<div class="muted">Todavía no hay ninguno. Pégalos a la derecha.</div>';
     $max = max(1, max($use ?: [0]));
     foreach ($servers as $i => $s) {
         $n = $use[strtolower($s)] ?? 0;
-        echo '<div class="srv"><div class="num">' . ($i + 1) . '</div><div style="min-width:0;flex:1.4"><div class="mono" style="overflow:hidden;text-overflow:ellipsis">' . h(host_of($s)) . '</div>'
-            . '<div class="muted small">' . ($i === 0 ? 'Principal · ' : 'Reserva · ') . $n . ' aparato' . ($n === 1 ? '' : 's') . '</div></div>'
+        $hh = $health[$s] ?? null;
+        if (!$hh) $st = '<span class="muted">⏳ sin comprobar</span>';
+        elseif (!empty($hh['ok'])) $st = '<span style="color:var(--ok)">● Funciona</span> <span class="muted">· ' . (int)$hh['ms'] . ' ms · ' . h($hh['why']) . '</span>';
+        else $st = '<span style="color:var(--bad)">● No funciona</span> <span class="muted">· ' . h($hh['why']) . (!empty($hh['lastOk']) ? ' · funcionó ' . ago((int)$hh['lastOk']) : '') . '</span>';
+        $isBest = $s === $best;
+        echo '<div class="srv"' . ($isBest ? ' style="background:#e0a43a14;border-radius:10px;padding:8px"' : '') . '><div class="num"' . ($isBest ? ' style="background:var(--acc);color:#000"' : '') . '>' . ($i + 1) . '</div>'
+            . '<div style="min-width:0;flex:1.6"><div class="mono" style="overflow:hidden;text-overflow:ellipsis">' . h(host_of($s))
+            . ($isBest ? ' <span class="tag">⭐ RECOMENDADO</span>' : '') . '</div>'
+            . '<div class="small">' . $st . '</div>'
+            . '<div class="muted small">' . ($i === 0 ? 'Principal' : 'Reserva') . ' · ' . $n . ' aparato' . ($n === 1 ? '' : 's') . ' lo usan</div></div>'
             . '<div class="bar"><i style="width:' . round($n / $max * 100) . '%"></i></div></div>';
     }
+    echo '<div class="small" style="margin-top:10px;background:var(--card2);border-radius:10px;padding:10px 12px;line-height:1.5">'
+        . '<b>Cómo funciona:</b> cada 10 minutos este panel llama a cada servidor (sin usar ninguna cuenta) y mira si contesta como un panel Xtream y cuánto tarda. '
+        . 'El <b>recomendado</b> es el primero de tu lista que funciona. Cuando cambia, los aparatos se pasan solos a ese servidor la próxima vez que avisan (como mucho en 4 minutos), '
+        . 'después de comprobar que su cuenta entra; si están reproduciendo, esperan a que terminen. '
+        . ($best ? 'Ahora mismo se recomienda <b>' . h(host_of($best)) . '</b>.' : ($servers && $hAt ? '<span style="color:var(--bad)">Ahora mismo ninguno funciona: los aparatos se quedan en el que tienen.</span>' : '')) . '</div>';
     $outside = array_diff(array_keys($use), array_map('strtolower', $servers));
     foreach ($outside as $s) echo '<div class="srv"><div class="num" style="color:var(--warn)">?</div><div style="flex:1"><div class="mono">' . h(host_of($s)) . '</div><div class="muted small">No está en tu lista · ' . $use[$s] . ' aparato(s)</div></div></div>';
-    echo '<p class="muted small" style="margin:10px 0 0">Si el servidor de un aparato deja de dar la lista, la app prueba estos por orden y se queda con el primero que funcione.</p></div>'
+    echo '</div>'
         . '<div class="panel"><h2>Editar servidores</h2><form method="post" action="' . h(link_for('servers')) . '">'
         . '<textarea name="servers" rows="6" placeholder="Una dirección por línea&#10;http://servidor1.com:8080&#10;servidor2.net:80">' . h(implode("\n", $servers)) . '</textarea>'
         . '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px"><span class="muted small">El orden importa: el primero es el principal.</span>'
@@ -329,6 +399,16 @@ textarea:focus,input:focus{border-color:var(--acc)}
         . '<input type="text" name="name" maxlength="40" required placeholder="Nuevo usuario (p. ej. Mamá)" style="flex:1;min-width:160px;font-family:inherit;font-size:14px">'
         . '<input type="text" name="note" maxlength="120" placeholder="Nota (opcional)" style="flex:2;min-width:180px;font-family:inherit;font-size:14px">'
         . '<button class="btn pri">Crear usuario</button></form></div>';
+
+    // Actividad reciente
+    $log = array_reverse($db['log'] ?? []);
+    echo '<details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center">'
+        . '<h2 style="margin:0">Actividad reciente</h2><span class="muted small">' . count($log) . ' sucesos · tocar para ver</span></summary>'
+        . ($log ? '<div style="margin-top:10px;max-height:340px;overflow:auto">' . implode('', array_map(fn($e) => '<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px">'
+            . '<span style="width:22px;text-align:center">' . h($e[1]) . '</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">' . h($e[2]) . '</span>'
+            . '<span class="muted small" style="white-space:nowrap">' . date('d/m H:i', (int)$e[0]) . '</span></div>', array_slice($log, 0, 60))) . '</div>'
+            : '<p class="muted small">Aquí irán apareciendo aparatos nuevos, permisos, cambios de servidor y caídas.</p>')
+        . '</details>';
 
     // Aparatos
     echo '<div class="tools"><input type="search" id="q" placeholder="Buscar por nombre, usuario, servidor, ciudad, IP…">'
@@ -446,9 +526,14 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a === 'user_add') {
+    if ($a === 'check') {
+        check_servers($file);
+        $db2 = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
+        $okN = count(array_filter($db2['health'] ?? [], fn($h) => !empty($h['ok'])));
+        $msg = '🔎 Comprobados ' . count($db2['servers'] ?? []) . ' servidores: ' . $okN . ' funcionan.' . (!empty($db2['best']) ? ' Recomendado: <b>' . h(host_of($db2['best'])) . '</b>.' : ' ⚠️ Ninguno responde.');
+    } elseif ($a === 'user_add') {
         $un = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 40);
         $note = mb_substr(trim(strip_tags((string)($_POST['note'] ?? ''))), 0, 120);
         $msg = $un === '' ? '⚠️ Ponle un nombre al usuario.' : with_db($file, function (&$db) use ($un, $note) {
@@ -475,7 +560,8 @@ if (isset($_GET['a'])) {
         });
     } elseif ($a === 'servers') {
         $srv = parse_servers((string)($_POST['servers'] ?? ''));
-        with_db($file, function (&$db) use ($srv) { $db['servers'] = $srv; });
+        with_db($file, function (&$db) use ($srv) { $db['servers'] = $srv; log_event($db, '🌐', 'Lista de servidores guardada (' . count($srv) . ')'); });
+        check_servers($file);
         $msg = $srv ? '🌐 Guardados ' . count($srv) . ' servidor(es). Los aparatos los recibirán al abrir la app.' : 'Lista de servidores vaciada.';
     } elseif ($a !== 'list') {
         // Asignar cuenta: se saca servidor, usuario y contraseña del enlace pegado y se comprueba con el proveedor
@@ -517,6 +603,7 @@ if (isset($_GET['a'])) {
             }
             $db['devices'][$dev]['status'] = $a === 'allow' ? 'allowed' : 'blocked';
             $db['devices'][$dev]['changed'] = time();
+            log_event($db, $a === 'allow' ? '✅' : '⛔', ($a === 'allow' ? 'Permitido: ' : 'Bloqueado: ') . html_entity_decode($n));
             return ($a === 'allow' ? '✅ Permitido: ' : '⛔ Bloqueado: ') . $n;
         });
     }
@@ -568,6 +655,7 @@ if (isset($_GET['offer'])) {
         $db['devices'][$dev]['offerResult'] = $ok ? 'ok' : 'no';
         $db['devices'][$dev]['offerAt'] = time();
         if ($ok) $db['devices'][$dev]['user'] = $o['user'];
+        log_event($db, $ok ? '🔑' : '✗', ($db['devices'][$dev]['name'] ?? 'Aparato') . ($ok ? ' activó la cuenta ' : ' rechazó la cuenta ') . $o['user']);
         return [trim((string)($db['devices'][$dev]['label'] ?? '')) ?: ($db['devices'][$dev]['name'] ?? 'Aparato'), $o['user']];
     });
     if ($res) mail_admin('Noir+ · ' . ($ok ? 'Cuenta activada' : 'Cuenta rechazada') . ': ' . $res[0],
@@ -607,7 +695,7 @@ if (isset($_GET['api'])) {
 [$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip, $srvIn, $playing, $titleIn) {
     $d = $db['devices'][$dev] ?? null;
     $isNew = $d === null;
-    if ($isNew) $d = ['status' => $legacy ? 'allowed' : 'pending', 'first' => time(), 'legacy' => $legacy];
+    if ($isNew) { $d = ['status' => $legacy ? 'allowed' : 'pending', 'first' => time(), 'legacy' => $legacy]; log_event($db, '🆕', 'Aparato nuevo: ' . $name . ($legacy ? '' : ' (esperando permiso)')); }
     if (($d['ip'] ?? '') !== $ip || empty($d['geo'])) $d['geo'] = geo($ip);
     $d['name'] = $name; $d['kind'] = $kind; $d['ver'] = $ver; $d['ip'] = $ip; $d['seen'] = time();
     if ($user !== '') $d['user'] = $user;
@@ -619,7 +707,10 @@ if (isset($_GET['api'])) {
     }
     $d['title'] = $titleIn;
     if ($srvIn !== '' && ($d['server'] ?? '') !== $srvIn) {
-        if (!empty($d['server'])) { $d['serverLog'][] = [time(), $d['server'], $srvIn]; $d['serverLog'] = array_slice($d['serverLog'], -8); }
+        if (!empty($d['server'])) {
+            $d['serverLog'][] = [time(), $d['server'], $srvIn]; $d['serverLog'] = array_slice($d['serverLog'], -8);
+            log_event($db, '🔀', (trim((string)($d['label'] ?? '')) ?: $name) . ' cambió de servidor: ' . host_of($d['server']) . ' → ' . host_of($srvIn));
+        }
         $d['server'] = $srvIn; $d['serverAt'] = time();
     }
     $db['devices'][$dev] = $d;
@@ -646,5 +737,19 @@ if ($isNew) {
 $offer = $status === 'allowed' ? ($db['devices'][$dev]['offer'] ?? null) : null;
 echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pending]
     + ($status === 'allowed' && !empty($db['servers']) ? ['servers' => array_values($db['servers'])] : [])
+    + ($status === 'allowed' && !empty($db['best']) ? ['preferred' => $db['best']] : [])
     + ($offer ? ['offer' => ['id' => $offer['id'], 'server' => $offer['server'], 'user' => $offer['user'], 'pass' => $offer['pass']]] : []),
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+// Después de contestar a la app: si hace más de 10 minutos que no se comprueban los servidores, se comprueban ahora
+// (la app ya tiene su respuesta y no espera)
+if (!empty($db['servers']) && time() - (int)($db['healthAt'] ?? 0) > 600) {
+    $go = with_db($file, function (&$db) { if (time() - (int)($db['healthAt'] ?? 0) <= 600) return false; $db['healthAt'] = time(); return true; });
+    if ($go) {
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+        ignore_user_abort(true);
+        @set_time_limit(90);
+        check_servers($file);
+    }
+}

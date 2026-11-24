@@ -102,6 +102,27 @@ object Repo {
         false
     }
 
+
+    private var prefTried = ""
+    private var prefTriedAt = 0L
+
+    /**
+     * El panel recomienda [server] (lo ha comprobado y funciona): si no es el que usamos, se prueba con la cuenta
+     * y, si entra, se cambia. No se cambia mientras se está reproduciendo; si falla, se vuelve a intentar a los 10 min.
+     */
+    suspend fun followPreferred(server: String) = serverLock.withLock {
+        if (Store.type != "xtream" || Store.user.isBlank()) return@withLock
+        val pref = normalizeServer(server)
+        if (pref.equals(normalizeServer(Store.server), true)) return@withLock
+        if (DeviceGate.playing.isNotEmpty()) return@withLock
+        val now = System.currentTimeMillis()
+        if (pref == prefTried && now - prefTriedAt < 10 * 60_000L) return@withLock
+        prefTried = pref; prefTriedAt = now
+        val ok = testServer(pref) ?: return@withLock
+        useServer(ok)
+        serverNotice.value = "Noir+ se ha pasado al servidor recomendado, que es el que mejor funciona ahora."
+    }
+
     /** Pasa a usar [server] (misma cuenta) y recarga las listas. */
     fun useServer(server: String) {
         Store.switchServer(server)

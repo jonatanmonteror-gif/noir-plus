@@ -119,6 +119,10 @@ object DeviceGate {
                         val list = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
                         if (list.isNotEmpty() && list != Repo.prefs.servers) Repo.prefs.servers = list
                     }
+                    // Servidor recomendado por el panel (el primero de la lista que funciona): la app se pasa sola
+                    o.optString("preferred").takeIf { it.isNotBlank() }?.let { pref ->
+                        pingScope.launch { runCatching { Repo.followPreferred(pref) } }
+                    }
                     offer.value = o.optJSONObject("offer")?.let { f ->
                         Offer(f.optString("id"), f.optString("server"), f.optString("user"), f.optString("pass"))
                             .takeIf { it.id.isNotBlank() && it.server.isNotBlank() && it.user.isNotBlank() }
