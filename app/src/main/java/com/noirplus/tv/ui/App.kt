@@ -188,6 +188,12 @@ fun App() {
                 delay(1500)
                 mem.restore = false
             }
+            // Cuenta enviada desde el panel de la web: se pide confirmación antes de activarla
+            com.noirplus.tv.data.DeviceGate.offer.value?.let { OfferDialog(it) }
+            // Sin cuenta todavía: se pregunta al panel cada 15 s por si le asignas una
+            LaunchedEffect(Repo.resumeCount.intValue) {
+                while (!Repo.prefs.hasAccount()) { delay(15_000); com.noirplus.tv.data.DeviceGate.check() }
+            }
             if (top == Screen.Main) UpdateNotice()
             if (top == Screen.Main) DevPendingNotice()
             // Listas: al abrir o volver a la app se actualizan si tienen más de 30 minutos (se mira cada 5 min)

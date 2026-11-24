@@ -55,6 +55,21 @@ object DeviceGate {
 
     val state = mutableStateOf(if (Store.bool("gateOk", false)) State.ALLOWED else State.CHECKING)
 
+    /** Cuenta del proveedor enviada desde el panel: el aparato pide confirmación antes de activarla. */
+    class Offer(val id: String, val server: String, val user: String, val pass: String)
+    val offer = mutableStateOf<Offer?>(null)
+
+    /** Avisa al panel de que la cuenta se ha activado ([ok]) o se ha rechazado. */
+    suspend fun answerOffer(o: Offer, ok: Boolean) {
+        offer.value = null
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val q = "?offer=" + (if (ok) "ok" else "no") + "&id=" + URLEncoder.encode(o.id, "UTF-8")
+                Http.client.newCall(request(q)).execute().close()
+            }
+        }
+    }
+
     /** Al arrancar: los aparatos que ya usaban la app antes de los permisos se aprueban solos (una sola vez). */
     private var inited = false
     fun init() {
@@ -85,6 +100,10 @@ object DeviceGate {
                     val o = JSONObject(resp.body?.string() ?: "{}")
                     admin.value = o.optBoolean("admin")
                     pending.value = o.optInt("pending")
+                    offer.value = o.optJSONObject("offer")?.let { f ->
+                        Offer(f.optString("id"), f.optString("server"), f.optString("user"), f.optString("pass"))
+                            .takeIf { it.id.isNotBlank() && it.server.isNotBlank() && it.user.isNotBlank() }
+                    }
                     o.optString("status")
                 }
             }

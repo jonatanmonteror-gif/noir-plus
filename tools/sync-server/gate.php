@@ -78,9 +78,86 @@ function device_card(string $id, array $d): string {
         . 'Primera vez: ' . date('d/m/Y H:i', (int)($d['first'] ?? time())) . '</p>';
 }
 
+/** Cuenta del proveedor de un aparato: la que tiene, la enviada esperando confirmación y el formulario para asignar otra. */
+function account_box(string $id, array $d): string {
+    $o = $d['offer'] ?? null;
+    $state = '';
+    if ($o) $state = '<p style="color:#e0a43a">⏳ Cuenta enviada (' . h($o['user']) . ' · ' . h(parse_url($o['server'], PHP_URL_HOST)) . '), esperando que la actives en el aparato · '
+        . '<a style="color:#aaa" href="' . h(link_for('unassign', $id)) . '">retirar</a></p>';
+    elseif (($d['offerResult'] ?? '') === 'ok') $state = '<p style="color:#7bc67e">✅ Cuenta activada en el aparato el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
+    elseif (($d['offerResult'] ?? '') === 'no') $state = '<p style="color:#e57373">✗ Rechazó la cuenta enviada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
+    return '<details style="margin-top:10px"' . ($o ? ' open' : '') . '><summary style="cursor:pointer;color:#ccc;font-weight:600">🔑 Cuenta del proveedor</summary>' . $state
+        . '<form method="post" action="' . h(link_for('assign', $id)) . '" style="margin-top:8px">'
+        . '<textarea name="link" rows="3" required placeholder="Pega aquí el enlace del proveedor (M3U con username= y password=)" '
+        . 'style="width:100%;box-sizing:border-box;background:#0f0f11;color:#eee;border:1px solid #333;border-radius:10px;padding:10px;font:14px monospace"></textarea>'
+        . '<button style="margin-top:8px;padding:11px 20px;border:0;border-radius:24px;background:#e0a43a;color:#000;font:600 15px sans-serif;cursor:pointer">Asignar a este aparato</button>'
+        . '<p style="color:#888;font-size:13px">Se sacan solos el servidor, el usuario y la contraseña. El aparato pedirá confirmación antes de activarla.</p></form></details>';
+}
+
 function button(string $url, string $label, string $bg): string {
     return '<a href="' . h($url) . '" style="display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:24px;background:'
         . $bg . ';color:#fff;font:600 15px sans-serif;text-decoration:none">' . h($label) . '</a>';
+}
+
+/**
+ * Saca servidor, usuario y contraseña de lo que pegues: el enlace M3U (get.php?username=…&password=…),
+ * un enlace de canal (/live/usuario/contraseña/123.ts), o texto con «usuario:» y «contraseña:».
+ */
+function parse_provider(string $t): ?array {
+    $t = trim($t);
+    if ($t === '') return null;
+    if (preg_match('~https?://[^\s"\'<>]+~i', $t, $m)) {
+        $u = parse_url($m[0]);
+        if (!$u || empty($u['host'])) return null;
+        $origin = strtolower($u['scheme']) . '://' . $u['host'] . (isset($u['port']) ? ':' . $u['port'] : '');
+        parse_str($u['query'] ?? '', $q);
+        if (!empty($q['username']) && !empty($q['password'])) return [$origin, (string)$q['username'], (string)$q['password']];
+        $parts = array_values(array_filter(explode('/', $u['path'] ?? ''), 'strlen'));
+        if (count($parts) >= 3 && in_array(strtolower($parts[0]), ['live', 'movie', 'series', 'timeshift'], true))
+            return [$origin, rawurldecode($parts[1]), rawurldecode($parts[2])];
+        if (count($parts) >= 3 && preg_match('/^\d+(\.\w+)?$/', $parts[2])) return [$origin, rawurldecode($parts[0]), rawurldecode($parts[1])];
+        if (preg_match('~(?:usuario|user(?:name)?)\s*[:=]\s*(\S+)~iu', $t, $a) && preg_match('~(?:contrase(?:ñ|n)a|pass(?:word)?|clave)\s*[:=]\s*(\S+)~iu', $t, $b))
+            return [$origin, $a[1], $b[1]];
+        $rest = preg_split('/\s+/', trim(str_replace($m[0], '', $t)));
+        if (count($rest) >= 2 && $rest[0] !== '') return [$origin, $rest[0], $rest[1]];
+        return null;
+    }
+    $tok = preg_split('/\s+/', $t);
+    if (count($tok) >= 3 && preg_match('~^[\w.-]+(:\d+)?$~', $tok[0])) return ['http://' . $tok[0], $tok[1], $tok[2]];
+    return null;
+}
+
+/** Pregunta al proveedor si la cuenta funciona (caducidad y conexiones). Solo orientativo: si no contesta, se asigna igual. */
+function check_account(string $server, string $user, string $pass): array {
+    $url = rtrim($server, '/') . '/player_api.php?username=' . rawurlencode($user) . '&password=' . rawurlencode($pass);
+    $ctx = stream_context_create(['http' => ['timeout' => 7, 'header' => "User-Agent: NoirPlus\r\n", 'ignore_errors' => true],
+        'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+    $j = @file_get_contents($url, false, $ctx);
+    $o = $j ? json_decode($j, true) : null;
+    $ui = is_array($o) ? ($o['user_info'] ?? null) : null;
+    if (!is_array($ui)) return ['ok' => null, 'text' => 'No se ha podido comprobar con el proveedor (se asigna igual).'];
+    if ((string)($ui['auth'] ?? '0') !== '1') return ['ok' => false, 'text' => 'El proveedor dice que esta cuenta NO es válida.'];
+    $exp = !empty($ui['exp_date']) ? 'caduca el ' . date('d/m/Y', (int)$ui['exp_date']) : 'sin fecha de caducidad';
+    $con = isset($ui['max_connections']) ? ' · ' . (int)$ui['max_connections'] . ' conexión(es) a la vez' : '';
+    return ['ok' => true, 'text' => 'Cuenta válida · ' . h($ui['status'] ?? 'Active') . ' · ' . $exp . $con];
+}
+
+function mask(string $s): string { $n = mb_strlen($s); return $n <= 2 ? str_repeat('•', $n) : mb_substr($s, 0, 1) . str_repeat('•', max(2, $n - 2)) . mb_substr($s, -1); }
+
+// ───────────── Panel: pedir el enlace por email ─────────────
+if (($_GET['a'] ?? '') === 'panel' && !isset($_GET['k'])) {
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store');
+    $sent = with_db($file, function (&$db) {
+        if (time() - (int)($db['panelMail'] ?? 0) < 120) return false;
+        $db['panelMail'] = time();
+        return true;
+    });
+    if ($sent) mail_admin('Noir+ · Tu panel de aparatos', '<div style="font:15px sans-serif"><h2 style="font-weight:600">Panel de Noir+</h2>'
+        . '<p>Desde aquí ves los aparatos, das o quitas permiso y asignas la cuenta del proveedor.</p>'
+        . button(link_for('list'), 'Abrir el panel', '#2e7d32') . '<p style="color:#888">Guárdalo en favoritos. No lo compartas: quien tenga este enlace puede gestionar tus aparatos.</p></div>');
+    exit('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#0b0b0c;color:#eee;font:16px sans-serif;max-width:560px;margin:auto;padding:40px 20px">'
+        . '<h2 style="font-weight:600">Noir+ · Panel</h2><p>' . ($sent ? 'Te he enviado el enlace del panel a tu correo de administrador.' : 'Ya te lo envié hace un momento: mira tu correo (y la carpeta de spam).') . '</p></body>');
 }
 
 // ───────────── Enlaces del email (tú) ─────────────
@@ -88,12 +165,30 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if ($a !== 'list') {
-        $msg = with_db($file, function (&$db) use ($a, $dev) {
+        // Asignar cuenta: se saca servidor, usuario y contraseña del enlace pegado y se comprueba con el proveedor
+        $acc = null; $chk = null;
+        if ($a === 'assign') {
+            $acc = parse_provider((string)($_POST['link'] ?? ''));
+            if ($acc) $chk = check_account($acc[0], $acc[1], $acc[2]);
+        }
+        $msg = with_db($file, function (&$db) use ($a, $dev, $acc, $chk) {
             if (!isset($db['devices'][$dev])) return 'Ese aparato ya no está en la lista.';
-            $n = $db['devices'][$dev]['name'] ?? 'Aparato';
+            $n = h($db['devices'][$dev]['name'] ?? 'Aparato');
+            if ($a === 'assign') {
+                if (!$acc) return '⚠️ No he sabido sacar el servidor, el usuario y la contraseña de lo que has pegado. Pega el enlace M3U que te da el proveedor (el que lleva username= y password=).';
+                $db['devices'][$dev]['offer'] = ['id' => bin2hex(random_bytes(6)), 'server' => $acc[0], 'user' => $acc[1], 'pass' => $acc[2], 'at' => time()];
+                unset($db['devices'][$dev]['offerResult']);
+                if (($db['devices'][$dev]['status'] ?? '') !== 'blocked') $db['devices'][$dev]['status'] = 'allowed';
+                return '📨 Cuenta enviada a «' . $n . '».<br><small>Servidor: <b>' . h($acc[0]) . '</b> · Usuario: <b>' . h($acc[1]) . '</b> · Contraseña: <b>' . h(mask($acc[2])) . '</b><br>'
+                    . ($chk['ok'] === false ? '⚠️ ' : ($chk['ok'] ? '✅ ' : '')) . $chk['text'] . '<br>El aparato te pedirá confirmar para activarla (en cuanto se abra o en unos segundos si ya está abierto).</small>';
+            }
+            if ($a === 'unassign') {
+                unset($db['devices'][$dev]['offer']);
+                return 'Cuenta retirada de «' . $n . '» (si ya la había activado, sigue con ella).';
+            }
             if ($a === 'admin' || $a === 'unadmin') {
                 $db['devices'][$dev]['admin'] = $a === 'admin';
                 if ($a === 'admin') $db['devices'][$dev]['status'] = 'allowed';
@@ -110,9 +205,9 @@ if (isset($_GET['a'])) {
     });
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
     $labels = ['allowed' => '✅ Permitido', 'blocked' => '⛔ Bloqueado', 'pending' => '⏳ Esperando'];
-    echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Noir+ · Aparatos</title>'
+    echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Noir+ · Panel</title>'
         . '<body style="background:#0b0b0c;color:#eee;font:15px sans-serif;max-width:680px;margin:auto;padding:20px">'
-        . '<h2 style="font-weight:600">Noir+ · Aparatos</h2>' . ($msg ? '<p style="font-size:17px">' . h($msg) . '</p>' : '');
+        . '<h2 style="font-weight:600">Noir+ · Panel de aparatos</h2>' . ($msg ? '<div style="font-size:17px;background:#1c1c1f;border-left:3px solid #e0a43a;border-radius:8px;padding:12px 14px;margin:12px 0">' . $msg . '</div>' : '');
     $devs = $db['devices'] ?? [];
     uasort($devs, fn($x, $y) => ($y['seen'] ?? 0) <=> ($x['seen'] ?? 0));
     foreach ($devs as $id => $d) {
@@ -121,6 +216,7 @@ if (isset($_GET['a'])) {
             . (($d['status'] ?? '') !== 'allowed' ? button(link_for('allow', $id), 'Permitir', '#2e7d32') : '')
             . (($d['status'] ?? '') !== 'blocked' ? button(link_for('block', $id), 'Bloquear', '#b3261e') : '')
             . (empty($d['admin']) ? button(link_for('admin', $id), 'Hacer desarrollador', '#3a3a40') : button(link_for('unadmin', $id), 'Quitar desarrollador', '#3a3a40'))
+            . account_box($id, $d)
             . '</div>';
     }
     exit('</body>');
@@ -138,6 +234,25 @@ $user   = mb_substr(trim(rawurldecode($_SERVER['HTTP_X_NOIR_USER'] ?? '')), 0, 6
 $ver    = mb_substr($_SERVER['HTTP_X_NOIR_VERSION'] ?? '', 0, 20);
 $legacy = ($_SERVER['HTTP_X_NOIR_LEGACY'] ?? '') === '1';
 $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
+
+// Respuesta del aparato a la cuenta enviada desde el panel: ?offer=ok|no&id=…
+if (isset($_GET['offer'])) {
+    $ok = $_GET['offer'] === 'ok';
+    $oid = (string)($_GET['id'] ?? '');
+    $res = with_db($file, function (&$db) use ($dev, $ok, $oid) {
+        $o = $db['devices'][$dev]['offer'] ?? null;
+        if (!$o || !hash_equals((string)$o['id'], $oid)) return null;
+        unset($db['devices'][$dev]['offer']);
+        $db['devices'][$dev]['offerResult'] = $ok ? 'ok' : 'no';
+        $db['devices'][$dev]['offerAt'] = time();
+        if ($ok) $db['devices'][$dev]['user'] = $o['user'];
+        return [$db['devices'][$dev]['name'] ?? 'Aparato', $o['user']];
+    });
+    if ($res) mail_admin('Noir+ · ' . ($ok ? 'Cuenta activada' : 'Cuenta rechazada') . ': ' . $res[0],
+        '<div style="font:15px sans-serif"><p>' . ($ok ? '✅ «' . h($res[0]) . '» ha activado la cuenta <b>' . h($res[1]) . '</b>.' : '✗ «' . h($res[0]) . '» ha rechazado la cuenta <b>' . h($res[1]) . '</b>.')
+        . '</p><p><a href="' . h(link_for('list')) . '">Abrir el panel</a></p></div>');
+    exit(json_encode(['ok' => (bool)$res]));
+}
 
 // Desarrollador (aparatos marcados como tal): ver la lista y dar o quitar permiso desde la propia app
 if (isset($_GET['api'])) {
@@ -194,4 +309,7 @@ if ($isNew) {
             . '<p><a href="' . h(link_for('list')) . '">Ver todos los aparatos</a></p></div>');
     }
 }
-echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pending]);
+$offer = $status === 'allowed' ? ($db['devices'][$dev]['offer'] ?? null) : null;
+echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pending]
+    + ($offer ? ['offer' => ['id' => $offer['id'], 'server' => $offer['server'], 'user' => $offer['user'], 'pass' => $offer['pass']]] : []),
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

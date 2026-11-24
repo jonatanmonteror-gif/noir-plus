@@ -72,6 +72,10 @@ fun App() {
     if (gate != com.noirplus.desktop.data.DeviceGate.State.ALLOWED) { Box(Modifier.fillMaxSize().background(Col.Bg)) { GateScreen(gate) }; return }
     Box(Modifier.fillMaxSize().background(Col.Bg)) {
         if (!hasAccount) SetupScreen() else Shell()
+        // Sin cuenta todavía: se pregunta al panel cada 15 s por si le asignas una
+        LaunchedEffect(hasAccount) {
+            while (!Store.hasAccount) { kotlinx.coroutines.delay(15_000); com.noirplus.desktop.data.DeviceGate.check() }
+        }
         CrashNotice()
         WhatsNewAfterUpdate()
         NotesHost.Render()
@@ -82,6 +86,8 @@ fun App() {
             color = Color.Black, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                 .background(Color(0xFFE0A43A)).padding(horizontal = 16.dp, vertical = 8.dp))
+        // Cuenta enviada desde el panel de la web: se pide confirmación antes de activarla
+        com.noirplus.desktop.data.DeviceGate.offer.value?.let { OfferDialog(it) }
         // Varios perfiles: al abrir se elige quién está viendo (y desde Ajustes, cuando quieras)
         var gate by remember { mutableStateOf(!ProfileGate.asked && Store.hasAccount && Store.profiles().size > 1) }
         if (hasAccount && (gate || ProfileGate.open.value)) WhoIsWatching { ProfileGate.asked = true; gate = false; ProfileGate.open.value = false }
