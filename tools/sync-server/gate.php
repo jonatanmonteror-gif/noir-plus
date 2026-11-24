@@ -190,6 +190,199 @@ function servers_box(array $db): string {
 
 function mask(string $s): string { $n = mb_strlen($s); return $n <= 2 ? str_repeat('•', $n) : mb_substr($s, 0, 1) . str_repeat('•', max(2, $n - 2)) . mb_substr($s, -1); }
 
+/** Hace cuánto: «hace 3 min», «hace 2 h», «ayer»… */
+function ago(int $t): string {
+    if ($t <= 0) return '—';
+    $s = time() - $t;
+    if ($s < 60) return 'ahora';
+    if ($s < 3600) return 'hace ' . intdiv($s, 60) . ' min';
+    if ($s < 86400) return 'hace ' . intdiv($s, 3600) . ' h';
+    if ($s < 172800) return 'ayer';
+    if ($s < 30 * 86400) return 'hace ' . intdiv($s, 86400) . ' días';
+    return date('d/m/Y', $t);
+}
+
+function host_of(string $u): string { $h = parse_url($u, PHP_URL_HOST); $p = parse_url($u, PHP_URL_PORT); return $h ? $h . ($p ? ':' . $p : '') : $u; }
+
+/** Panel de control completo (una sola página, sin nada externo). */
+function render_panel(array $db, string $msg): void {
+    $devs = $db['devices'] ?? [];
+    $servers = $db['servers'] ?? [];
+    $now = time();
+    $online = fn($d) => $now - (int)($d['seen'] ?? 0) < 15 * 60;
+    $count = fn($f) => count(array_filter($devs, $f));
+    $nAll = count($devs);
+    $nOn = $count($online);
+    $nAllowed = $count(fn($d) => ($d['status'] ?? '') === 'allowed');
+    $nPending = $count(fn($d) => ($d['status'] ?? 'pending') === 'pending');
+    $nBlocked = $count(fn($d) => ($d['status'] ?? '') === 'blocked');
+    // Aparatos por servidor
+    $use = [];
+    foreach ($devs as $d) { $s = strtolower($d['server'] ?? ''); if ($s !== '') $use[$s] = ($use[$s] ?? 0) + 1; }
+    uasort($devs, function ($x, $y) {
+        $px = ($x['status'] ?? 'pending') === 'pending' ? 0 : 1; $py = ($y['status'] ?? 'pending') === 'pending' ? 0 : 1;
+        return [$px, -(int)($x['seen'] ?? 0)] <=> [$py, -(int)($y['seen'] ?? 0)];
+    });
+    $kinds = ['tv' => ['📺', 'Tele'], 'movil' => ['📱', 'Móvil'], 'windows' => ['💻', 'Windows']];
+    $st = ['allowed' => ['Permitido', 'ok'], 'blocked' => ['Bloqueado', 'bad'], 'pending' => ['Esperando', 'warn']];
+
+    echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        . '<meta name="robots" content="noindex"><title>Noir+ · Control</title><style>
+:root{--bg:#08080a;--card:#121215;--card2:#18181c;--line:#26262c;--tx:#f2f2f4;--sub:#9a9aa3;--acc:#e0a43a;--ok:#3ecf8e;--warn:#f5b941;--bad:#ef5b5b;--blue:#5b9cf5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
+.wrap{max-width:1240px;margin:auto;padding:22px 18px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:12px}.logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#e0a43a,#b5651d);display:grid;place-items:center;font-weight:800;color:#000}
+h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.2px}.muted{color:var(--sub)}.small{font-size:12px}
+.flash{background:var(--card2);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;padding:12px 14px;margin:0 0 16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;transition:.15s}.kpi:hover{border-color:#3a3a42}
+.kpi b{display:block;font-size:26px;font-weight:700;margin-top:2px}.kpi.ok b{color:var(--ok)}.kpi.warn b{color:var(--warn)}.kpi.bad b{color:var(--bad)}.kpi.blue b{color:var(--blue)}
+.grid2{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:16px}@media(min-width:900px){.grid2{grid-template-columns:1.2fr 1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.panel h2{font-size:14px;margin:0 0 10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--sub)}
+.srv{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.srv:first-of-type{border-top:0}
+.num{min-width:26px;height:26px;border-radius:8px;background:var(--card2);display:grid;place-items:center;font-weight:700;font-size:12px}
+.bar{flex:1;height:6px;border-radius:6px;background:var(--card2);overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
+textarea,input[type=text],input[name=label],input[type=search]{width:100%;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px ui-monospace,Menlo,Consolas,monospace;outline:none}
+textarea:focus,input:focus{border-color:var(--acc)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card2);color:var(--tx);padding:8px 14px;border-radius:999px;font:600 13px inherit;font-family:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:#44444c}.btn.pri{background:var(--acc);color:#000;border-color:var(--acc)}.btn.ok{color:var(--ok)}.btn.bad{color:var(--bad)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px}.tools input{flex:1;min-width:200px;font-family:inherit;font-size:14px}
+.chip{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer;font:600 12px inherit;font-family:inherit}.chip.on{background:var(--tx);color:#000;border-color:var(--tx)}
+.dev{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:10px;overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(220px,2fr) 110px minmax(160px,1.4fr) minmax(120px,1fr) minmax(140px,1.2fr) 100px 24px;gap:12px;align-items:center;padding:14px 16px;cursor:pointer}
+.row:hover{background:#15151a}.name{font-weight:700;font-size:15px}.ic{font-size:20px;margin-right:10px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:var(--card2)}
+.badge.ok{color:var(--ok)}.badge.warn{color:var(--warn)}.badge.bad{color:var(--bad)}.dot{width:8px;height:8px;border-radius:50%;background:#55555c;display:inline-block}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:#2a2312;color:var(--acc);margin-left:6px}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+.det{display:none;border-top:1px solid var(--line);padding:16px;background:#0e0e11}.dev.open .det{display:block}.dev.open .chev{transform:rotate(90deg)}
+.chev{transition:.15s;color:var(--sub)}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;font-size:13px}.kv span:nth-child(odd){color:var(--sub)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.box h3{margin:0 0 8px;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.hist{font-size:12.5px;margin:0;padding-left:18px}.hist li{margin:3px 0}
+.empty{padding:30px;text-align:center;color:var(--sub)}
+@media(max-width:860px){.row{grid-template-columns:1fr auto;gap:6px}.row .c-srv,.row .c-acc,.row .c-geo,.row .c-seen{grid-column:1/-1;font-size:12.5px}.row .c-st{justify-self:end}.chev{display:none}.hdr{display:none}}
+.hdr{display:grid;grid-template-columns:minmax(220px,2fr) 110px minmax(160px,1.4fr) minmax(120px,1fr) minmax(140px,1.2fr) 100px 24px;gap:12px;padding:0 16px 8px;color:var(--sub);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+</style></head><body><div class="wrap">';
+
+    echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Noir+ · Centro de control</h1><div class="muted small">Actualizado ' . date('d/m/Y H:i') . ' · '
+        . '<a class="muted" href="' . h(link_for('list')) . '">recargar</a></div></div></div>'
+        . '<div class="muted small">Solo tú tienes este enlace. No lo compartas.</div></header>';
+    if ($msg !== '') echo '<div class="flash">' . $msg . '</div>';
+
+    echo '<div class="kpis">'
+        . '<div class="kpi" data-f="all"><span class="muted small">Aparatos</span><b>' . $nAll . '</b></div>'
+        . '<div class="kpi ok" data-f="on"><span class="muted small">En línea ahora</span><b>' . $nOn . '</b></div>'
+        . '<div class="kpi" data-f="allowed"><span class="muted small">Permitidos</span><b>' . $nAllowed . '</b></div>'
+        . '<div class="kpi warn" data-f="pending"><span class="muted small">Esperando permiso</span><b>' . $nPending . '</b></div>'
+        . '<div class="kpi bad" data-f="blocked"><span class="muted small">Bloqueados</span><b>' . $nBlocked . '</b></div>'
+        . '<div class="kpi blue"><span class="muted small">Servidores</span><b>' . count($servers) . '</b></div></div>';
+
+    // Servidores: lista ordenada, cuántos aparatos usan cada uno y edición
+    echo '<div class="grid2"><div class="panel"><h2>Servidores del proveedor</h2>';
+    if (!$servers) echo '<div class="muted">Todavía no hay ninguno. Pégalos a la derecha.</div>';
+    $max = max(1, max($use ?: [0]));
+    foreach ($servers as $i => $s) {
+        $n = $use[strtolower($s)] ?? 0;
+        echo '<div class="srv"><div class="num">' . ($i + 1) . '</div><div style="min-width:0;flex:1.4"><div class="mono" style="overflow:hidden;text-overflow:ellipsis">' . h(host_of($s)) . '</div>'
+            . '<div class="muted small">' . ($i === 0 ? 'Principal · ' : 'Reserva · ') . $n . ' aparato' . ($n === 1 ? '' : 's') . '</div></div>'
+            . '<div class="bar"><i style="width:' . round($n / $max * 100) . '%"></i></div></div>';
+    }
+    $outside = array_diff(array_keys($use), array_map('strtolower', $servers));
+    foreach ($outside as $s) echo '<div class="srv"><div class="num" style="color:var(--warn)">?</div><div style="flex:1"><div class="mono">' . h(host_of($s)) . '</div><div class="muted small">No está en tu lista · ' . $use[$s] . ' aparato(s)</div></div></div>';
+    echo '<p class="muted small" style="margin:10px 0 0">Si el servidor de un aparato deja de dar la lista, la app prueba estos por orden y se queda con el primero que funcione.</p></div>'
+        . '<div class="panel"><h2>Editar servidores</h2><form method="post" action="' . h(link_for('servers')) . '">'
+        . '<textarea name="servers" rows="6" placeholder="Una dirección por línea&#10;http://servidor1.com:8080&#10;servidor2.net:80">' . h(implode("\n", $servers)) . '</textarea>'
+        . '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px"><span class="muted small">El orden importa: el primero es el principal.</span>'
+        . '<button class="btn pri">Guardar servidores</button></div></form></div></div>';
+
+    // Aparatos
+    echo '<div class="tools"><input type="search" id="q" placeholder="Buscar por nombre, usuario, servidor, ciudad, IP…">'
+        . '<button class="chip on" data-f="all">Todos</button><button class="chip" data-f="on">En línea</button><button class="chip" data-f="pending">Esperando</button>'
+        . '<button class="chip" data-f="allowed">Permitidos</button><button class="chip" data-f="blocked">Bloqueados</button><button class="chip" data-f="admin">Desarrollador</button></div>';
+    echo '<div class="hdr"><span>Aparato</span><span>Estado</span><span>Servidor en uso</span><span>Cuenta</span><span>Ubicación</span><span>Última vez</span><span></span></div>';
+    if (!$devs) echo '<div class="panel empty">Todavía no se ha conectado ningún aparato.</div>';
+    foreach ($devs as $id => $d) {
+        $status = $d['status'] ?? 'pending';
+        [$stTxt, $stCls] = $st[$status] ?? ['—', ''];
+        [$ico, $kindTxt] = $kinds[$d['kind'] ?? ''] ?? ['🖥', $d['kind'] ?? 'Aparato'];
+        $label = trim((string)($d['label'] ?? ''));
+        $name = $label !== '' ? $label : ($d['name'] ?? 'Aparato');
+        $srv = (string)($d['server'] ?? '');
+        $idx = $srv !== '' ? array_search(strtolower($srv), array_map('strtolower', $servers), true) : false;
+        $srvHtml = $srv === '' ? '<span class="muted">— (versión antigua o sin cuenta)</span>'
+            : '<span class="mono">' . h(host_of($srv)) . '</span>' . ($idx !== false ? '<span class="tag" style="background:#11233a;color:var(--blue)">nº ' . ($idx + 1) . '</span>' : '<span class="tag">fuera de lista</span>');
+        $g = $d['geo'] ?? [];
+        $place = implode(', ', array_filter([$g['city'] ?? '', $g['country'] ?? '']));
+        $on = $online($d);
+        $search = strtolower(implode(' ', [$name, $d['name'] ?? '', $d['user'] ?? '', $srv, $place, $g['isp'] ?? '', $d['ip'] ?? '', $kindTxt, $d['ver'] ?? '']));
+        $flags = implode(' ', array_filter([$status, $on ? 'on' : '', !empty($d['admin']) ? 'admin' : '']));
+        echo '<div class="dev" data-s="' . h($search) . '" data-f="' . h($flags) . '">'
+            . '<div class="row" onclick="this.parentNode.classList.toggle(\'open\')">'
+            . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0"><div class="name">' . h($name)
+            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . '</div>'
+            . '<div class="muted small">' . h($kindTxt) . ($label !== '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
+            . '<div class="c-st"><span class="badge ' . $stCls . '">' . $stTxt . '</span></div>'
+            . '<div class="c-srv">' . $srvHtml . '</div>'
+            . '<div class="c-acc mono">' . h($d['user'] ?? '—') . '</div>'
+            . '<div class="c-geo">' . h($place ?: '—') . (!empty($g['hosting']) ? ' <span class="tag" style="color:var(--bad);background:#2a1212">centro de datos</span>' : '') . '</div>'
+            . '<div class="c-seen"><span class="dot' . ($on ? ' on' : '') . '"></span> ' . ago((int)($d['seen'] ?? 0)) . '</div>'
+            . '<div class="chev">›</div></div>';
+
+        // Detalle
+        echo '<div class="det"><div class="actions">'
+            . ($status !== 'allowed' ? '<a class="btn ok" href="' . h(link_for('allow', $id)) . '">✓ Permitir</a>' : '')
+            . ($status !== 'blocked' ? '<a class="btn bad" href="' . h(link_for('block', $id)) . '" onclick="return confirm(\'¿Bloquear este aparato?\')">⛔ Bloquear</a>' : '')
+            . (empty($d['admin']) ? '<a class="btn" href="' . h(link_for('admin', $id)) . '">🛠 Hacer desarrollador</a>' : '<a class="btn" href="' . h(link_for('unadmin', $id)) . '">Quitar desarrollador</a>')
+            . '<a class="btn" href="' . h(link_for('forget', $id)) . '" onclick="return confirm(\'¿Quitarlo de la lista? Si vuelve a abrir la app, aparecerá como aparato nuevo esperando permiso.\')">🗑 Olvidar</a>'
+            . '</div><div class="dgrid">';
+        // Ficha
+        $hist = $d['serverLog'] ?? [];
+        echo '<div class="box"><h3>Ficha</h3><div class="kv">'
+            . '<span>Nombre real</span><span>' . h($d['name'] ?? '—') . '</span>'
+            . '<span>Tipo</span><span>' . h($kindTxt) . ' · v' . h($d['ver'] ?? '?') . '</span>'
+            . '<span>Cuenta</span><span class="mono">' . h($d['user'] ?? '—') . '</span>'
+            . '<span>Servidor</span><span class="mono">' . ($srv !== '' ? h($srv) : '—') . '</span>'
+            . '<span>Desde</span><span>' . ($srv !== '' && !empty($d['serverAt']) ? date('d/m/Y H:i', (int)$d['serverAt']) : '—') . '</span>'
+            . '<span>Ubicación</span><span>' . h(implode(', ', array_filter([$g['city'] ?? '', $g['regionName'] ?? '', $g['country'] ?? ''])) ?: '—') . '</span>'
+            . '<span>Internet</span><span>' . h($g['isp'] ?? ($g['org'] ?? '—')) . (!empty($g['mobile']) ? ' · datos móviles' : '') . '</span>'
+            . '<span>IP</span><span class="mono">' . h($d['ip'] ?? '—') . '</span>'
+            . '<span>Primera vez</span><span>' . date('d/m/Y H:i', (int)($d['first'] ?? 0)) . '</span>'
+            . '<span>Última vez</span><span>' . date('d/m/Y H:i', (int)($d['seen'] ?? 0)) . ' (' . ago((int)($d['seen'] ?? 0)) . ')</span>'
+            . '<span>ID</span><span class="mono small muted">' . h($id) . '</span>'
+            . '</div>'
+            . ($hist ? '<h3 style="margin-top:12px">Cambios de servidor</h3><ul class="hist">' . implode('', array_map(fn($e) => '<li>' . date('d/m H:i', (int)$e[0]) . ' · <span class="mono">' . h(host_of((string)$e[1])) . '</span> → <span class="mono">' . h(host_of((string)$e[2])) . '</span></li>', array_reverse($hist))) . '</ul>' : '')
+            . '</div>';
+        // Nombre
+        echo '<div class="box"><h3>🏷 Nombre</h3><form method="post" action="' . h(link_for('label', $id)) . '">'
+            . '<input name="label" maxlength="50" value="' . h($label) . '" placeholder="Ej.: Tele del salón de mamá" style="font-family:inherit;font-size:14px">'
+            . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center"><span class="muted small">Vacío para quitarlo</span><button class="btn">Guardar</button></div></form></div>';
+        // Cuenta
+        $o = $d['offer'] ?? null;
+        $state = '';
+        if ($o) $state = '<p class="small" style="color:var(--warn);margin:0 0 8px">⏳ Enviada (' . h($o['user']) . ' · ' . h(host_of($o['server'])) . '), esperando que la actives en el aparato · <a class="muted" href="' . h(link_for('unassign', $id)) . '">retirar</a></p>';
+        elseif (($d['offerResult'] ?? '') === 'ok') $state = '<p class="small" style="color:var(--ok);margin:0 0 8px">✓ Activada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
+        elseif (($d['offerResult'] ?? '') === 'no') $state = '<p class="small" style="color:var(--bad);margin:0 0 8px">✗ Rechazada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
+        echo '<div class="box"><h3>🔑 Asignar cuenta del proveedor</h3>' . $state
+            . '<form method="post" action="' . h(link_for('assign', $id)) . '"><textarea name="link" rows="3" required placeholder="Pega el enlace del proveedor (M3U con username= y password=)"></textarea>'
+            . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Se saca solo servidor, usuario y contraseña. El aparato pedirá confirmación.</span><button class="btn pri">Asignar</button></div></form></div>';
+        echo '</div></div></div>';
+    }
+    echo '<p class="muted small" style="margin-top:20px">«En línea» = ha abierto la app en los últimos 15 minutos. El servidor lo informa cada aparato al abrir la app (desde la versión 2.0.129 en tele/móvil y la última de Windows).</p>';
+    echo '<script>
+(function(){var f="all",q="";var devs=[].slice.call(document.querySelectorAll(".dev"));
+function apply(){devs.forEach(function(d){var okF=f==="all"||(" "+d.dataset.f+" ").indexOf(" "+f+" ")>=0;var okQ=!q||d.dataset.s.indexOf(q)>=0;d.style.display=okF&&okQ?"":"none"});
+document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c.dataset.f===f)})}
+document.getElementById("q").addEventListener("input",function(e){q=e.target.value.toLowerCase().trim();apply()});
+document.querySelectorAll(".chip,.kpi[data-f]").forEach(function(c){c.addEventListener("click",function(){f=c.dataset.f;apply()})});
+if(devs.length===1)devs[0].classList.add("open");})();
+</script></div></body></html>';
+}
+
 // ───────────── Panel: pedir el enlace por email ─────────────
 if (($_GET['a'] ?? '') === 'panel' && !isset($_GET['k'])) {
     header('Content-Type: text/html; charset=utf-8');
@@ -211,7 +404,7 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if ($a === 'servers') {
         $srv = parse_servers((string)($_POST['servers'] ?? ''));
@@ -242,6 +435,10 @@ if (isset($_GET['a'])) {
                 if ($l === '') unset($db['devices'][$dev]['label']); else $db['devices'][$dev]['label'] = $l;
                 return $l === '' ? 'Nombre quitado de «' . $n . '».' : '🏷 «' . $n . '» ahora se llama <b>' . h($l) . '</b>.';
             }
+            if ($a === 'forget') {
+                unset($db['devices'][$dev]);
+                return '🗑 «' . $n . '» quitado de la lista.';
+            }
             if ($a === 'unassign') {
                 unset($db['devices'][$dev]['offer']);
                 return 'Cuenta retirada de «' . $n . '» (si ya la había activado, sigue con ella).';
@@ -256,29 +453,23 @@ if (isset($_GET['a'])) {
             return ($a === 'allow' ? '✅ Permitido: ' : '⛔ Bloqueado: ') . $n;
         });
     }
-    with_db($file, function (&$db) {
+    // Tras una acción se vuelve a la lista (así recargar la página no repite la acción)
+    if ($a !== 'list') {
+        with_db($file, function (&$db) use ($msg) { $db['flash'] = ['m' => $msg, 't' => time()]; });
+        header('Location: ' . link_for('list'), true, 303);
+        exit;
+    }
+    $flash = with_db($file, function (&$db) {
         $n = 0;
         foreach ($db['devices'] as &$d) if (empty($d['geo']) && !empty($d['ip']) && $n++ < 10) $d['geo'] = geo($d['ip']);
+        unset($d);
+        $f = $db['flash'] ?? null;
+        unset($db['flash']);
+        return ($f && time() - (int)$f['t'] < 60) ? (string)$f['m'] : '';
     });
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
-    $labels = ['allowed' => '✅ Permitido', 'blocked' => '⛔ Bloqueado', 'pending' => '⏳ Esperando'];
-    echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Noir+ · Panel</title>'
-        . '<body style="background:#0b0b0c;color:#eee;font:15px sans-serif;max-width:680px;margin:auto;padding:20px">'
-        . '<h2 style="font-weight:600">Noir+ · Panel de aparatos</h2>' . ($msg ? '<div style="font-size:17px;background:#1c1c1f;border-left:3px solid #e0a43a;border-radius:8px;padding:12px 14px;margin:12px 0">' . $msg . '</div>' : '');
-    echo servers_box($db);
-    $devs = $db['devices'] ?? [];
-    uasort($devs, fn($x, $y) => ($y['seen'] ?? 0) <=> ($x['seen'] ?? 0));
-    foreach ($devs as $id => $d) {
-        echo '<div style="background:#1c1c1f;border-radius:14px;padding:14px 16px;margin:10px 0">'
-            . device_card($id, $d) . '<p>' . ($labels[$d['status'] ?? 'pending'] ?? '') . (!empty($d['admin']) ? ' · 🛠 Desarrollador' : '') . ' · última vez ' . date('d/m/Y H:i', (int)($d['seen'] ?? 0)) . '</p>'
-            . (($d['status'] ?? '') !== 'allowed' ? button(link_for('allow', $id), 'Permitir', '#2e7d32') : '')
-            . (($d['status'] ?? '') !== 'blocked' ? button(link_for('block', $id), 'Bloquear', '#b3261e') : '')
-            . (empty($d['admin']) ? button(link_for('admin', $id), 'Hacer desarrollador', '#3a3a40') : button(link_for('unadmin', $id), 'Quitar desarrollador', '#3a3a40'))
-            . label_box($id, $d)
-            . account_box($id, $d)
-            . '</div>';
-    }
-    exit('</body>');
+    render_panel($db, $flash);
+    exit;
 }
 
 // ───────────── La app ─────────────
@@ -292,6 +483,9 @@ $kind   = mb_substr($_SERVER['HTTP_X_NOIR_DEVICE_KIND'] ?? '', 0, 20);
 $user   = mb_substr(trim(rawurldecode($_SERVER['HTTP_X_NOIR_USER'] ?? '')), 0, 60);
 $ver    = mb_substr($_SERVER['HTTP_X_NOIR_VERSION'] ?? '', 0, 20);
 $legacy = ($_SERVER['HTTP_X_NOIR_LEGACY'] ?? '') === '1';
+// Servidor que usa el aparato (solo la dirección, sin usuario ni contraseña)
+$srvIn = trim(rawurldecode($_SERVER['HTTP_X_NOIR_SERVER'] ?? ''));
+$srvIn = preg_match('~^https?://[\w.-]+(:\d+)?$~i', $srvIn) ? strtolower($srvIn) : '';
 $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
 
 // Respuesta del aparato a la cuenta enviada desde el panel: ?offer=ok|no&id=…
@@ -341,13 +535,17 @@ if (isset($_GET['api'])) {
     exit;
 }
 
-[$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip) {
+[$status, $isNew] = with_db($file, function (&$db) use ($dev, $name, $kind, $user, $ver, $legacy, $ip, $srvIn) {
     $d = $db['devices'][$dev] ?? null;
     $isNew = $d === null;
     if ($isNew) $d = ['status' => $legacy ? 'allowed' : 'pending', 'first' => time(), 'legacy' => $legacy];
     if (($d['ip'] ?? '') !== $ip || empty($d['geo'])) $d['geo'] = geo($ip);
     $d['name'] = $name; $d['kind'] = $kind; $d['ver'] = $ver; $d['ip'] = $ip; $d['seen'] = time();
     if ($user !== '') $d['user'] = $user;
+    if ($srvIn !== '' && ($d['server'] ?? '') !== $srvIn) {
+        if (!empty($d['server'])) { $d['serverLog'][] = [time(), $d['server'], $srvIn]; $d['serverLog'] = array_slice($d['serverLog'], -8); }
+        $d['server'] = $srvIn; $d['serverAt'] = time();
+    }
     $db['devices'][$dev] = $d;
     return [$d['status'], $isNew];
 });
