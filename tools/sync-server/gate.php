@@ -70,8 +70,10 @@ function mail_admin(string $subject, string $html) {
 
 function device_card(string $id, array $d): string {
     $kinds = ['tv' => 'Tele', 'movil' => 'Móvil', 'windows' => 'Windows'];
+    $label = trim((string)($d['label'] ?? ''));
     return '<p style="font:15px sans-serif;line-height:1.5">'
-        . '<b>' . h($d['name'] ?? 'Aparato') . '</b> · ' . h($kinds[$d['kind'] ?? ''] ?? ($d['kind'] ?? '')) . '<br>'
+        . ($label !== '' ? '<span style="font-size:18px;font-weight:700">' . h($label) . '</span><br><span style="color:#999">' . h($d['name'] ?? 'Aparato') . '</span> · '
+            : '<b>' . h($d['name'] ?? 'Aparato') . '</b> · ') . h($kinds[$d['kind'] ?? ''] ?? ($d['kind'] ?? '')) . '<br>'
         . 'Usuario de la lista: <b>' . h($d['user'] ?? '—') . '</b><br>'
         . geo_text($d)
         . 'IP: ' . h($d['ip'] ?? '') . ' · Versión: ' . h($d['ver'] ?? '') . '<br>'
@@ -92,6 +94,17 @@ function account_box(string $id, array $d): string {
         . 'style="width:100%;box-sizing:border-box;background:#0f0f11;color:#eee;border:1px solid #333;border-radius:10px;padding:10px;font:14px monospace"></textarea>'
         . '<button style="margin-top:8px;padding:11px 20px;border:0;border-radius:24px;background:#e0a43a;color:#000;font:600 15px sans-serif;cursor:pointer">Asignar a este aparato</button>'
         . '<p style="color:#888;font-size:13px">Se sacan solos el servidor, el usuario y la contraseña. El aparato pedirá confirmación antes de activarla.</p></form></details>';
+}
+
+/** Nombre para saber de quién o de qué es el aparato (solo lo ves tú). */
+function label_box(string $id, array $d): string {
+    $l = (string)($d['label'] ?? '');
+    return '<details style="margin-top:10px"><summary style="cursor:pointer;color:#ccc;font-weight:600">🏷 ' . ($l !== '' ? 'Cambiar el nombre' : 'Ponerle un nombre') . '</summary>'
+        . '<form method="post" action="' . h(link_for('label', $id)) . '" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">'
+        . '<input name="label" maxlength="50" value="' . h($l) . '" placeholder="Ej.: Tele del salón de mamá" '
+        . 'style="flex:1;min-width:200px;background:#0f0f11;color:#eee;border:1px solid #333;border-radius:10px;padding:10px;font:15px sans-serif">'
+        . '<button style="padding:10px 18px;border:0;border-radius:24px;background:#3a3a40;color:#fff;font:600 15px sans-serif;cursor:pointer">Guardar</button></form>'
+        . '<p style="color:#888;font-size:13px;margin:6px 0 0">Déjalo vacío para quitarlo.</p></details>';
 }
 
 function button(string $url, string $label, string $bg): string {
@@ -165,7 +178,7 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if ($a !== 'list') {
         // Asignar cuenta: se saca servidor, usuario y contraseña del enlace pegado y se comprueba con el proveedor
@@ -184,6 +197,11 @@ if (isset($_GET['a'])) {
                 if (($db['devices'][$dev]['status'] ?? '') !== 'blocked') $db['devices'][$dev]['status'] = 'allowed';
                 return '📨 Cuenta enviada a «' . $n . '».<br><small>Servidor: <b>' . h($acc[0]) . '</b> · Usuario: <b>' . h($acc[1]) . '</b> · Contraseña: <b>' . h(mask($acc[2])) . '</b><br>'
                     . ($chk['ok'] === false ? '⚠️ ' : ($chk['ok'] ? '✅ ' : '')) . $chk['text'] . '<br>El aparato te pedirá confirmar para activarla (en cuanto se abra o en unos segundos si ya está abierto).</small>';
+            }
+            if ($a === 'label') {
+                $l = mb_substr(trim(strip_tags((string)($_POST['label'] ?? ''))), 0, 50);
+                if ($l === '') unset($db['devices'][$dev]['label']); else $db['devices'][$dev]['label'] = $l;
+                return $l === '' ? 'Nombre quitado de «' . $n . '».' : '🏷 «' . $n . '» ahora se llama <b>' . h($l) . '</b>.';
             }
             if ($a === 'unassign') {
                 unset($db['devices'][$dev]['offer']);
@@ -216,6 +234,7 @@ if (isset($_GET['a'])) {
             . (($d['status'] ?? '') !== 'allowed' ? button(link_for('allow', $id), 'Permitir', '#2e7d32') : '')
             . (($d['status'] ?? '') !== 'blocked' ? button(link_for('block', $id), 'Bloquear', '#b3261e') : '')
             . (empty($d['admin']) ? button(link_for('admin', $id), 'Hacer desarrollador', '#3a3a40') : button(link_for('unadmin', $id), 'Quitar desarrollador', '#3a3a40'))
+            . label_box($id, $d)
             . account_box($id, $d)
             . '</div>';
     }
@@ -246,7 +265,7 @@ if (isset($_GET['offer'])) {
         $db['devices'][$dev]['offerResult'] = $ok ? 'ok' : 'no';
         $db['devices'][$dev]['offerAt'] = time();
         if ($ok) $db['devices'][$dev]['user'] = $o['user'];
-        return [$db['devices'][$dev]['name'] ?? 'Aparato', $o['user']];
+        return [trim((string)($db['devices'][$dev]['label'] ?? '')) ?: ($db['devices'][$dev]['name'] ?? 'Aparato'), $o['user']];
     });
     if ($res) mail_admin('Noir+ · ' . ($ok ? 'Cuenta activada' : 'Cuenta rechazada') . ': ' . $res[0],
         '<div style="font:15px sans-serif"><p>' . ($ok ? '✅ «' . h($res[0]) . '» ha activado la cuenta <b>' . h($res[1]) . '</b>.' : '✗ «' . h($res[0]) . '» ha rechazado la cuenta <b>' . h($res[1]) . '</b>.')
@@ -270,7 +289,8 @@ if (isset($_GET['api'])) {
     $list = [];
     foreach ($db['devices'] as $id => $d) {
         $g = $d['geo'] ?? [];
-        $list[] = ['id' => $id, 'name' => $d['name'] ?? 'Aparato', 'kind' => $d['kind'] ?? '', 'user' => $d['user'] ?? '',
+        $lbl = trim((string)($d['label'] ?? ''));
+        $list[] = ['id' => $id, 'name' => $lbl !== '' ? $lbl . ' (' . ($d['name'] ?? 'Aparato') . ')' : ($d['name'] ?? 'Aparato'), 'kind' => $d['kind'] ?? '', 'user' => $d['user'] ?? '',
             'status' => $d['status'] ?? 'pending', 'admin' => !empty($d['admin']), 'me' => $id === $dev,
             'place' => implode(', ', array_filter([$g['city'] ?? '', $g['regionName'] ?? '', $g['country'] ?? ''])),
             'isp' => $g['isp'] ?? '', 'hosting' => !empty($g['hosting']), 'ip' => $d['ip'] ?? '', 'ver' => $d['ver'] ?? '',
