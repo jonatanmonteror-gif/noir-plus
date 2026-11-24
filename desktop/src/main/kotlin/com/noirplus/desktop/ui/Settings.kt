@@ -57,7 +57,8 @@ fun SettingsScreen() {
         Card("Perfiles") { ProfilesSettings() }
         Card("Cuenta") {
             Row2("Tipo", if (Store.type == "xtream") "Xtream Codes" else "Lista M3U")
-            if (Store.type == "xtream") { Row2("Servidor", Store.server); Row2("Usuario", Store.user) }
+            // La dirección del servidor solo la ven los aparatos de desarrollador
+            if (Store.type == "xtream") { if (DeviceGate.admin.value) Row2("Servidor", Store.server); Row2("Usuario", Store.user) }
             info?.let { Row2("Estado", it) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NButton(if (refreshing) "Actualizando…" else "Actualizar listas", primary = true) {
@@ -279,7 +280,7 @@ private fun ServerChooser() {
         servers.forEachIndexed { i, s ->
             val inUse = i == 0
             val host = runCatching { java.net.URI(s).host }.getOrNull() ?: s
-            NButton((if (inUse) "✓ " else "") + "Servidor ${i + 1} · $host", primary = inUse) {
+            NButton((if (inUse) "✓ " else "") + "Servidor ${i + 1}" + (if (DeviceGate.admin.value) " · $host" else ""), primary = inUse) {
                 if (inUse || busy) return@NButton
                 msg = "Probando el servidor ${i + 1}…"
                 scope.launch {

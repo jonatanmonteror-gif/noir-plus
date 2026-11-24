@@ -225,7 +225,8 @@ fun SettingsContent() {
                 Column {
                     Text(if (prefs.type == "xtream") "Xtream Codes · ${prefs.user}" else "Lista M3U", color = Col.Text, fontSize = 14.sp,
                         fontWeight = FontWeight.Medium)
-                    if (prefs.type == "xtream") Note(prefs.server)
+                    // La dirección del servidor solo la ven los aparatos de desarrollador
+                    if (prefs.type == "xtream" && com.noirplus.tv.data.DeviceGate.admin.value) Note(prefs.server)
                     Note(info ?: "Comprobando cuenta…")
                 }
                 // Servidores: si el proveedor tiene varios, se puede elegir (y la app cambia sola si uno deja de ir)
@@ -237,7 +238,7 @@ fun SettingsContent() {
                         servers.forEachIndexed { i, s ->
                             val host = runCatching { android.net.Uri.parse(s).host }.getOrNull() ?: s
                             val inUse = i == 0
-                            LinkRow("Servidor ${i + 1}" + if (inUse) "  ·  en uso" else "", host, key = "srv-$i") {
+                            LinkRow("Servidor ${i + 1}" + if (inUse) "  ·  en uso" else "", host.takeIf { com.noirplus.tv.data.DeviceGate.admin.value }, key = "srv-$i") {
                                 if (inUse || srvMsg?.startsWith("Probando") == true) return@LinkRow
                                 srvMsg = "Probando el servidor ${i + 1}…"
                                 scope.launch {

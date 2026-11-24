@@ -74,7 +74,10 @@ fun friendlyError(t: Throwable): String {
         t is java.net.SocketTimeoutException -> "El servidor no responde. Revisa la dirección y el puerto."
         t is java.net.ConnectException -> "No se puede conectar con el servidor. Revisa el puerto."
         t is javax.net.ssl.SSLException || m.contains("TLS", true) -> "Error de conexión segura. Prueba a poner http:// en lugar de https://."
-        m.isNotBlank() -> m
+        // Nunca se enseña la dirección del servidor en los mensajes
+        m.isNotBlank() -> m.replace(Regex("""https?://\S+"""), "el servidor")
+            .replace(Regex("""\b[\w-]+(\.[\w-]+)+(:\d+)?\b"""), "el servidor")
+            .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b"""), "el servidor")
         else -> "No se ha podido conectar"
     }
 }

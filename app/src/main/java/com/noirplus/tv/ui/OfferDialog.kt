@@ -70,7 +70,7 @@ fun OfferDialog(offer: DeviceGate.Offer) {
                     color = Col.Sub, fontSize = 14.sp, lineHeight = 20.sp)
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.06f)).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Servidor: $host", color = Col.Text, fontSize = 14.sp)
+                    if (DeviceGate.admin.value) Text("Servidor: $host", color = Col.Text, fontSize = 14.sp)
                     Text("Usuario: ${offer.user}", color = Col.Text, fontSize = 14.sp)
                 }
                 if (Repo_hasAccount()) Text("Sustituirá a la cuenta que tienes ahora en este aparato.", color = Col.Sub, fontSize = 13.sp)
