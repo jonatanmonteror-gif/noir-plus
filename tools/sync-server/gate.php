@@ -366,14 +366,14 @@ textarea:focus,input:focus{border-color:var(--acc)}
     foreach ($servers as $i => $s) {
         $n = $use[strtolower($s)] ?? 0;
         $hh = $health[$s] ?? null;
-        if (!$hh) $st = '<span class="muted">⏳ sin comprobar</span>';
-        elseif (!empty($hh['ok'])) $st = '<span style="color:var(--ok)">● Funciona</span> <span class="muted">· ' . (int)$hh['ms'] . ' ms · ' . h($hh['why']) . '</span>';
-        else $st = '<span style="color:var(--bad)">● No funciona</span> <span class="muted">· ' . h($hh['why']) . (!empty($hh['lastOk']) ? ' · funcionó ' . ago((int)$hh['lastOk']) : '') . '</span>';
+        if (!$hh) $hst = '<span class="muted">⏳ sin comprobar</span>';
+        elseif (!empty($hh['ok'])) $hst = '<span style="color:var(--ok)">● Funciona</span> <span class="muted">· ' . (int)$hh['ms'] . ' ms · ' . h($hh['why']) . '</span>';
+        else $hst = '<span style="color:var(--bad)">● No funciona</span> <span class="muted">· ' . h($hh['why']) . (!empty($hh['lastOk']) ? ' · funcionó ' . ago((int)$hh['lastOk']) : '') . '</span>';
         $isBest = $s === $best;
         echo '<div class="srv"' . ($isBest ? ' style="background:#e0a43a14;border-radius:10px;padding:8px"' : '') . '><div class="num"' . ($isBest ? ' style="background:var(--acc);color:#000"' : '') . '>' . ($i + 1) . '</div>'
             . '<div style="min-width:0;flex:1.6"><div class="mono" style="overflow:hidden;text-overflow:ellipsis">' . h(host_of($s))
             . ($isBest ? ' <span class="tag">⭐ RECOMENDADO</span>' : '') . '</div>'
-            . '<div class="small">' . $st . '</div>'
+            . '<div class="small">' . $hst . '</div>'
             . '<div class="muted small">' . ($i === 0 ? 'Principal' : 'Reserva') . ' · ' . $n . ' aparato' . ($n === 1 ? '' : 's') . ' lo usan</div></div>'
             . '<div class="bar"><i style="width:' . round($n / $max * 100) . '%"></i></div></div>';
     }
@@ -453,9 +453,12 @@ textarea:focus,input:focus{border-color:var(--acc)}
         $search .= ' ' . strtolower($owner !== '' ? $users[$owner]['name'] : '') . ' ' . strtolower((string)($d['title'] ?? ''));
         echo '<div class="dev" data-s="' . h($search) . '" data-f="' . h($flags) . '">'
             . '<div class="row" onclick="this.parentNode.classList.toggle(\'open\')">'
-            . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0"><div class="name">' . h($name)
+            . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0">'
+            // Arriba el usuario (si tiene); debajo, el aparato que está usando
+            . '<div class="name">' . ($owner !== '' ? '👤 ' . h($users[$owner]['name']) : h($name))
             . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . '</div>'
-            . '<div class="muted small">' . ($owner !== '' ? '<span style="color:var(--acc)">👤 ' . h($users[$owner]['name']) . '</span> · ' : '') . h($kindTxt) . ($label !== '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
+            . '<div class="muted small">' . ($owner !== '' ? '<span style="color:var(--tx)">' . h($name) . '</span> · ' : '')
+            . h($kindTxt) . ($label !== '' && $owner === '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
             . '<div class="c-st"><span class="badge ' . $stCls . '">' . $stTxt . '</span></div>'
             . '<div class="c-srv">' . $srvHtml . '</div>'
             . '<div class="c-acc mono">' . h($d['user'] ?? '—') . '</div>'
