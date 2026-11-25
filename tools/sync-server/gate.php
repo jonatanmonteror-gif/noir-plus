@@ -503,6 +503,40 @@ table tr.crow:hover td{background:var(--card2)}
         . '<div class="kpi"><span class="muted small">Renuevan en 30 días</span><b style="color:var(--warn)">' . count(array_filter($exps, fn($x) => $x - time() < 30 * 86400 && $x > time())) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Próxima renovación</span><b style="font-size:18px">' . ($exps ? date('d/m/Y', min(array_filter($exps, fn($x) => $x > time()) ?: $exps)) : '—') . '</b></div></div>';
 
+    // Ganancias: de cada lista con precio, el proveedor se lleva su parte y el resto es tu comisión; con eso se paga tu propia lista
+    $cost = (float)($db['money']['cost'] ?? 100);
+    $mine = (float)($db['money']['mine'] ?? 80);
+    $eur = fn($x) => str_replace('.', ',', (string)round($x, 2)) . ' €';
+    $paid = array_filter($G, fn($g) => ($g['price'] ?? 0) > 0);
+    $tot = array_sum(array_map(fn($g) => $g['price'], $paid));
+    $com = array_sum(array_map(fn($g) => max(0, $g['price'] - $cost), $paid));
+    // Cada lista se renueva una vez al año: va al trimestre de su mes de renovación, empezando por el actual
+    $q0 = intdiv((int)date('n') - 1, 3);
+    $mn = ['ene–mar', 'abr–jun', 'jul–sep', 'oct–dic'];
+    $Q = [];
+    for ($i = 0; $i < 4; $i++) { $qq = ($q0 + $i) % 4; $Q[$i] = ['lbl' => ($qq + 1) . 'T · ' . $mn[$qq], 'n' => 0, 'tot' => 0, 'com' => 0, 'who' => []]; }
+    foreach ($paid as $g) {
+        $r = $g['ren'] > time() ? $g['ren'] : time();          // caducadas o sin fecha: tocan ahora
+        $qi = (intdiv((int)date('n', $r) - 1, 3) - $q0 + 4) % 4;
+        $Q[$qi]['n']++; $Q[$qi]['tot'] += $g['price']; $Q[$qi]['com'] += max(0, $g['price'] - $cost); $Q[$qi]['who'][] = $g['name'];
+    }
+    $pct = $mine > 0 ? min(100, round($com / $mine * 100)) : 100;
+    echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>💶 Ganancias del año</h2>'
+        . '<details style="position:relative"><summary class="muted small" style="cursor:pointer">⚙️ Ajustar importes</summary><form method="post" action="' . h(link_for('money')) . '" style="position:absolute;right:0;top:24px;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;width:250px">'
+        . '<label class="small muted">El proveedor se lleva por lista (€)<input name="cost" value="' . h($cost) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
+        . '<label class="small muted">Lo que cuesta tu lista (€)<input name="mine" value="' . h($mine) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label><button class="btn pri">Guardar</button></form></details></div>'
+        . '<div class="kpis" style="margin:12px 0 10px"><div class="kpi"><span class="muted small">Cobras (' . count($paid) . ' listas)</span><b>' . $eur($tot) . '</b></div>'
+        . '<div class="kpi"><span class="muted small">Para el proveedor</span><b>' . $eur($tot - $com) . '</b></div>'
+        . '<div class="kpi"><span class="muted small">Tu comisión</span><b style="color:var(--ok)">' . $eur($com) . '</b></div>'
+        . '<div class="kpi"><span class="muted small">Tu lista (' . $eur($mine) . ')</span><b style="color:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '">' . ($com >= $mine ? 'Cubierta · sobran ' . $eur($com - $mine) : 'Faltan ' . $eur($mine - $com)) . '</b>'
+        . '<div style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:' . $pct . '%;background:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '"></div></div></div></div>'
+        . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">';
+    foreach ($Q as $i => $q)
+        echo '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="display:flex;justify-content:space-between"><b>' . $q['lbl'] . ($i === 0 ? ' <span class="muted small">(ahora)</span>' : '') . '</b><b style="color:var(--ok)">+' . $eur($q['com']) . '</b></div>'
+            . '<div class="muted small">' . ($q['n'] ? $q['n'] . ($q['n'] === 1 ? ' renovación' : ' renovaciones') . ' · cobras ' . $eur($q['tot']) : 'Sin renovaciones') . '</div>'
+            . ($q['who'] ? '<div class="small" style="margin-top:4px">' . h(implode(', ', $q['who'])) . '</div>' : '') . '</div>';
+    echo '</div><p class="muted small" style="margin:8px 0 0">Comisión = precio de la lista − ' . $eur($cost) . ' del proveedor. Las listas sin precio o a 0 € no cuentan. Las caducadas o sin fecha cuentan en el trimestre actual.</p></div>';
+
     echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
         . '<div class="chips"><button class="chip on" data-app="all">Todas <b>' . count($G) . '</b></button>';
     foreach ($apps as $k => [$lbl, $c]) if ($cnt($k)) echo '<button class="chip" data-app="' . $k . '"><i style="background:' . $c . '"></i>' . $lbl . ' <b>' . $cnt($k) . '</b></button>';
@@ -527,7 +561,7 @@ table tr.crow:hover td{background:var(--card2)}
             else $devCell = '<a href="#" class="tg" data-g="g' . $gi . '" style="color:var(--blue);text-decoration:none;font-weight:600">▸ ' . count($it) . ' aparatos</a>';
             $stt = $g['ren'] > 0 ? ($g['ren'] < time() ? 'exp' : ($g['ren'] - time() <= 7 * 86400 ? 'week' : ($g['ren'] - time() <= 30 * 86400 ? 'month' : 'ok'))) : ($a ? 'ok' : (isset($g['accWhy']) ? 'err' : 'none'));
             echo '<tr class="crow" data-app="' . h(implode(' ', $g['apps'])) . '" data-g="g' . $gi . '" data-s="' . h($search) . '" data-st="' . $stt . '" data-ren="' . (int)$g['ren'] . '" data-name="' . h(mb_strtolower($g['name'])) . '" data-price="' . (float)($g['price'] ?? 0) . '" data-n="' . count($it) . '" data-act="' . (int)($a['act'] ?? 0) . '" style="border-top:1px solid var(--line)">'
-                . '<td style="padding:8px"><b>' . h($g['name']) . '</b>' . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '')
+                . '<td style="padding:8px"><b>' . h($g['name']) . '</b>' . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' . ($g['price'] > $cost ? ' <span class="small" style="color:var(--ok)">+' . h(str_replace('.', ',', (string)($g['price'] - $cost))) . '</span>' : '') : '')
                 . '<div class="muted small mono">' . h($g['user']) . '</div>'
                 . implode('', array_map(fn($p) => '<div class="small"><a style="color:var(--blue)" href="tel:' . h(preg_replace('/[^0-9+]/', '', $p)) . '">📞 ' . h($p) . '</a></div>', $phones))
                 . ($notes ? '<div class="muted small" style="max-width:240px">' . h(implode(' · ', $notes)) . '</div>' : '') . '</td>'
@@ -1068,7 +1102,7 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients', 'cadd', 'lname', 'ldel'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients', 'cadd', 'lname', 'ldel', 'money'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if ($a === 'cimport') {
         // Una línea por tele: nombre ⇥ MAC ⇥ aparato ⇥ Smart One (Lifetime / fecha / Expired) ⇥ servidor ⇥ usuario ⇥ contraseña
@@ -1148,6 +1182,10 @@ if (isset($_GET['a'])) {
             if ($nm === '') unset($db['lists'][$key]); else $db['lists'][$key]['name'] = $nm;
             return $nm === '' ? '✅ La lista vuelve a su nombre automático.' : '✅ Ahora el usuario de esta lista es «' . h($nm) . '».';
         });
+    } elseif ($a === 'money') {
+        $cost = (float)str_replace(',', '.', (string)($_POST['cost'] ?? '100'));
+        $mine = (float)str_replace(',', '.', (string)($_POST['mine'] ?? '80'));
+        $msg = with_db($file, function (&$db) use ($cost, $mine) { $db['money'] = ['cost' => max(0, $cost), 'mine' => max(0, $mine)]; return '✅ Importes guardados.'; });
     } elseif ($a === 'ldel') {
         // Quitar una lista entera: todos los aparatos guardados con esa cuenta del proveedor
         $key = (string)($_POST['key'] ?? '');
@@ -1310,7 +1348,7 @@ if (isset($_GET['a'])) {
     // Tras una acción se vuelve a la lista (así recargar la página no repite la acción)
     if ($a !== 'list' && $a !== 'clients') {
         with_db($file, function (&$db) use ($msg) { $db['flash'] = ['m' => $msg, 't' => time()]; });
-        header('Location: ' . link_for(in_array($a, ['cimport', 'ccheck', 'cdel', 'cadd', 'lname', 'ldel'], true) ? 'clients' : 'list'), true, 303);
+        header('Location: ' . link_for(in_array($a, ['cimport', 'ccheck', 'cdel', 'cadd', 'lname', 'ldel', 'money'], true) ? 'clients' : 'list'), true, 303);
         exit;
     }
     $flash = with_db($file, function (&$db) {
