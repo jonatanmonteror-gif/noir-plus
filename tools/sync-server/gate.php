@@ -422,7 +422,7 @@ function render_clients(array $db, string $msg): void {
 h1{font-size:20px;margin:0}.muted{color:var(--sub)}.small{font-size:12px}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}.panel h2{font-size:14px;margin:0;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--sub)}
 .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card2);color:var(--tx);padding:8px 14px;border-radius:999px;font:600 13px inherit;font-family:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
-.btn.pri{background:var(--acc);color:#000;border-color:var(--acc)}textarea{width:100%;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px ui-monospace,Menlo,monospace}
+.btn.pri{background:var(--acc);color:#000;border-color:var(--acc)}[data-theme=light] .btn.pri{background:#16161a;border-color:#16161a;color:#fff}textarea{width:100%;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px ui-monospace,Menlo,monospace}
 .flash{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;padding:12px 14px;margin:0 0 16px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}.kpi b{display:block;font-size:24px;margin-top:2px}
 table tr:hover td{background:var(--card2)}
@@ -536,7 +536,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card2);color:var(--tx);padding:8px 14px;border-radius:999px;font:600 13px inherit;font-family:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
 .btn:hover{border-color:#44444c}.btn.pri{background:var(--acc);color:#000;border-color:var(--acc)}.btn.ok{color:var(--ok)}.btn.bad{color:var(--bad)}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px}.tools input{flex:1;min-width:200px;font-family:inherit;font-size:14px}
-.chip{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer;font:600 12px inherit;font-family:inherit}.chip.on{background:var(--tx);color:#000;border-color:var(--tx)}
+.chip{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer;font:600 12px inherit;font-family:inherit}.chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
 .dev{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:10px;overflow:hidden}
 .row{display:grid;grid-template-columns:minmax(220px,2fr) 110px minmax(160px,1.4fr) minmax(120px,1fr) minmax(140px,1.2fr) 100px 24px;gap:12px;align-items:center;padding:14px 16px;cursor:pointer}
 .row:hover{background:var(--hov)}.name{font-weight:700;font-size:15px}.ic{font-size:20px;margin-right:10px}
@@ -562,6 +562,11 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .hist{font-size:12.5px;margin:0;padding-left:18px}.hist li{margin:3px 0}
 .empty{padding:30px;text-align:center;color:var(--sub)}
+.pgnav{display:flex;gap:6px;overflow-x:auto;margin:0 0 16px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.pgnav button{flex:0 0 auto;border:0;background:none;color:var(--sub);padding:9px 14px;border-radius:10px;font:600 13px inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.pgnav button.on{background:var(--card2);color:var(--tx)}.pgnav b,.cnt{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:var(--line);color:var(--tx);font-size:11px;margin-left:4px;text-align:center}
+.cnt{background:var(--warn);color:#000}.pg{display:none}.pg.on{display:block}
+[data-theme=light] .btn.pri{background:#16161a;border-color:#16161a;color:#fff}[data-theme=light] .btn.pri:hover{background:#2b2b31}
 .ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .ucard{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}.ucard:hover,.ucard.on{border-color:var(--acc)}
 .now{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--tx)}
@@ -569,9 +574,12 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .hdr{display:grid;grid-template-columns:minmax(220px,2fr) 110px minmax(160px,1.4fr) minmax(120px,1fr) minmax(140px,1.2fr) 100px 24px;gap:12px;padding:0 16px 8px;color:var(--sub);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
 </style></head><body><div class="wrap">';
 
-    echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Noir+ · Centro de control</h1><div class="muted small">Actualizado ' . date('d/m/Y H:i') . ' · '
+    echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Noir+ · Centro de control</h1><div class="muted small">Solo tú tienes este enlace · actualizado ' . date('d/m/Y H:i') . ' · '
         . '<a class="muted" href="' . h(link_for('list')) . '">recargar</a></div></div></div>'
-        . '<div style="display:flex;align-items:center;gap:10px"><span class="muted small">Solo tú tienes este enlace.</span><button class="btn" id="theme">☀️ Modo claro</button></div></header>';
+        . '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+        . (function () use ($db) { $cl = $db['clients'] ?? []; $soon = count(array_filter($cl, fn($c) => !empty($c['acc']['exp']) && (int)$c['acc']['exp'] - time() < 30 * 86400));
+            return '<a class="btn" target="_blank" rel="noopener" href="' . h(link_for('clients')) . '">📺 Clientes Smart One' . ($soon ? ' <b class="cnt">' . $soon . '</b>' : '') . ' ↗</a>'; })()
+        . '<button class="btn" id="theme">☀️ Modo claro</button></div></header>';
     if ($msg !== '') echo '<div class="flash">' . $msg . '</div>';
 
     echo '<div class="kpis">'
@@ -583,6 +591,14 @@ textarea:focus,input:focus{border-color:var(--acc)}
         . '<div class="kpi bad" data-f="blocked"><span class="muted small">Bloqueados</span><b>' . $nBlocked . '</b></div>'
         . '<div class="kpi blue"><span class="muted small">Servidores</span><b>' . count($servers) . '</b></div></div>';
 
+    // Pestañas del panel (la elegida se recuerda en este navegador)
+    echo '<nav class="pgnav">'
+        . '<button data-pg="dev" class="on">📺 Aparatos <b>' . $nAll . '</b></button>'
+        . '<button data-pg="users">👤 Usuarios y cuentas</button>'
+        . '<button data-pg="srv">🌐 Servidores' . (!empty($db['best']) ? '' : ($servers ? ' <b style="background:var(--bad);color:#fff">!</b>' : '')) . '</button>'
+        . '<button data-pg="msg">🔔 Avisos y mensajes</button>'
+        . '<button data-pg="log">🕑 Actividad</button></nav>';
+    echo '<section class="pg" data-pg="srv">';
     // Servidores: lista ordenada, cuántos aparatos usan cada uno y edición
     // Servidores: estado de la última comprobación, cuál es el recomendado y cuántos aparatos usa cada uno
     $health = $db['health'] ?? [];
@@ -629,6 +645,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
         . '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:10px"><span class="muted small">Se guarda solo en tu servidor; nunca va a las apps ni a GitHub.</span><button class="btn">Guardar cuenta</button></div></form>'
         . '</div></div>';
 
+    echo '</section><section class="pg" data-pg="users">';
     // Usuarios: cada persona con sus aparatos
     $users = $db['users'] ?? [];
     echo '<div class="panel" style="margin-bottom:16px"><h2>Usuarios</h2><div class="ugrid">';
@@ -692,28 +709,10 @@ textarea:focus,input:focus{border-color:var(--acc)}
     if ($accs) echo '</table></div>';
     echo '<p class="muted small" style="margin:8px 0 0">«Conexiones a la vez»: las que se están usando ahora mismo / las contratadas; debajo, cuántos aparatos tienen esa cuenta (en naranja si son más que las contratadas: conviene vigilarla). «Viendo ahora»: las que el proveedor dice que están en uso en este momento. Se actualiza cada 30 minutos. Ordenadas por la que caduca antes.</p></div>';
 
-    // Clientes de Smart One: solo un resumen; la lista completa va en su propia página (otra pestaña)
-    $cl = $db['clients'] ?? [];
-    if ($cl) {
-        $exps = array_filter(array_map(fn($c) => (int)($c['acc']['exp'] ?? 0), $cl));
-        $soon = count(array_filter($exps, fn($x) => $x - time() < 30 * 86400));
-        $bad = count(array_filter($cl, fn($c) => !empty($c['accErr']) || (int)($c['soExp'] ?? -1) === 0));
-        $next = $exps ? min($exps) : 0;
-        echo '<div class="panel" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
-            . '<div><h2 style="margin:0 0 4px">Clientes Smart One</h2><div class="small">' . count($cl) . ' clientes'
-            . ($soon ? ' · <span style="color:var(--warn)">' . $soon . ' renuevan este mes</span>' : '')
-            . ($bad ? ' · <span style="color:var(--bad)">' . $bad . ' con avisos</span>' : '')
-            . ($next ? ' · próxima renovación el ' . date('d/m/Y', $next) : '') . '</div></div>'
-            . '<a class="btn pri" target="_blank" rel="noopener" href="' . h(link_for('clients')) . '">Abrir clientes ↗</a></div>';
-    } else {
-        echo '<div class="panel" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
-            . '<div><h2 style="margin:0 0 4px">Clientes Smart One</h2><div class="small muted">Lleva aquí las renovaciones de los clientes que gestionas en Smart One.</div></div>'
-            . '<a class="btn" target="_blank" rel="noopener" href="' . h(link_for('clients')) . '">Abrir ↗</a></div>';
-    }
-
+    echo '</section><section class="pg" data-pg="msg">';
     // Avisos al móvil (ntfy)
     $topic = ntfy_topic();
-    echo '<details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">📱 Avisos al móvil</h2><span class="muted small">tocar para configurar</span></summary>'
+    echo '<details open class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">📱 Avisos al móvil</h2><span class="muted small">tocar para configurar</span></summary>'
         . '<ol class="small" style="line-height:1.7;margin:10px 0;padding-left:20px">'
         . '<li>Instala la app gratuita <b>ntfy</b> (Google Play o App Store).</li>'
         . '<li>Pulsa <b>+</b> (Suscribirse a un tema) y escribe exactamente: <b class="mono" style="user-select:all">' . h($topic) . '</b> (deja el servidor por defecto, ntfy.sh).</li>'
@@ -738,9 +737,10 @@ textarea:focus,input:focus{border-color:var(--acc)}
     }
     echo '</div>';
 
+    echo '</section><section class="pg" data-pg="log">';
     // Actividad reciente
     $log = array_reverse($db['log'] ?? []);
-    echo '<details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center">'
+    echo '<details open class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center">'
         . '<h2 style="margin:0">Actividad reciente</h2><span class="muted small">' . count($log) . ' sucesos · tocar para ver</span></summary>'
         . ($log ? '<div style="margin-top:10px;max-height:340px;overflow:auto">' . implode('', array_map(fn($e) => '<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px">'
             . '<span style="width:22px;text-align:center">' . h($e[1]) . '</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">' . h($e[2]) . '</span>'
@@ -748,6 +748,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             : '<p class="muted small">Aquí irán apareciendo aparatos nuevos, permisos, cambios de servidor y caídas.</p>')
         . '</details>';
 
+    echo '</section><section class="pg on" data-pg="dev">';
     // Aparatos
     echo '<div class="tools"><input type="search" id="q" placeholder="Buscar por nombre, usuario, servidor, ciudad, IP…">'
         . '<button class="chip on" data-f="all">Todos</button><button class="chip" data-f="on">En uso</button><button class="chip" data-f="play">Reproduciendo</button><button class="chip" data-f="pending">Esperando</button>'
@@ -917,6 +918,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
         echo '</div></div>';
     }
     echo '<p class="muted small" style="margin-top:20px">«En uso» = la app está abierta en ese aparato (avisa cada 4 minutos). «Reproduciendo» dice qué está viendo (directo, película o serie, con su título). El servidor en uso y estos avisos llegan desde la última versión de cada app; los aparatos sin actualizar solo avisan al abrir la app.</p>';
+    echo '</section>';
     echo '<script>
 (function(){var f="all",q="";var devs=[].slice.call(document.querySelectorAll(".dev"));
 function apply(){devs.forEach(function(d){var okF=f==="all"||(" "+d.dataset.f+" ").indexOf(" "+f+" ")>=0;var okQ=!q||d.dataset.s.indexOf(q)>=0;d.style.display=okF&&okQ?"":"none"});
@@ -924,6 +926,10 @@ document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c
 document.getElementById("q").addEventListener("input",function(e){q=e.target.value.toLowerCase().trim();apply()});
 document.querySelectorAll(".chip,.kpi[data-f],.ucard").forEach(function(c){c.addEventListener("click",function(){f=(f===c.dataset.f&&c.classList.contains("ucard"))?"all":c.dataset.f;apply();document.querySelectorAll(".ucard").forEach(function(u){u.classList.toggle("on",u.dataset.f===f)});if(c.classList.contains("ucard"))document.getElementById("q").scrollIntoView({behavior:"smooth"})})});
 if(devs.length===1)devs[0].classList.add("open");
+function showPg(n){document.querySelectorAll(".pgnav button").forEach(function(x){x.classList.toggle("on",x.dataset.pg===n)});document.querySelectorAll(".pg").forEach(function(x){x.classList.toggle("on",x.dataset.pg===n)});try{localStorage.setItem("noirPg",n)}catch(e){}}
+document.querySelectorAll(".pgnav button").forEach(function(x){x.addEventListener("click",function(){showPg(x.dataset.pg)})});
+document.querySelectorAll(".kpi[data-f],.ucard").forEach(function(x){x.addEventListener("click",function(){showPg("dev")})});
+try{var lp=localStorage.getItem("noirPg");if(lp&&[].some.call(document.querySelectorAll(".pg"),function(x){return x.dataset.pg===lp}))showPg(lp)}catch(e){}
 (function(){var b=document.getElementById("theme");function upd(){var l=document.documentElement.dataset.theme==="light";b.textContent=l?"🌙 Modo oscuro":"☀️ Modo claro"}upd();b.onclick=function(){var n=document.documentElement.dataset.theme==="light"?"dark":"light";document.documentElement.dataset.theme=n;try{localStorage.setItem("noirTheme",n)}catch(e){}upd()}})();
 document.querySelectorAll(".det .tab").forEach(function(b){b.addEventListener("click",function(){var det=b.closest(".det");det.querySelectorAll(".tab").forEach(function(x){x.classList.toggle("on",x===b)});det.querySelectorAll(".pane").forEach(function(p){p.classList.toggle("on",p.dataset.p===b.dataset.t)})})});})();
 </script></div></body></html>';
