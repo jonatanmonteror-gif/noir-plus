@@ -522,11 +522,9 @@ table tr.crow:hover td{background:var(--card2)}
             $notes = array_unique(array_filter(array_map(fn($i) => $i['notes'] ?? '', $it)));
             $search = strtolower($g['name'] . ' ' . $g['user'] . ' ' . implode(' ', array_map(fn($i) => ($i['name'] ?? '') . ' ' . ($i['device'] ?? '') . ' ' . ($i['mac'] ?? '') . ' ' . ($i['phone'] ?? '') . ' ' . ($i['notes'] ?? ''), $it)) . ' ' . implode(' ', array_map(fn($k) => $apps[$k][0] ?? '', $g['apps'])));
             if ($one) $devCell = h($one['device'] ?? '') . (!empty($one['mac']) ? '<div class="muted small mono">' . h($one['mac']) . '</div>' : '') . (!empty($one['online']) ? ' <span style="color:var(--ok)" class="small">● en línea</span>' : '');
-            else $devCell = '<a href="#" class="tg" data-g="g' . $gi . '" style="color:var(--blue);text-decoration:none;font-weight:600">▸ ' . count($it) . ' aparatos</a><div class="muted small">' . h(implode(' · ', array_filter(array_map(fn($i) => trim(($i['device'] ?? '') . (!empty($i['name']) ? ' (' . $i['name'] . ')' : '')), $it)))) . '</div>';
+            else $devCell = '<a href="#" class="tg" data-g="g' . $gi . '" style="color:var(--blue);text-decoration:none;font-weight:600">▸ ' . count($it) . ' aparatos</a>';
             echo '<tr class="crow" data-app="' . h(implode(' ', $g['apps'])) . '" data-g="g' . $gi . '" data-s="' . h($search) . '" style="border-top:1px solid var(--line)">'
-                . '<td style="padding:8px">' . (count($g['names']) > 1
-                    ? '<select class="msel" data-k="' . h($g['key']) . '" title="Elige qué nombre sale como usuario">' . implode('', array_map(fn($n) => '<option' . ($n === $g['name'] ? ' selected' : '') . '>' . h($n) . '</option>', $g['names'])) . '</select>'
-                    : '<b>' . h($g['name']) . '</b>') . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '')
+                . '<td style="padding:8px"><b>' . h($g['name']) . '</b>' . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '')
                 . '<div class="muted small mono">' . h($g['user']) . '</div>'
                 . implode('', array_map(fn($p) => '<div class="small"><a style="color:var(--blue)" href="tel:' . h(preg_replace('/[^0-9+]/', '', $p)) . '">📞 ' . h($p) . '</a></div>', $phones))
                 . ($notes ? '<div class="muted small" style="max-width:240px">' . h(implode(' · ', $notes)) . '</div>' : '') . '</td>'
@@ -535,7 +533,9 @@ table tr.crow:hover td{background:var(--card2)}
                 . '<td style="padding:8px">' . $exp . ($a ? '<div class="muted small">' . h($a['st']) . ' · ' . ago((int)$a['at']) . '</div>' : '') . '</td>'
                 . '<td style="padding:8px">' . ($a && $a['max'] ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</td>'
                 . '<td style="padding:8px">' . ($one ? $soTxt($one) : '<span class="muted small">por aparato</span>') . '</td>'
-                . '<td style="padding:8px;text-align:right;white-space:nowrap">' . ($one ? $actions($one) : '') . '</td></tr>';
+                . '<td style="padding:8px;text-align:right;white-space:nowrap">' . ($one ? $actions($one)
+                    : '<a class="muted small" href="#" onclick=\'editL(' . h(json_encode([$g['key'], $g['names'], $g['name']], JSON_UNESCAPED_UNICODE)) . ');return false\'>editar</a>'
+                    . ' · <a class="muted small" href="#" onclick=\'delL(' . h(json_encode([$g['key'], $g['name'], count(array_filter($it, fn($i) => empty($i['auto'])))], JSON_UNESCAPED_UNICODE)) . ');return false\'>quitar</a>') . '</td></tr>';
             if (!$one) foreach ($it as $i)
                 echo '<tr class="sub" data-p="g' . $gi . '" style="display:none;background:var(--card2)">'
                     . '<td style="padding:6px 8px 6px 26px"><span class="muted">↳</span> ' . h(($i['name'] ?? '') ?: '—') . (($i['price'] ?? '') !== '' ? ' <span class="muted small">· ' . h(str_replace('.', ',', $i['price'])) . ' €</span>' : '') . '</td>'
@@ -547,7 +547,12 @@ table tr.crow:hover td{background:var(--card2)}
         echo '</table></div><p class="muted small" style="margin:8px 0 0">Una fila por lista del proveedor; si está puesta en varios aparatos, pulsa «▸ aparatos» para verlos. Se comprueban solas cada 6 horas y te aviso 7 días antes y el mismo día de que caduque la cuenta. Los aparatos con Noir+ («auto») salen solos.</p>';
     } else echo '<p class="muted" style="margin:12px 0 0">Todavía no hay listas. Pulsa «➕ Añadir aparato».</p>';
     echo '</div>';
-    echo '<form id="lform" method="post" action="' . h(link_for('lname')) . '" style="display:none"><input name="key"><input name="name"></form>';
+    echo '<div class="panel" id="lpanel" style="display:none;margin-bottom:16px"><h2 style="margin-bottom:10px">Editar lista</h2>'
+        . '<form id="lform" method="post" action="' . h(link_for('lname')) . '" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><input type="hidden" name="key">'
+        . '<label class="small muted" style="flex:1;min-width:220px">Nombre que sale como usuario<select name="name" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:14px;font-family:inherit;width:100%"></select></label>'
+        . '<button type="button" class="btn" onclick="document.getElementById(\'lpanel\').style.display=\'none\'">Cancelar</button><button class="btn pri">Guardar</button></form>'
+        . '<p class="muted small" style="margin:8px 0 0">Para cambiar los datos de cada aparato, despliega «▸ aparatos» y pulsa «editar» en el que quieras.</p></div>';
+    echo '<form id="ldform" method="post" action="' . h(link_for('ldel')) . '" style="display:none"><input name="key"></form>';
 
     // Formulario de añadir / editar
     $in = 'style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit;width:100%"';
@@ -576,7 +581,8 @@ function editC(c){var F=document.querySelector("#cform form");F.reset();for(var 
 document.querySelector("#cform form").addEventListener("submit",function(e){var F=this,v=F.elements.renew.value.trim();F.elements.renew_ok.value="";if(v===RN0)return;
 var who=F.elements.name.value||"este aparato",txt=v===""?"quitar la fecha puesta a mano (se usará la del proveedor)":"poner la renovación el "+v+(RN0?" (antes "+RN0+")":"");
 if(!confirm("¿Seguro que quieres "+txt+" para "+who+"?")||!confirm("Segunda confirmación: vas a cambiar la fecha de renovación de "+who+". ¿Confirmas?")){e.preventDefault();return}F.elements.renew_ok.value="1"});
-document.querySelectorAll(".msel").forEach(function(s){s.onchange=function(){var F=document.getElementById("lform");F.elements.key.value=s.dataset.k;F.elements.name.value=s.value;F.submit()}});
+function editL(x){var F=document.getElementById("lform"),S=F.elements.name;F.elements.key.value=x[0];S.innerHTML="";x[1].forEach(function(n){var o=document.createElement("option");o.textContent=n;o.value=n;if(n===x[2])o.selected=true;S.appendChild(o)});var P=document.getElementById("lpanel");P.style.display="block";P.scrollIntoView({behavior:"smooth"})}
+function delL(x){if(!confirm("¿Quitar la lista de «"+x[1]+"» y sus "+x[2]+" aparatos guardados? Los de Noir+ seguirán saliendo solos mientras usen la lista."))return;var F=document.getElementById("ldform");F.elements.key.value=x[0];F.submit()}
 var OPEN={};document.querySelectorAll(".tg").forEach(function(a){a.onclick=function(){var g=a.dataset.g;OPEN[g]=!OPEN[g];a.textContent=a.textContent.replace(/^[▸▾]/,OPEN[g]?"▾":"▸");document.querySelectorAll(\'.sub[data-p="\'+g+\'"]\').forEach(function(r){r.style.display=OPEN[g]?"":"none"});return false}});
 (function(){var app="all",q="";var rows=[].slice.call(document.querySelectorAll(".crow"));function ap(){rows.forEach(function(r){var v=(app==="all"||(" "+r.dataset.app+" ").indexOf(" "+app+" ")>=0)&&(!q||r.dataset.s.indexOf(q)>=0);r.style.display=v?"":"none";document.querySelectorAll(\'.sub[data-p="\'+r.dataset.g+\'"]\').forEach(function(s){s.style.display=v&&OPEN[r.dataset.g]?"":"none"})});document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c.dataset.app===app)})}
 document.querySelectorAll(".chip").forEach(function(c){c.onclick=function(){app=c.dataset.app;ap()}});var s=document.getElementById("cq");if(s)s.oninput=function(){q=s.value.toLowerCase().trim();ap()}})();
@@ -1054,7 +1060,7 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients', 'cadd', 'lname'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients', 'cadd', 'lname', 'ldel'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if ($a === 'cimport') {
         // Una línea por tele: nombre ⇥ MAC ⇥ aparato ⇥ Smart One (Lifetime / fecha / Expired) ⇥ servidor ⇥ usuario ⇥ contraseña
@@ -1129,10 +1135,21 @@ if (isset($_GET['a'])) {
         // Nombre de una lista (la misma cuenta del proveedor puesta en varios aparatos)
         $key = (string)($_POST['key'] ?? '');
         $nm = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 60);
-        if (!preg_match('/^u:[^\s]{1,80}$/u', $key)) $msg = '⚠️ Lista no válida.';
+        if (!preg_match('/^u:\S{1,80}$/u', $key)) $msg = '⚠️ Lista no válida.';
         else $msg = with_db($file, function (&$db) use ($key, $nm) {
             if ($nm === '') unset($db['lists'][$key]); else $db['lists'][$key]['name'] = $nm;
             return $nm === '' ? '✅ La lista vuelve a su nombre automático.' : '✅ Ahora el usuario de esta lista es «' . h($nm) . '».';
+        });
+    } elseif ($a === 'ldel') {
+        // Quitar una lista entera: todos los aparatos guardados con esa cuenta del proveedor
+        $key = (string)($_POST['key'] ?? '');
+        if (!preg_match('/^u:\S{1,80}$/u', $key)) $msg = '⚠️ Lista no válida.';
+        else $msg = with_db($file, function (&$db) use ($key) {
+            $n = 0;
+            foreach ($db['clients'] ?? [] as $cid => $c) if (!empty($c['user']) && 'u:' . strtolower($c['user']) === $key) { unset($db['clients'][$cid]); $n++; }
+            unset($db['lists'][$key]);
+            log_event($db, '🗑', 'Lista quitada (' . $n . ' aparatos)');
+            return '🗑 Lista quitada (' . $n . ' aparatos).';
         });
     } elseif ($a === 'cdel') {
         $msg = with_db($file, function (&$db) use ($dev) {
@@ -1285,7 +1302,7 @@ if (isset($_GET['a'])) {
     // Tras una acción se vuelve a la lista (así recargar la página no repite la acción)
     if ($a !== 'list' && $a !== 'clients') {
         with_db($file, function (&$db) use ($msg) { $db['flash'] = ['m' => $msg, 't' => time()]; });
-        header('Location: ' . link_for(in_array($a, ['cimport', 'ccheck', 'cdel', 'cadd', 'lname'], true) ? 'clients' : 'list'), true, 303);
+        header('Location: ' . link_for(in_array($a, ['cimport', 'ccheck', 'cdel', 'cadd', 'lname', 'ldel'], true) ? 'clients' : 'list'), true, 303);
         exit;
     }
     $flash = with_db($file, function (&$db) {
