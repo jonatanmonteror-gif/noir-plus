@@ -511,7 +511,10 @@ table tr.crow:hover td{background:var(--card2)}
 
     // Ganancias: de cada lista con precio, el proveedor se lleva su parte y el resto es tu comisión; con eso se paga tu propia lista
     $cost = (float)($db['money']['cost'] ?? 100);
-    $mine = (float)($db['money']['mine'] ?? 80);
+    $mine0 = (float)($db['money']['mine'] ?? 80);           // tu lista con 1 aparato
+    $extra = (float)($db['money']['extra'] ?? 60);          // cada aparato de más en tu lista
+    $mDev = max(1, (int)($db['money']['dev'] ?? 1));        // aparatos de tu lista
+    $mine = $mine0 + ($mDev - 1) * $extra;
     $eur = fn($x) => str_replace('.', ',', (string)round($x, 2)) . ' €';
     $paid = array_filter($G, fn($g) => ($g['price'] ?? 0) > 0);
     $tot = array_sum(array_map(fn($g) => $g['price'], $paid));
@@ -530,10 +533,12 @@ table tr.crow:hover td{background:var(--card2)}
     echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>💶 Ganancias del año</h2>'
         . '<details style="position:relative"><summary class="muted small" style="cursor:pointer">⚙️ Ajustar importes</summary><form method="post" action="' . h(link_for('money')) . '" style="position:absolute;right:0;top:24px;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;width:250px">'
         . '<label class="small muted">Coste por lista (€)<input name="cost" value="' . h($cost) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
-        . '<label class="small muted">Lo que cuesta tu lista (€)<input name="mine" value="' . h($mine) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label><button class="btn pri">Guardar</button></form></details></div>'
+        . '<label class="small muted">Lo que cuesta tu lista (€)<input name="mine" value="' . h($mine0) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
+        . '<label class="small muted">Cada dispositivo de más (€)<input name="extra" value="' . h($extra) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
+        . '<label class="small muted">Dispositivos en tu lista<input name="dev" type="number" min="1" max="10" value="' . $mDev . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label><button class="btn pri">Guardar</button></form></details></div>'
         . '<div class="kpis" style="margin:12px 0 10px"><div class="kpi"><span class="muted small">Listas que pagan</span><b>' . count($paid) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Te queda</span><b style="color:var(--ok)">' . $eur($com) . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Tu lista (' . $eur($mine) . ')</span><b style="color:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '">' . ($com >= $mine ? 'Cubierta · sobran ' . $eur($com - $mine) : 'Faltan ' . $eur($mine - $com)) . '</b>'
+        . '<div class="kpi"><span class="muted small">Tu lista (' . $eur($mine) . ($mDev > 1 ? ' · ' . $mDev . ' dispositivos' : '') . ')</span><b style="color:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '">' . ($com >= $mine ? 'Cubierta · sobran ' . $eur($com - $mine) : 'Faltan ' . $eur($mine - $com)) . '</b>'
         . '<div style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:' . $pct . '%;background:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '"></div></div></div></div>'
         . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">';
     foreach ($Q as $i => $q)
@@ -1200,7 +1205,9 @@ if (isset($_GET['a'])) {
     } elseif ($a === 'money') {
         $cost = (float)str_replace(',', '.', (string)($_POST['cost'] ?? '100'));
         $mine = (float)str_replace(',', '.', (string)($_POST['mine'] ?? '80'));
-        $msg = with_db($file, function (&$db) use ($cost, $mine) { $db['money'] = ['cost' => max(0, $cost), 'mine' => max(0, $mine)]; return '✅ Importes guardados.'; });
+        $extra = (float)str_replace(',', '.', (string)($_POST['extra'] ?? '60'));
+        $dev = max(1, min(10, (int)($_POST['dev'] ?? 1)));
+        $msg = with_db($file, function (&$db) use ($cost, $mine, $extra, $dev) { $db['money'] = ['cost' => max(0, $cost), 'mine' => max(0, $mine), 'extra' => max(0, $extra), 'dev' => $dev]; return '✅ Importes guardados.'; });
     } elseif ($a === 'ldel') {
         // Quitar una lista entera: todos los aparatos guardados con esa cuenta del proveedor
         $key = (string)($_POST['key'] ?? '');
