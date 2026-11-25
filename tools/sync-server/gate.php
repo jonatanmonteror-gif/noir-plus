@@ -455,12 +455,15 @@ table tr:hover td{background:var(--card2)}
             else $exp = !empty($c['accErr']) ? '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:260px">' . h($c['accWhy'] ?? '') . '</div>' : '<span class="muted">Sin comprobar</span>';
             $so = (int)($c['soExp'] ?? 0);
             $soTxt = $so === -1 ? '<span class="muted">De por vida</span>' : ($so === 0 ? '<span style="color:var(--bad)">Caducada</span>' : '<span style="color:' . $col($daysTo($so)) . '">' . date('d/m/Y', $so) . '</span>');
-            echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px"><b>' . h($c['name'] ?: '—') . '</b><div class="muted small mono">' . h($c['user'] ?? '') . '</div></td>'
+            echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px"><b>' . h($c['name'] ?: '—') . '</b>' . (($c['price'] ?? '') !== '' ? ' <span class="muted small">· ' . h(str_replace('.', ',', $c['price'])) . ' €</span>' : '')
+                . '<div class="muted small mono">' . h($c['user'] ?? '') . '</div>'
+                . (!empty($c['phone']) ? '<div class="small"><a style="color:var(--blue)" href="tel:' . h(preg_replace('/[^0-9+]/', '', $c['phone'])) . '">📞 ' . h($c['phone']) . '</a></div>' : '')
+                . (!empty($c['notes']) ? '<div class="muted small" style="max-width:240px">' . h($c['notes']) . '</div>' : '') . '</td>'
                 . '<td style="padding:8px">' . h($c['device'] ?? '') . '<div class="muted small mono">' . h($c['mac']) . '</div></td>'
                 . '<td style="padding:8px">' . $exp . ($a ? '<div class="muted small">' . h($a['st']) . ' · ' . ago((int)$a['at']) . '</div>' : '') . '</td>'
                 . '<td style="padding:8px">' . ($a && $a['max'] ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</td>'
                 . '<td style="padding:8px">' . $soTxt . '</td>'
-                . '<td style="padding:8px;text-align:right;white-space:nowrap"><a class="muted small" href="#" onclick="editC(' . h(json_encode($c['name'] ?? '')) . ',' . h(json_encode($c['mac'])) . ',' . h(json_encode($c['device'] ?? '')) . ',' . h(json_encode($so > 0 ? date('d/m/Y', $so) : '')) . ');return false">editar</a> · <a class="muted small" href="' . h(link_for('cdel', $cid)) . '" onclick="return confirm(\'¿Quitar este cliente del panel? (No se toca nada en Smart One)\')">quitar</a></td></tr>';
+                . '<td style="padding:8px;text-align:right;white-space:nowrap"><a class="muted small" href="#" onclick="editC(' . h(json_encode($c['name'] ?? '')) . ',' . h(json_encode($c['mac'])) . ',' . h(json_encode($c['device'] ?? '')) . ',' . h(json_encode($so > 0 ? date('d/m/Y', $so) : '')) . ',' . h(json_encode($c['phone'] ?? '')) . ',' . h(json_encode($c['price'] ?? '')) . ',' . h(json_encode($c['notes'] ?? '')) . ');return false">editar</a> · <a class="muted small" href="' . h(link_for('cdel', $cid)) . '" onclick="return confirm(\'¿Quitar este cliente del panel? (No se toca nada en Smart One)\')">quitar</a></td></tr>';
         }
         echo '</table></div><p class="muted small" style="margin:8px 0 0">Se comprueban solos cada 6 horas. Te aviso 7 días antes y el mismo día de que caduque la cuenta, y 14 días antes de que caduque Smart One. Ordenados por quién caduca antes.</p>';
     }
@@ -470,9 +473,12 @@ table tr:hover td{background:var(--card2)}
         . '<input name="mac" required placeholder="MAC (AA:BB:CC:DD:EE:FF)" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px monospace">'
         . '<input name="device" placeholder="Tele (p. ej. Samsung 2024)" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit">'
         . '<input name="so" placeholder="Smart One hasta (27/01/2027) o vacío = de por vida" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit">'
+        . '<input name="phone" placeholder="Teléfono (opcional)" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit">'
+        . '<input name="price" placeholder="Precio de la renovación en € (opcional)" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit">'
+        . '<input name="notes" placeholder="Notas (opcional)" style="grid-column:1/-1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit">'
         . '<textarea name="link" rows="2" placeholder="Enlace M3U de su cuenta del proveedor (opcional; si lo dejas vacío se mantiene la que tenga)" style="grid-column:1/-1"></textarea>'
         . '<div style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si la MAC ya existe, se actualiza.</span><button class="btn pri">Guardar cliente</button></div></form></details>'
-        . '<script>function editC(n,m,d,s){var f=document.getElementById("cform");f.open=true;var F=f.querySelector("form");F.name.value=n;F.mac.value=m;F.device.value=d;F.so.value=s;F.scrollIntoView({behavior:"smooth"});F.name.focus()}</script>';
+        . '<script>function editC(n,m,d,s,ph,pr,no){var f=document.getElementById("cform");f.open=true;var F=f.querySelector("form");F.elements.name.value=n;F.mac.value=m;F.device.value=d;F.so.value=s;F.phone.value=ph||"";F.price.value=pr||"";F.notes.value=no||"";F.scrollIntoView({behavior:"smooth"});F.elements.name.focus()}</script>';
     echo '<details style="margin-top:12px"' . ($cl ? '' : ' open') . '><summary class="small" style="cursor:pointer;color:var(--sub)">📥 Importar o actualizar desde Smart One</summary>'
         . '<form method="post" action="' . h(link_for('cimport')) . '" style="margin-top:8px"><textarea name="data" rows="4" placeholder="Pega aquí la lista copiada de Smart One"></textarea>'
         . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si una tele ya estaba, se actualiza. Las contraseñas solo se guardan en tu servidor.</span><button class="btn pri">Importar</button></div></form></details></div>';
@@ -986,6 +992,10 @@ if (isset($_GET['a'])) {
                 $c['name'] = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 60) ?: ($c['name'] ?? '');
                 $c['device'] = mb_substr(trim(strip_tags((string)($_POST['device'] ?? ''))), 0, 40) ?: ($c['device'] ?? '');
                 $c['soExp'] = $so;
+                $c['phone'] = mb_substr(trim(strip_tags((string)($_POST['phone'] ?? ''))), 0, 30);
+                $c['notes'] = mb_substr(trim(strip_tags((string)($_POST['notes'] ?? ''))), 0, 200);
+                $pr = str_replace(',', '.', trim((string)($_POST['price'] ?? '')));
+                $c['price'] = $pr === '' ? '' : (string)round((float)$pr, 2);
                 if ($acc) { $c['server'] = strtolower($acc[0]); $c['user'] = $acc[1]; $c['pass'] = $acc[2]; unset($c['acc'], $c['accErr'], $c['accWhy']); }
                 $db['clients'][$cid] = $c;
                 log_event($db, '👤', 'Cliente guardado: ' . ($c['name'] ?: $mac));
