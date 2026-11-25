@@ -34,7 +34,7 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function geo(string $ip): array {
     if ($ip === '' || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return [];
     $ctx = stream_context_create(['http' => ['timeout' => 4]]);
-    $j = @file_get_contents('http://ip-api.com/json/' . rawurlencode($ip) . '?fields=status,country,regionName,city,isp,org,hosting,mobile&lang=es', false, $ctx);
+    $j = @file_get_contents('http://ip-api.com/json/' . rawurlencode($ip) . '?fields=status,country,countryCode,regionName,city,isp,org,hosting,mobile&lang=es', false, $ctx);
     $g = $j ? json_decode($j, true) : null;
     if (!is_array($g) || ($g['status'] ?? '') !== 'success') return [];
     unset($g['status']);
@@ -159,10 +159,41 @@ function q_grade(array $q): string {
     return 'buena';
 }
 
+/**
+ * Aviso al móvil con la app ntfy (gratis): el panel tiene su canal secreto. [$actions] = [[texto, enlace], …]
+ * son botones del aviso (p. ej. Permitir / Bloquear) que abren el enlace firmado del panel.
+ */
+function push_admin(string $title, string $message, array $actions = [], int $priority = 4, array $tags = []): void {
+    $topic = ntfy_topic();
+    $body = ['topic' => $topic, 'title' => $title, 'message' => $message, 'priority' => $priority, 'tags' => $tags,
+        'click' => link_for('list'),
+        'actions' => array_map(fn($a) => ['action' => 'view', 'label' => $a[0], 'url' => $a[1], 'clear' => true], array_slice($actions, 0, 3))];
+    $ctx = stream_context_create(['http' => ['method' => 'POST', 'timeout' => 5, 'ignore_errors' => true,
+        'header' => "Content-Type: application/json\r\n", 'content' => json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]]);
+    @file_get_contents('https://ntfy.sh/', false, $ctx);
+}
+
+/** Canal secreto de ntfy (se crea la primera vez y solo vive en tu servidor). */
+function ntfy_topic(): string {
+    global $file;
+    static $tp = null;
+    if ($tp) return $tp;
+    $tp = with_db($file, function (&$db) {
+        if (empty($db['ntfy'])) $db['ntfy'] = 'noirplus-' . bin2hex(random_bytes(10));
+        return $db['ntfy'];
+    });
+    return $tp;
+}
+
+register_shutdown_function(function () {
+    foreach ($GLOBALS['pendingPush'] ?? [] as [$s, $m]) push_admin($s, mb_substr($m, 0, 300), [], 4, ['warning']);
+});
+
 /** Correo de aviso, como mucho uno por [$key] cada [$every] segundos. */
 function alert_admin(array &$db, string $key, int $every, string $subject, string $html): void {
     if (time() - (int)($db['alerts'][$key] ?? 0) < $every) return;
     $db['alerts'][$key] = time();
+    $GLOBALS['pendingPush'][] = [$subject, trim(html_entity_decode(strip_tags($html)))];
     mail_admin('Noir+ · ' . $subject, '<div style="font:15px sans-serif">' . $html . '<p><a href="' . h(link_for('list')) . '">Abrir el panel</a></p></div>');
 }
 
@@ -522,6 +553,16 @@ textarea:focus,input:focus{border-color:var(--acc)}
     if ($accs) echo '</table></div>';
     echo '<p class="muted small" style="margin:8px 0 0">«Conexiones a la vez»: las que se están usando ahora mismo / las contratadas; debajo, cuántos aparatos tienen esa cuenta (en naranja si son más que las contratadas: conviene vigilarla). «Viendo ahora»: las que el proveedor dice que están en uso en este momento. Se actualiza cada 30 minutos. Ordenadas por la que caduca antes.</p></div>';
 
+    // Avisos al móvil (ntfy)
+    $topic = ntfy_topic();
+    echo '<details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">📱 Avisos al móvil</h2><span class="muted small">tocar para configurar</span></summary>'
+        . '<ol class="small" style="line-height:1.7;margin:10px 0;padding-left:20px">'
+        . '<li>Instala la app gratuita <b>ntfy</b> (Google Play o App Store).</li>'
+        . '<li>Pulsa <b>+</b> (Suscribirse a un tema) y escribe exactamente: <b class="mono" style="user-select:all">' . h($topic) . '</b> (deja el servidor por defecto, ntfy.sh).</li>'
+        . '<li>Pulsa el botón de abajo para probarlo.</li></ol>'
+        . '<p class="small muted" style="margin:0 0 10px">Te avisa de aparatos nuevos (con botones Permitir / Bloquear), de los bloqueados por ser de fuera de España, de caídas de servidores, de cortes y de cuentas a punto de caducar. El nombre del canal es tu clave: no lo compartas.</p>'
+        . '<a class="btn pri" href="' . h(link_for('ntfytest')) . '">Enviar aviso de prueba</a></details>';
+
     // Mensajes a los usuarios
     $msgs = array_reverse($db['msgs'] ?? []);
     $toOpts = '<option value="all">Todos los aparatos</option>';
@@ -578,7 +619,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0">'
             // Arriba el usuario (si tiene); debajo, el aparato que está usando
             . '<div class="name">' . ($owner !== '' ? '👤 ' . h($users[$owner]['name']) : h($name))
-            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . (!empty($d['forceServer']) ? '<span class="tag">📌 servidor fijado</span>' : '') . '</div>'
+            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . (!empty($d['forceServer']) ? '<span class="tag">📌 servidor fijado</span>' : '') . (!empty($d['autoBlocked']) && $status === 'blocked' ? '<span class="tag" style="background:#2a1212;color:var(--bad)">🌍 fuera de España</span>' : '') . '</div>'
             . '<div class="muted small">' . ($owner !== '' ? '<span style="color:var(--tx)">' . h($name) . '</span> · ' : '')
             . h($kindTxt) . ($label !== '' && $owner === '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
             . '<div class="c-st"><span class="badge ' . $stCls . '">' . $stTxt . '</span></div>'
@@ -750,9 +791,12 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a === 'srvset') {
+    if ($a === 'ntfytest') {
+        push_admin('Prueba de Noir+', 'Si ves esto, los avisos al móvil funcionan. 👍', [['Abrir el panel', link_for('list')]], 3, ['white_check_mark']);
+        $msg = '📱 Aviso de prueba enviado. Si tienes ntfy suscrito al canal, te tiene que haber llegado.';
+    } elseif ($a === 'srvset') {
         $want = strtolower(trim((string)($_POST['server'] ?? '')));
         $msg = with_db($file, function (&$db) use ($dev, $want) {
             if (!isset($db['devices'][$dev])) return 'Ese aparato ya no está en la lista.';
@@ -996,6 +1040,11 @@ if (isset($_GET['api'])) {
     $isNew = $d === null;
     if ($isNew) { $d = ['status' => $legacy ? 'allowed' : 'pending', 'first' => time(), 'legacy' => $legacy]; log_event($db, '🆕', 'Aparato nuevo: ' . $name . ($legacy ? '' : ' (esperando permiso)')); }
     if (($d['ip'] ?? '') !== $ip || empty($d['geo'])) $d['geo'] = geo($ip);
+    // Aparato nuevo desde fuera de España: bloqueado de entrada (luego puedes permitirlo desde el panel)
+    if ($isNew && !$legacy && !empty($d['geo']['countryCode']) && $d['geo']['countryCode'] !== 'ES') {
+        $d['status'] = 'blocked'; $d['autoBlocked'] = true; $d['changed'] = time();
+        log_event($db, '🌍', 'Bloqueado solo por ser de fuera de España: ' . $name . ' (' . ($d['geo']['country'] ?? $d['geo']['countryCode']) . ')');
+    }
     $d['name'] = $name; $d['kind'] = $kind; $d['ver'] = $ver; $d['ip'] = $ip; $d['seen'] = time();
     if ($user !== '') $d['user'] = $user;
     $d['playing'] = $playing;
@@ -1053,7 +1102,17 @@ $pending = $isAdmin ? count(array_filter($db['devices'], fn($x) => ($x['status']
 
 if ($isNew) {
     $d = json_decode(file_get_contents($file), true)['devices'][$dev];
-    if ($status === 'pending') {
+    $place = implode(', ', array_filter([$d['geo']['city'] ?? '', $d['geo']['country'] ?? '']));
+    $net = ($d['geo']['isp'] ?? '') . (!empty($d['geo']['hosting']) ? ' · centro de datos' : (!empty($d['geo']['mobile']) ? ' · datos móviles' : ''));
+    if ($status === 'pending') push_admin('Aparato nuevo: ' . $name, "Pide permiso para usar Noir+.\n📍 " . ($place ?: 'ubicación desconocida') . ($net ? "\n🌐 " . $net : ''),
+        [['✅ Permitir', link_for('allow', $dev)], ['⛔ Bloquear', link_for('block', $dev)]], 4, ['new']);
+    elseif ($status === 'blocked') push_admin('Bloqueado (fuera de España): ' . $name, "Un aparato de fuera de España ha intentado entrar y se ha bloqueado solo.\n📍 " . ($place ?: '?') . ($net ? "\n🌐 " . $net : ''),
+        [['✅ Permitir igualmente', link_for('allow', $dev)]], 3, ['no_entry']);
+    if ($status === 'blocked') {
+        mail_admin('Noir+ · Bloqueado (fuera de España): ' . $name,
+            '<div style="font:15px sans-serif"><h2 style="font-weight:600">Aparato de fuera de España bloqueado</h2><p>Se ha bloqueado solo. Si es de confianza, permítelo.</p>' . device_card($dev, $d)
+            . button(link_for('allow', $dev), 'Permitir igualmente', '#2e7d32') . '<p><a href="' . h(link_for('list')) . '">Ver todos los aparatos</a></p></div>');
+    } elseif ($status === 'pending') {
         mail_admin('Noir+ · Alguien quiere usar la app: ' . $name,
             '<div style="font:15px sans-serif"><h2 style="font-weight:600">Un aparato nuevo pide permiso</h2>' . device_card($dev, $d)
             . button(link_for('allow', $dev), 'Permitir', '#2e7d32') . button(link_for('block', $dev), 'Bloquear', '#b3261e')
