@@ -529,11 +529,10 @@ table tr.crow:hover td{background:var(--card2)}
     $pct = $mine > 0 ? min(100, round($com / $mine * 100)) : 100;
     echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>💶 Ganancias del año</h2>'
         . '<details style="position:relative"><summary class="muted small" style="cursor:pointer">⚙️ Ajustar importes</summary><form method="post" action="' . h(link_for('money')) . '" style="position:absolute;right:0;top:24px;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;width:250px">'
-        . '<label class="small muted">El proveedor se lleva por lista (€)<input name="cost" value="' . h($cost) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
+        . '<label class="small muted">Coste por lista (€)<input name="cost" value="' . h($cost) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
         . '<label class="small muted">Lo que cuesta tu lista (€)<input name="mine" value="' . h($mine) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label><button class="btn pri">Guardar</button></form></details></div>'
         . '<div class="kpis" style="margin:12px 0 10px"><div class="kpi"><span class="muted small">Cobras (' . count($paid) . ' listas)</span><b>' . $eur($tot) . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Para el proveedor</span><b>' . $eur($tot - $com) . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Tu comisión</span><b style="color:var(--ok)">' . $eur($com) . '</b></div>'
+        . '<div class="kpi"><span class="muted small">Te queda</span><b style="color:var(--ok)">' . $eur($com) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Tu lista (' . $eur($mine) . ')</span><b style="color:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '">' . ($com >= $mine ? 'Cubierta · sobran ' . $eur($com - $mine) : 'Faltan ' . $eur($mine - $com)) . '</b>'
         . '<div style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:' . $pct . '%;background:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '"></div></div></div></div>'
         . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">';
@@ -541,7 +540,7 @@ table tr.crow:hover td{background:var(--card2)}
         echo '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="display:flex;justify-content:space-between"><b>' . $q['lbl'] . ($i === 0 ? ' <span class="muted small">(ahora)</span>' : '') . '</b><b style="color:var(--ok)">+' . $eur($q['com']) . '</b></div>'
             . '<div class="muted small">' . ($q['n'] ? $q['n'] . ($q['n'] === 1 ? ' renovación' : ' renovaciones') . ' · cobras ' . $eur($q['tot']) : 'Sin renovaciones') . '</div>'
             . ($q['who'] ? '<div class="small" style="margin-top:4px">' . h(implode(', ', $q['who'])) . '</div>' : '') . '</div>';
-    echo '</div><p class="muted small" style="margin:8px 0 0">Comisión = precio de la lista − ' . $eur($cost) . ' del proveedor. Las listas sin precio o a 0 € no cuentan. Las caducadas o sin fecha cuentan en el trimestre actual.</p></div>';
+    echo '</div><p class="muted small" style="margin:8px 0 0">Las listas sin precio o a 0 € no cuentan. Las caducadas o sin fecha cuentan en el trimestre actual.</p></div>';
 
     echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
         . '<div class="chips"><button class="chip on" data-app="all">Todas <b>' . count($G) . '</b></button>';
@@ -577,7 +576,7 @@ table tr.crow:hover td{background:var(--card2)}
             else $devCell = '<a href="#" class="tg" data-g="g' . $gi . '" style="color:var(--blue);text-decoration:none;font-weight:600">▸ ' . count($it) . ' aparatos</a>';
             $stt = $g['ren'] > 0 ? ($g['ren'] < time() ? 'exp' : ($g['ren'] - time() <= 7 * 86400 ? 'week' : ($g['ren'] - time() <= 30 * 86400 ? 'month' : 'ok'))) : ($a ? 'ok' : (isset($g['accWhy']) ? 'err' : 'none'));
             echo '<tr class="crow" data-app="' . h(implode(' ', $g['apps'])) . '" data-g="g' . $gi . '" data-s="' . h($search) . '" data-st="' . $stt . '" data-ren="' . (int)$g['ren'] . '" data-name="' . h(mb_strtolower($g['name'])) . '" data-price="' . (float)($g['price'] ?? 0) . '" data-n="' . count($it) . '" data-act="' . (int)($a['act'] ?? 0) . '" style="border-top:1px solid var(--line)">'
-                . '<td style="padding:8px"><b>' . h($g['name']) . '</b>' . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' . ($g['price'] > $cost ? ' <span class="small" style="color:var(--ok)">+' . h(str_replace('.', ',', (string)($g['price'] - $cost))) . '</span>' : '') : '')
+                . '<td style="padding:8px"><b>' . h($g['name']) . '</b>' . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '')
                 . '<div class="muted small mono">' . h($g['user']) . '</div>'
                 . implode('', array_map(fn($p) => '<div class="small"><a style="color:var(--blue)" href="tel:' . h(preg_replace('/[^0-9+]/', '', $p)) . '">📞 ' . h($p) . '</a></div>', $phones))
                 . ($notes ? '<div class="muted small" style="max-width:240px">' . h(implode(' · ', $notes)) . '</div>' : '') . '</td>'
