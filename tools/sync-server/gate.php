@@ -465,8 +465,10 @@ table tr.crow:hover td{background:var(--card2)}
     }
     foreach ($G as $k => &$g) {
         $g['ren'] = client_renew(['renew' => $g['renew'] ?? 0, 'acc' => $g['acc'] ?? null]);
-        $names = array_values(array_unique(array_filter(array_map(fn($i) => trim((string)($i['name'] ?? '')), $g['items']))));
-        $g['name'] = trim((string)($db['lists'][$k]['name'] ?? '')) ?: ($names ? implode(' · ', $names) : ($g['user'] ?: 'Sin nombre'));
+        // Si la lista está en varios aparatos, el usuario es el más antiguo
+        $old = $g['items']; usort($old, fn($x, $y) => (int)($x['added'] ?? PHP_INT_MAX) <=> (int)($y['added'] ?? PHP_INT_MAX));
+        $names = array_values(array_filter(array_map(fn($i) => trim((string)($i['name'] ?? '')), $old)));
+        $g['name'] = $names[0] ?? ($g['user'] ?: 'Sin nombre');
         $prices = array_filter(array_map(fn($i) => $i['price'] ?? '', $g['items']), fn($p) => $p !== '');
         $g['price'] = $prices ? max(array_map('floatval', $prices)) : null;
         $g['apps'] = array_values(array_unique(array_map(fn($i) => $i['app'], $g['items'])));
@@ -517,10 +519,9 @@ table tr.crow:hover td{background:var(--card2)}
             $notes = array_unique(array_filter(array_map(fn($i) => $i['notes'] ?? '', $it)));
             $search = strtolower($g['name'] . ' ' . $g['user'] . ' ' . implode(' ', array_map(fn($i) => ($i['name'] ?? '') . ' ' . ($i['device'] ?? '') . ' ' . ($i['mac'] ?? '') . ' ' . ($i['phone'] ?? '') . ' ' . ($i['notes'] ?? ''), $it)) . ' ' . implode(' ', array_map(fn($k) => $apps[$k][0] ?? '', $g['apps'])));
             if ($one) $devCell = h($one['device'] ?? '') . (!empty($one['mac']) ? '<div class="muted small mono">' . h($one['mac']) . '</div>' : '') . (!empty($one['online']) ? ' <span style="color:var(--ok)" class="small">● en línea</span>' : '');
-            else $devCell = '<a href="#" class="tg" data-g="g' . $gi . '" style="color:var(--blue);text-decoration:none;font-weight:600">▸ ' . count($it) . ' aparatos</a><div class="muted small">' . h(implode(' · ', array_unique(array_filter(array_map(fn($i) => $i['device'] ?? '', $it))))) . '</div>';
-            $ren = $g['user'] !== '' ? ' <a href="#" class="muted small" title="Cambiar el nombre de esta lista" onclick=\'renL(' . h(json_encode([$g['key'], $g['name']], JSON_UNESCAPED_UNICODE)) . ');return false\'>✏️</a>' : '';
+            else $devCell = '<a href="#" class="tg" data-g="g' . $gi . '" style="color:var(--blue);text-decoration:none;font-weight:600">▸ ' . count($it) . ' aparatos</a><div class="muted small">' . h(implode(' · ', array_filter(array_map(fn($i) => trim(($i['device'] ?? '') . (!empty($i['name']) ? ' (' . $i['name'] . ')' : '')), $it)))) . '</div>';
             echo '<tr class="crow" data-app="' . h(implode(' ', $g['apps'])) . '" data-g="g' . $gi . '" data-s="' . h($search) . '" style="border-top:1px solid var(--line)">'
-                . '<td style="padding:8px"><b>' . h($g['name']) . '</b>' . $ren . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '')
+                . '<td style="padding:8px"><b>' . h($g['name']) . '</b>' . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '')
                 . '<div class="muted small mono">' . h($g['user']) . '</div>'
                 . implode('', array_map(fn($p) => '<div class="small"><a style="color:var(--blue)" href="tel:' . h(preg_replace('/[^0-9+]/', '', $p)) . '">📞 ' . h($p) . '</a></div>', $phones))
                 . ($notes ? '<div class="muted small" style="max-width:240px">' . h(implode(' · ', $notes)) . '</div>' : '') . '</td>'
