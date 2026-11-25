@@ -460,10 +460,19 @@ table tr:hover td{background:var(--card2)}
                 . '<td style="padding:8px">' . $exp . ($a ? '<div class="muted small">' . h($a['st']) . ' · ' . ago((int)$a['at']) . '</div>' : '') . '</td>'
                 . '<td style="padding:8px">' . ($a && $a['max'] ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</td>'
                 . '<td style="padding:8px">' . $soTxt . '</td>'
-                . '<td style="padding:8px;text-align:right"><a class="muted small" href="' . h(link_for('cdel', $cid)) . '" onclick="return confirm(\'¿Quitar este cliente del panel? (No se toca nada en Smart One)\')">quitar</a></td></tr>';
+                . '<td style="padding:8px;text-align:right;white-space:nowrap"><a class="muted small" href="#" onclick="editC(' . h(json_encode($c['name'] ?? '')) . ',' . h(json_encode($c['mac'])) . ',' . h(json_encode($c['device'] ?? '')) . ',' . h(json_encode($so > 0 ? date('d/m/Y', $so) : '')) . ');return false">editar</a> · <a class="muted small" href="' . h(link_for('cdel', $cid)) . '" onclick="return confirm(\'¿Quitar este cliente del panel? (No se toca nada en Smart One)\')">quitar</a></td></tr>';
         }
         echo '</table></div><p class="muted small" style="margin:8px 0 0">Se comprueban solos cada 6 horas. Te aviso 7 días antes y el mismo día de que caduque la cuenta, y 14 días antes de que caduque Smart One. Ordenados por quién caduca antes.</p>';
     }
+    echo '<details id="cform" style="margin-top:12px"><summary class="small" style="cursor:pointer;color:var(--sub)">➕ Añadir o editar un cliente</summary>'
+        . '<form method="post" action="' . h(link_for('cadd')) . '" style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">'
+        . '<input name="name" placeholder="Nombre del cliente" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit">'
+        . '<input name="mac" required placeholder="MAC (AA:BB:CC:DD:EE:FF)" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px monospace">'
+        . '<input name="device" placeholder="Tele (p. ej. Samsung 2024)" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit">'
+        . '<input name="so" placeholder="Smart One hasta (27/01/2027) o vacío = de por vida" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit">'
+        . '<textarea name="link" rows="2" placeholder="Enlace M3U de su cuenta del proveedor (opcional; si lo dejas vacío se mantiene la que tenga)" style="grid-column:1/-1"></textarea>'
+        . '<div style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si la MAC ya existe, se actualiza.</span><button class="btn pri">Guardar cliente</button></div></form></details>'
+        . '<script>function editC(n,m,d,s){var f=document.getElementById("cform");f.open=true;var F=f.querySelector("form");F.name.value=n;F.mac.value=m;F.device.value=d;F.so.value=s;F.scrollIntoView({behavior:"smooth"});F.name.focus()}</script>';
     echo '<details style="margin-top:12px"' . ($cl ? '' : ' open') . '><summary class="small" style="cursor:pointer;color:var(--sub)">📥 Importar o actualizar desde Smart One</summary>'
         . '<form method="post" action="' . h(link_for('cimport')) . '" style="margin-top:8px"><textarea name="data" rows="4" placeholder="Pega aquí la lista copiada de Smart One"></textarea>'
         . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si una tele ya estaba, se actualiza. Las contraseñas solo se guardan en tu servidor.</span><button class="btn pri">Importar</button></div></form></details></div>';
@@ -932,7 +941,7 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients', 'cadd'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if ($a === 'cimport') {
         // Una línea por tele: nombre ⇥ MAC ⇥ aparato ⇥ Smart One (Lifetime / fecha / Expired) ⇥ servidor ⇥ usuario ⇥ contraseña
@@ -958,6 +967,29 @@ if (isset($_GET['a'])) {
         });
         if ($n) { @set_time_limit(180); check_clients($file); }
         $msg = $n ? '📥 Importados ' . $n . ' clientes. He comprobado sus cuentas con el proveedor.' : '⚠️ No he encontrado ninguna línea válida. Pega la lista tal cual la copiaste de Smart One.';
+    } elseif ($a === 'cadd') {
+        // Añadir o editar un cliente a mano (por MAC): nombre, tele, Smart One y, si quieres, su enlace del proveedor
+        $mac = strtoupper(trim((string)($_POST['mac'] ?? '')));
+        $soIn = trim((string)($_POST['so'] ?? ''));
+        $so = $soIn === '' || strtolower($soIn) === 'lifetime' || $soIn === 'vida' ? -1 : (int)strtotime(str_replace('/', '-', $soIn));
+        $acc = trim((string)($_POST['link'] ?? '')) !== '' ? parse_provider((string)$_POST['link']) : null;
+        if (!preg_match('/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/', $mac)) $msg = '⚠️ La MAC no es válida (formato AA:BB:CC:DD:EE:FF).';
+        elseif (trim((string)($_POST['link'] ?? '')) !== '' && !$acc) $msg = '⚠️ No he sabido leer el enlace del proveedor. Pega el M3U con username= y password=.';
+        else {
+            $msg = with_db($file, function (&$db) use ($mac, $so, $acc) {
+                $cid = strtolower(str_replace(':', '', $mac));
+                $c = $db['clients'][$cid] ?? ['added' => time()];
+                $c['mac'] = $mac;
+                $c['name'] = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 60) ?: ($c['name'] ?? '');
+                $c['device'] = mb_substr(trim(strip_tags((string)($_POST['device'] ?? ''))), 0, 40) ?: ($c['device'] ?? '');
+                $c['soExp'] = $so;
+                if ($acc) { $c['server'] = strtolower($acc[0]); $c['user'] = $acc[1]; $c['pass'] = $acc[2]; unset($c['acc'], $c['accErr'], $c['accWhy']); }
+                $db['clients'][$cid] = $c;
+                log_event($db, '👤', 'Cliente guardado: ' . ($c['name'] ?: $mac));
+                return '✅ Cliente «' . h($c['name'] ?: $mac) . '» guardado.';
+            });
+            if ($acc) { @set_time_limit(180); check_clients($file); }
+        }
     } elseif ($a === 'ccheck') {
         @set_time_limit(180); check_clients($file);
         $msg = '🔎 Cuentas de los clientes comprobadas ahora.';
@@ -1112,7 +1144,7 @@ if (isset($_GET['a'])) {
     // Tras una acción se vuelve a la lista (así recargar la página no repite la acción)
     if ($a !== 'list' && $a !== 'clients') {
         with_db($file, function (&$db) use ($msg) { $db['flash'] = ['m' => $msg, 't' => time()]; });
-        header('Location: ' . link_for(in_array($a, ['cimport', 'ccheck', 'cdel'], true) ? 'clients' : 'list'), true, 303);
+        header('Location: ' . link_for(in_array($a, ['cimport', 'ccheck', 'cdel', 'cadd'], true) ? 'clients' : 'list'), true, 303);
         exit;
     }
     $flash = with_db($file, function (&$db) {
