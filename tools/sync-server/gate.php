@@ -121,6 +121,9 @@ function client_account(string $server, string $user, string $pass, ?string &$wh
  * Clientes de Smart One: consulta su cuenta en el proveedor (si falla con su servidor, prueba los de tu lista)
  * y avisa 7 días antes de que caduque, el mismo día, y 14 días antes de que caduque su licencia de Smart One.
  */
+/** Fecha de renovación de un cliente: la que pusiste a mano o, si no hay, la que da el proveedor (0 = no se sabe o sin caducidad). */
+function client_renew(array $c): int { return !empty($c['renew']) ? (int)$c['renew'] : (int)($c['acc']['exp'] ?? 0); }
+
 function check_clients(string $file): void {
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
     $res = [];
@@ -139,20 +142,27 @@ function check_clients(string $file): void {
             : (isset($whys['servidor sin respuesta']) && count($whys) === 1 ? 'Ningún servidor responde ahora mismo' : 'No responde: ' . implode(', ', array_keys($whys)))];
     }
     with_db($file, function (&$db) use ($res) {
-        foreach ($res as $cid => $a) {
-            if (!isset($db['clients'][$cid])) continue;
+        foreach ($db['clients'] ?? [] as $cid => $_) {
             $c = &$db['clients'][$cid];
-            if ($a && empty($a['err'])) { $c['acc'] = $a; unset($c['accErr'], $c['accWhy']); } else { $c['accErr'] = time(); $c['accWhy'] = $a['err'] ?? ''; $a = null; }
-            $who = $c['name'] ?: $c['mac'];
-            if ($a && $a['exp'] > 0) {
-                $days = (int)ceil(($a['exp'] - time()) / 86400);
+            if (isset($res[$cid])) {
+                $a = $res[$cid];
+                if (empty($a['err'])) {
+                    $c['acc'] = $a; unset($c['accErr'], $c['accWhy']);
+                    // Si el proveedor ya da una fecha posterior a la que pusiste a mano, es que se renovó: manda la del proveedor
+                    if (!empty($c['renew']) && (int)$a['exp'] > (int)$c['renew']) unset($c['renew']);
+                } else { $c['accErr'] = time(); $c['accWhy'] = $a['err']; }
+            }
+            $who = $c['name'] ?: ($c['mac'] ?: 'Cliente');
+            $exp = client_renew($c);
+            if ($exp > 0) {
+                $days = (int)ceil(($exp - time()) / 86400);
                 if ($days <= 7 && $days >= 0) alert_admin($db, 'cexp:' . $cid . ':' . ($days === 0 ? 'hoy' : 'semana'), 6 * 86400,
                     '⏳ ' . $who . ': la cuenta caduca ' . ($days === 0 ? 'HOY' : 'en ' . $days . ' días'),
-                    '<p>La cuenta del proveedor de <b>' . h($who) . '</b> (' . h($c['user']) . ') caduca el <b>' . date('d/m/Y', $a['exp']) . '</b>.</p>');
+                    '<p>La cuenta de <b>' . h($who) . '</b>' . (!empty($c['user']) ? ' (' . h($c['user']) . ')' : '') . ' caduca el <b>' . date('d/m/Y', $exp) . '</b>.</p>');
             }
             if (!empty($c['soExp']) && ($d2 = (int)ceil(($c['soExp'] - time()) / 86400)) <= 14 && $d2 >= 0)
-                alert_admin($db, 'soexp:' . $cid, 7 * 86400, '📺 ' . $who . ': Smart One caduca en ' . $d2 . ' días',
-                    '<p>La licencia de Smart One de <b>' . h($who) . '</b> (MAC ' . h($c['mac']) . ') caduca el <b>' . date('d/m/Y', (int)$c['soExp']) . '</b>.</p>');
+                alert_admin($db, 'soexp:' . $cid, 7 * 86400, '📺 ' . $who . ': la licencia de la app caduca en ' . $d2 . ' días',
+                    '<p>La licencia de la app de <b>' . h($who) . '</b>' . (!empty($c['mac']) ? ' (MAC ' . h($c['mac']) . ')' : '') . ' caduca el <b>' . date('d/m/Y', (int)$c['soExp']) . '</b>.</p>');
             unset($c);
         }
         $db['clientsAt'] = time();
@@ -451,10 +461,10 @@ table tr:hover td{background:var(--card2)}
             'acc' => isset($x['acc']) ? ['exp' => (int)$x['acc']['exp'], 'max' => (int)$x['acc']['max'], 'act' => (int)$x['acc']['act'], 'st' => (string)$x['acc']['st'], 'at' => (int)$x['acc']['at']] : null,
             'soExp' => -1];
     }
-    usort($rows, fn($x, $y) => ((int)($x['acc']['exp'] ?? PHP_INT_MAX) ?: PHP_INT_MAX) <=> ((int)($y['acc']['exp'] ?? PHP_INT_MAX) ?: PHP_INT_MAX));
+    usort($rows, fn($x, $y) => (client_renew($x) ?: PHP_INT_MAX) <=> (client_renew($y) ?: PHP_INT_MAX));
     $daysTo = fn($ts) => (int)ceil(($ts - time()) / 86400);
     $col = fn($days) => $days <= 7 ? 'var(--bad)' : ($days <= 30 ? 'var(--warn)' : 'var(--ok)');
-    $exps = array_filter(array_map(fn($c) => (int)($c['acc']['exp'] ?? 0), $rows));
+    $exps = array_filter(array_map('client_renew', $rows));
     $cnt = fn($k) => count(array_filter($rows, fn($c) => $c['app'] === $k));
 
     echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Clientes</h1><div class="muted small">Renovaciones de todos tus clientes · ' . date('d/m/Y H:i') . '</div></div></div>'
@@ -477,7 +487,9 @@ table tr:hover td{background:var(--card2)}
         foreach ($rows as $c) {
             $a = $c['acc'] ?? null;
             [$appLbl, $appCol] = $apps[$c['app']] ?? $apps['otra'];
-            if ($a && (int)$a['exp'] > 0) { $dd = $daysTo((int)$a['exp']); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', (int)$a['exp']) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'; }
+            $rn = client_renew($c);
+            if ($rn > 0) { $dd = $daysTo($rn); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', $rn) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'
+                . (!empty($c['renew']) ? ' <span class="app" style="--c:var(--sub);font-size:10px" title="Fecha puesta a mano">a mano</span>' : ''); }
             elseif ($a) $exp = 'Sin caducidad';
             elseif (!empty($c['accErr'])) $exp = '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:300px">' . h(str_replace('El proveedor no reconoce esta cuenta (dada de baja, caducada hace tiempo o contraseña cambiada)', 'El proveedor no la reconoce (baja, caducada o contraseña cambiada)', (string)($c['accWhy'] ?? ''))) . '</div>';
             else $exp = '<span class="muted">' . (empty($c['user']) ? 'Sin cuenta' : 'Sin comprobar') . '</span>';
@@ -486,7 +498,7 @@ table tr:hover td{background:var(--card2)}
             $search = strtolower(implode(' ', [$c['name'] ?? '', $c['user'] ?? '', $c['device'] ?? '', $c['mac'] ?? '', $c['phone'] ?? '', $c['notes'] ?? '', $appLbl]));
             $edit = !empty($c['auto']) ? '<span class="muted small" title="Sale solo de los aparatos con Noir+. Para editarlo, añádelo a mano.">auto</span>'
                 : '<a class="muted small" href="#" onclick=\'editC(' . h(json_encode(['cid' => $c['cid'], 'app' => $c['app'], 'name' => $c['name'] ?? '', 'mac' => $c['mac'] ?? '', 'device' => $c['device'] ?? '',
-                    'so' => $so > 0 ? date('d/m/Y', $so) : ($so === 0 ? 'caducada' : ''), 'phone' => $c['phone'] ?? '', 'price' => $c['price'] ?? '', 'notes' => $c['notes'] ?? ''], JSON_UNESCAPED_UNICODE)) . ');return false\'>editar</a>'
+                    'so' => $so > 0 ? date('d/m/Y', $so) : ($so === 0 ? 'caducada' : ''), 'renew' => !empty($c['renew']) ? date('d/m/Y', (int)$c['renew']) : '', 'auto' => !empty($c['acc']['exp']) ? date('d/m/Y', (int)$c['acc']['exp']) : '', 'phone' => $c['phone'] ?? '', 'price' => $c['price'] ?? '', 'notes' => $c['notes'] ?? ''], JSON_UNESCAPED_UNICODE)) . ');return false\'>editar</a>'
                 . ' · <a class="muted small" href="' . h(link_for('cdel', $c['cid'])) . '" onclick="return confirm(\'¿Quitar este cliente de la lista?\')">quitar</a>';
             echo '<tr class="crow" data-app="' . h($c['app']) . '" data-s="' . h($search) . '" style="border-top:1px solid var(--line)">'
                 . '<td style="padding:8px"><b>' . h($c['name'] ?: '—') . '</b>' . (($c['price'] ?? '') !== '' ? ' <span class="muted small">· ' . h(str_replace('.', ',', $c['price'])) . ' €</span>' : '')
@@ -514,6 +526,7 @@ table tr:hover td{background:var(--card2)}
         . '<label class="small muted">Aparato (tele, móvil…)<input name="device" ' . $in . '></label>'
         . '<label class="small muted">MAC (si la app la usa)<input name="mac" placeholder="AA:BB:CC:DD:EE:FF" ' . $in . '></label>'
         . '<label class="small muted">Licencia de la app hasta<input name="so" placeholder="27/01/2027 · vacío = de por vida" ' . $in . '></label>'
+        . '<label class="small muted">Fecha de renovación de la cuenta<input name="renew" placeholder="dd/mm/aaaa · vacío = la del proveedor" ' . $in . '><span id="rnauto" class="small"></span></label><input type="hidden" name="renew_ok">'
         . '<label class="small muted">Teléfono<input name="phone" ' . $in . '></label>'
         . '<label class="small muted">Precio de la renovación (€)<input name="price" ' . $in . '></label>'
         . '<label class="small muted" style="grid-column:1/-1">Notas<input name="notes" ' . $in . '></label>'
@@ -524,8 +537,12 @@ table tr:hover td{background:var(--card2)}
         . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si una tele ya estaba, se actualiza. Las contraseñas solo se guardan en tu servidor.</span><button class="btn pri">Importar</button></div></form></details>';
     echo '<script>
 function showF(t){var f=document.getElementById("cform");f.style.display="block";document.getElementById("cftitle").textContent=t;f.scrollIntoView({behavior:"smooth"})}
-function newC(){var F=document.querySelector("#cform form");F.reset();F.elements.cid.value="";showF("Añadir cliente");F.elements.name.focus()}
-function editC(c){var F=document.querySelector("#cform form");F.reset();for(var k in c){if(F.elements[k])F.elements[k].value=c[k]||""}showF("Editar cliente")}
+var RN0="";
+function newC(){var F=document.querySelector("#cform form");F.reset();F.elements.cid.value="";RN0="";document.getElementById("rnauto").textContent="";showF("Añadir cliente");F.elements.name.focus()}
+function editC(c){var F=document.querySelector("#cform form");F.reset();for(var k in c){if(F.elements[k])F.elements[k].value=c[k]||""}RN0=c.renew||"";document.getElementById("rnauto").textContent=c.auto?"El proveedor dice: "+c.auto:"";showF("Editar cliente")}
+document.querySelector("#cform form").addEventListener("submit",function(e){var F=this,v=F.elements.renew.value.trim();F.elements.renew_ok.value="";if(v===RN0)return;
+var who=F.elements.name.value||"este cliente",txt=v===""?"quitar la fecha puesta a mano (se usará la del proveedor)":"poner la renovación el "+v+(RN0?" (antes "+RN0+")":"");
+if(!confirm("¿Seguro que quieres "+txt+" para "+who+"?")||!confirm("Segunda confirmación: vas a cambiar la fecha de renovación de "+who+". ¿Confirmas?")){e.preventDefault();return}F.elements.renew_ok.value="1"});
 (function(){var app="all",q="";var rows=[].slice.call(document.querySelectorAll(".crow"));function ap(){rows.forEach(function(r){r.style.display=(app==="all"||r.dataset.app===app)&&(!q||r.dataset.s.indexOf(q)>=0)?"":"none"});document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c.dataset.app===app)})}
 document.querySelectorAll(".chip").forEach(function(c){c.onclick=function(){app=c.dataset.app;ap()}});var s=document.getElementById("cq");if(s)s.oninput=function(){q=s.value.toLowerCase().trim();ap()}})();
 </script>';
@@ -623,7 +640,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
     echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Noir+ · Centro de control</h1><div class="muted small">Solo tú tienes este enlace · actualizado ' . date('d/m/Y H:i') . ' · '
         . '<a class="muted" href="' . h(link_for('list')) . '">recargar</a></div></div></div>'
         . '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
-        . (function () use ($db) { $cl = $db['clients'] ?? []; $soon = count(array_filter($cl, fn($c) => !empty($c['acc']['exp']) && (int)$c['acc']['exp'] - time() < 30 * 86400));
+        . (function () use ($db) { $cl = $db['clients'] ?? []; $soon = count(array_filter($cl, fn($c) => client_renew($c) > 0 && client_renew($c) - time() < 30 * 86400));
             return '<a class="btn" target="_blank" rel="noopener" href="' . h(link_for('clients')) . '">👥 Clientes' . ($soon ? ' <b class="cnt">' . $soon . '</b>' : '') . ' ↗</a>'; })()
         . '<button class="btn" id="theme">☀️ Modo claro</button></div></header>';
     if ($msg !== '') echo '<div class="flash">' . $msg . '</div>';
@@ -1037,11 +1054,15 @@ if (isset($_GET['a'])) {
         $linkIn = trim((string)($_POST['link'] ?? ''));
         $acc = $linkIn !== '' ? parse_provider($linkIn) : null;
         $cidIn = preg_replace('/[^a-z0-9]/', '', strtolower((string)($_POST['cid'] ?? '')));
+        $rnIn = trim((string)($_POST['renew'] ?? ''));
+        $rn = $rnIn === '' ? 0 : (int)strtotime(str_replace('/', '-', $rnIn) . ' 23:59');
+        $rnOk = ($_POST['renew_ok'] ?? '') === '1';
         if ($mac !== '' && !preg_match('/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/', $mac)) $msg = '⚠️ La MAC no es válida (formato AA:BB:CC:DD:EE:FF) o déjala vacía.';
         elseif ($linkIn !== '' && !$acc) $msg = '⚠️ No he sabido leer el enlace del proveedor. Pega el M3U con username= y password=.';
         elseif (trim((string)($_POST['name'] ?? '')) === '') $msg = '⚠️ Ponle un nombre al cliente.';
+        elseif ($rnIn !== '' && $rn <= 0) $msg = '⚠️ La fecha de renovación no es válida (dd/mm/aaaa).';
         else {
-            $msg = with_db($file, function (&$db) use ($app, $mac, $so, $acc, $cidIn) {
+            $msg = with_db($file, function (&$db) use ($app, $mac, $so, $acc, $cidIn, $rn, $rnOk) {
                 $cid = $cidIn !== '' && isset($db['clients'][$cidIn]) ? $cidIn : ($mac !== '' ? strtolower(str_replace(':', '', $mac)) : 'c' . bin2hex(random_bytes(5)));
                 $c = $db['clients'][$cid] ?? ['added' => time()];
                 $c['app'] = $app;
@@ -1053,10 +1074,16 @@ if (isset($_GET['a'])) {
                 $c['notes'] = mb_substr(trim(strip_tags((string)($_POST['notes'] ?? ''))), 0, 200);
                 $pr = str_replace(',', '.', trim((string)($_POST['price'] ?? '')));
                 $c['price'] = $pr === '' ? '' : (string)round((float)$pr, 2);
+                // La fecha de renovación solo cambia si la confirmaste dos veces
+                $rnNote = '';
+                if ($rn !== (int)($c['renew'] ?? 0)) {
+                    if ($rnOk) { if ($rn) $c['renew'] = $rn; else unset($c['renew']); log_event($db, '📅', 'Renovación de ' . ($c['name'] ?? '') . ': ' . ($rn ? date('d/m/Y', $rn) : 'la del proveedor')); }
+                    else $rnNote = ' ⚠️ La fecha de renovación no se ha cambiado porque no se confirmó.';
+                }
                 if ($acc) { $c['server'] = strtolower($acc[0]); $c['user'] = $acc[1]; $c['pass'] = $acc[2]; unset($c['acc'], $c['accErr'], $c['accWhy']); }
                 $db['clients'][$cid] = $c;
                 log_event($db, '👤', 'Cliente guardado: ' . $c['name']);
-                return '✅ Cliente «' . h($c['name']) . '» guardado.';
+                return '✅ Cliente «' . h($c['name']) . '» guardado.' . $rnNote;
             });
             if ($acc) { @set_time_limit(180); check_clients($file); }
         }
