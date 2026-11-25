@@ -100,13 +100,19 @@ function probe_server(string $server, ?array $acct = null): array {
 }
 
 /** Lee la cuenta de un cliente en el proveedor: [caducidad, conexiones contratadas, en uso, estado] o null. */
-function client_account(string $server, string $user, string $pass): ?array {
+function client_account(string $server, string $user, string $pass, ?string &$why = null): ?array {
     $ctx = stream_context_create(['http' => ['timeout' => 8, 'header' => "User-Agent: NoirPlus-Check\r\n", 'ignore_errors' => true],
         'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
     $j = @file_get_contents(rtrim($server, '/') . '/player_api.php?username=' . rawurlencode($user) . '&password=' . rawurlencode($pass), false, $ctx);
+    $code = 0;
+    foreach ($http_response_header ?? [] as $hl) if (preg_match('~^HTTP/\S+\s+(\d{3})~', $hl, $m)) $code = (int)$m[1];
     $o = $j ? json_decode($j, true) : null;
     $ui = is_array($o) ? ($o['user_info'] ?? null) : null;
-    if (!is_array($ui)) return null;
+    if (!is_array($ui)) {
+        $why = $j === false || !$code ? 'servidor sin respuesta' : ($code === 400 && stripos((string)$j, 'HTTPS port') !== false ? 'puerto https usado con http'
+            : (in_array($code, [401, 403, 404], true) ? 'usuario o contraseña no reconocidos' : 'respuesta ' . $code));
+        return null;
+    }
     return ['exp' => (int)($ui['exp_date'] ?? 0), 'max' => (int)($ui['max_connections'] ?? 0), 'act' => (int)($ui['active_cons'] ?? 0),
         'st' => (string)((string)($ui['auth'] ?? '0') === '1' ? ($ui['status'] ?? 'Active') : 'Sin acceso'), 'at' => time()];
 }
@@ -120,15 +126,23 @@ function check_clients(string $file): void {
     $res = [];
     foreach ($db['clients'] ?? [] as $cid => $c) {
         if (empty($c['user'])) continue;
-        $a = client_account($c['server'], $c['user'], $c['pass'] ?? '');
-        if (!$a) foreach ($db['servers'] ?? [] as $s) { if (strtolower($s) === strtolower($c['server'])) continue; if ($a = client_account($s, $c['user'], $c['pass'] ?? '')) break; }
-        $res[$cid] = $a;
+        // Su servidor (también con la otra forma http/https) y, si no, los de tu lista
+        $try = [$c['server'], preg_match('~^https://~', $c['server']) ? preg_replace('~^https://~', 'http://', $c['server']) : preg_replace('~^http://~', 'https://', $c['server'])];
+        foreach ($db['servers'] ?? [] as $s) $try[] = $s;
+        $a = null; $whys = [];
+        foreach (array_unique(array_map('strtolower', $try)) as $s) {
+            $w = null;
+            if ($a = client_account($s, $c['user'], $c['pass'] ?? '', $w)) { $a['srv'] = $s; break; }
+            $whys[$w] = true;
+        }
+        $res[$cid] = $a ?: ['err' => isset($whys['usuario o contraseña no reconocidos']) ? 'El proveedor no reconoce esta cuenta (dada de baja, caducada hace tiempo o contraseña cambiada)'
+            : (isset($whys['servidor sin respuesta']) && count($whys) === 1 ? 'Ningún servidor responde ahora mismo' : 'No responde: ' . implode(', ', array_keys($whys)))];
     }
     with_db($file, function (&$db) use ($res) {
         foreach ($res as $cid => $a) {
             if (!isset($db['clients'][$cid])) continue;
             $c = &$db['clients'][$cid];
-            if ($a) { $c['acc'] = $a; unset($c['accErr']); } else $c['accErr'] = time();
+            if ($a && empty($a['err'])) { $c['acc'] = $a; unset($c['accErr'], $c['accWhy']); } else { $c['accErr'] = time(); $c['accWhy'] = $a['err'] ?? ''; $a = null; }
             $who = $c['name'] ?: $c['mac'];
             if ($a && $a['exp'] > 0) {
                 $days = (int)ceil(($a['exp'] - time()) / 86400);
@@ -616,7 +630,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             $a = $c['acc'] ?? null;
             if ($a && $a['exp'] > 0) { $dd = $daysTo((int)$a['exp']); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', (int)$a['exp']) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'; }
             elseif ($a) $exp = 'Sin caducidad';
-            else $exp = '<span class="muted">' . (!empty($c['accErr']) ? 'No se pudo leer' : 'Sin comprobar') . '</span>';
+            else $exp = !empty($c['accErr']) ? '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:260px">' . h($c['accWhy'] ?? '') . '</div>' : '<span class="muted">Sin comprobar</span>';
             $so = (int)($c['soExp'] ?? 0);
             $soTxt = $so === -1 ? '<span class="muted">De por vida</span>' : ($so === 0 ? '<span style="color:var(--bad)">Caducada</span>' : '<span style="color:' . $col($daysTo($so)) . '">' . date('d/m/Y', $so) . '</span>');
             echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px"><b>' . h($c['name'] ?: '—') . '</b><div class="muted small mono">' . h($c['user'] ?? '') . '</div></td>'
