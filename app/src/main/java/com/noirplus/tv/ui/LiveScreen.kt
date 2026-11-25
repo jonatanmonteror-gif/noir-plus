@@ -20,6 +20,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -152,7 +159,15 @@ fun LiveContent() {
             .sortedWith(compareBy<Map.Entry<String, Int>> { if (it.key == "ES") 0 else 1 }.thenByDescending { it.value })
             .map { it.key }
     }
-    val channels = remember(inFolder, country) { if (country == null) inFolder else inFolder.filter { it.country == country } }
+    // Buscador de canales: a partir de 3 letras busca en todos los canales y se va filtrando mientras escribes
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val q = normText(query.trim())
+    val searching = q.length >= 3
+    val channels = remember(inFolder, country, q, idx) {
+        if (searching && idx != null) idx.channels.filter { !(prefs.isKids && it.theme == "adult") && normText(it.name).contains(q) }
+        else if (country == null) inFolder else inFolder.filter { it.country == country }
+    }
 
     if (idx == null) return Loading()
     if (idx.channels.isEmpty() && favs.isEmpty()) return Message(error?.let { "No se pudo cargar: $it" } ?: "No hay canales en directo en tu lista")
@@ -189,15 +204,19 @@ fun LiveContent() {
     val grid: @Composable (Modifier) -> Unit = { mod ->
         when {
             channels.isEmpty() -> Message(
-                if (selected == FAV) "Aún no tienes canales favoritos.\nMantén pulsado un canal para añadirlo." else "No hay canales aquí", mod)
-            asList -> key(selected, country, "list") {
+                when {
+                    searching -> "Ningún canal se llama así"
+                    selected == FAV -> "Aún no tienes canales favoritos.\nMantén pulsado un canal para añadirlo."
+                    else -> "No hay canales aquí"
+                }, mod)
+            asList -> key(selected, country, searching, "list") {
                 LazyColumn(
                     mod.focusRequester(gridFr).focusRestorer(),
                     contentPadding = PaddingValues(start = if (d.compact) d.edge else 0.dp, top = 6.dp, end = d.edge, bottom = d.bottomPad),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     itemsIndexed(channels, key = { i, ch -> "$i:${ch.key}" }) { i, ch ->
-                        val dial = if (selected == MPLUS) dialOf[ch.key] else null
+                        val dial = if (selected == MPLUS && !searching) dialOf[ch.key] else null
                         val onAir = remember(ch.key, epgV, clock / 60_000) {
                             com.noirplus.tv.data.Epg.of(ch, dial?.let { com.noirplus.tv.data.MovistarDial.names(it) } ?: emptyList())?.at(clock)
                         }
@@ -206,7 +225,7 @@ fun LiveContent() {
                     }
                 }
             }
-            else -> key(selected, country, "grid") {
+            else -> key(selected, country, searching, "grid") {
                 LazyVerticalGrid(
                     columns = if (d.compact) GridCells.Adaptive(104.dp) else GridCells.Adaptive(150.dp),
                     modifier = mod.focusRequester(gridFr).focusRestorer(),
@@ -219,7 +238,7 @@ fun LiveContent() {
                     itemsIndexed(channels, key = { i, ch -> "$i:${ch.key}" }) { i, ch ->
                         ChannelCard(
                             ch.item,
-                            number = if (selected == MPLUS) dialOf[ch.key] ?: (i + 1) else i + 1,
+                            number = if (selected == MPLUS && !searching) dialOf[ch.key] ?: (i + 1) else i + 1,
                             isFav = ch.main.key in favKeys || ch.alts.any { it.key in favKeys },
                             memKey = "live/${selected}/${ch.key}",
                             onLongClick = { longPress(ch) },
@@ -244,6 +263,38 @@ fun LiveContent() {
             }
         }
     }
+    // Caja del buscador (en la tele se abre con la lupa para que el teclado no salga solo al pasar por encima)
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val searchFr = remember { FocusRequester() }
+    val searchBox: @Composable (Modifier) -> Unit = { mod ->
+        Row(
+            mod.height(40.dp).clip(RoundedCornerShape(50)).background(Col.Surface2).padding(start = 14.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Search, null, tint = Col.Sub, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text("Buscar canal (3 letras)", color = Col.Sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Col.Text, fontSize = 14.sp, fontFamily = Inter),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Col.Text),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keyboard?.hide() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(searchFr),
+                )
+            }
+            if (query.isNotEmpty()) Box(
+                Modifier.size(30.dp).clip(CircleShape).clickable { query = ""; keyboard?.hide() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Close, "Borrar", tint = Col.Sub, modifier = Modifier.size(16.dp)) }
+        }
+    }
+    LaunchedEffect(searchOpen) { if (searchOpen && d.tv) runCatching { kotlinx.coroutines.delay(80); searchFr.requestFocus(); keyboard?.show() } }
+    val title = if (searching) "Resultados para «${query.trim()}»" else folders.firstOrNull { it.first == selected }?.second ?: ""
+
     // Cajas / lista: un icono discreto a la derecha (no parece una pestaña)
     val viewToggle: @Composable () -> Unit = {
         RoundIconButton(if (asList) GridIcon else ListIcon, if (asList) "Ver en cajas" else "Ver en lista") {
@@ -269,15 +320,18 @@ fun LiveContent() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(folders, key = { i, c -> "$i:${c.first}" }) { _, c ->
-                    CategoryChip(c.second, selected = c.first == selected) { selected = c.first }
+                    CategoryChip(c.second, selected = c.first == selected) { selected = c.first; query = "" }
                 }
             }
             Spacer(Modifier.height(8.dp))
             toolbar()
-            Row(Modifier.fillMaxWidth().padding(start = d.edge, end = d.edge, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(hint, color = Col.Sub, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(start = d.edge, end = d.edge, top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                searchBox(Modifier.weight(1f))
+                Spacer(Modifier.width(6.dp))
                 viewToggle()
             }
+            Text(if (searching) "${channels.size} canales encontrados" else hint, color = Col.Sub, fontSize = 12.sp,
+                modifier = Modifier.padding(start = d.edge, end = d.edge, bottom = 6.dp))
             Box(
                 Modifier.fillMaxSize()
                     .pointerInput(folders, curIdx) {
@@ -329,20 +383,31 @@ fun LiveContent() {
                     modifier = Modifier.focusProperties {
                         right = if (gridReady) gridFr else FocusRequester.Default
                     },
-                ) { selected = c.first }
+                ) { selected = c.first; query = ""; searchOpen = false }
             }
         }
         Spacer(Modifier.width(24.dp))
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().padding(end = d.edge), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    folders.firstOrNull { it.first == selected }?.second ?: "",
-                    color = Col.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f),
+                    title,
+                    color = Col.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
+                if (!d.tv || searchOpen || query.isNotEmpty()) {
+                    searchBox(Modifier.width(320.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                if (d.tv) {
+                    RoundIconButton(if (searchOpen || query.isNotEmpty()) Icons.Filled.Close else Icons.Filled.Search,
+                        if (searchOpen || query.isNotEmpty()) "Cerrar búsqueda" else "Buscar canal") {
+                        if (searchOpen || query.isNotEmpty()) { query = ""; searchOpen = false; keyboard?.hide() } else searchOpen = true
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
                 viewToggle()
             }
-            Text(hint, color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-            toolbar()
+            Text(if (searching) "${channels.size} canales encontrados · OK para ver" else hint, color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+            if (!searching) toolbar()
             Spacer(Modifier.height(8.dp))
             grid(Modifier.fillMaxSize())
         }

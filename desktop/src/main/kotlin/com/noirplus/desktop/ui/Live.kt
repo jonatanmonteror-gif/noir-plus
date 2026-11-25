@@ -95,9 +95,12 @@ fun LiveScreen() {
         inFolder.mapNotNull { it.country }.groupingBy { it }.eachCount().entries
             .sortedWith(compareBy<Map.Entry<String, Int>> { if (it.key == "ES") 0 else 1 }.thenByDescending { it.value }).map { it.key }
     }
-    val shown = remember(inFolder, country, query) {
-        val q = normText(query.trim())
-        inFolder.filter { (country == null || it.country == country) && (q.isEmpty() || normText(it.name).contains(q)) }
+    // Buscador: a partir de 3 letras busca en todos los canales y se va filtrando mientras escribes
+    val q = normText(query.trim())
+    val searching = q.length >= 3
+    val shown = remember(inFolder, country, q, idx) {
+        if (searching && idx != null) idx.channels.filter { !(Store.isKids && it.theme == "adult") && normText(it.name).contains(q) }
+        else inFolder.filter { country == null || it.country == country }
     }
     val asList = Store.liveView == "list"
     when {
@@ -123,13 +126,13 @@ fun LiveScreen() {
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(folders.firstOrNull { it.first == sel }?.second ?: "", color = Col.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                    Text(if (searching) "Resultados para «${query.trim()}» · ${shown.size}" else folders.firstOrNull { it.first == sel }?.second ?: "", color = Col.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     LiveChip(if (asList) "▦  Cajas" else "☰  Lista", false) { Store.liveView = if (asList) "grid" else "list" }
                     Spacer(Modifier.width(10.dp))
-                    SearchBox(query, "Buscar canal", Modifier.width(240.dp)) { query = it }
+                    SearchBox(query, "Buscar canal (3 letras)", Modifier.width(260.dp)) { query = it }
                 }
-                if (countries.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                if (countries.size > 1 && !searching) LazyRow(contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(bottom = 8.dp)) {
                     item { LiveChip("Todos los países", country == null) { country = null } }
                     items(countries) { c -> LiveChip(LiveIndex.COUNTRY_NAMES[c] ?: c, country == c) { country = c } }
@@ -154,11 +157,12 @@ fun LiveScreen() {
                     }) { content() }
                 }
                 when {
-                    shown.isEmpty() -> Message(if (sel == FAV && query.isBlank()) "Aún no tienes canales favoritos. Clic derecho en un canal → Añadir a Favoritos." else "No hay canales")
+                    shown.isEmpty() && searching -> Message("Ningún canal se llama así")
+                    shown.isEmpty() -> Message(if (sel == FAV) "Aún no tienes canales favoritos. Clic derecho en un canal → Añadir a Favoritos." else "No hay canales")
                     asList -> LazyColumn(contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 6.dp, bottom = 30.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         itemsIndexed(shown, key = { i, it -> "$i:${it.key}" }) { i, ch ->
-                            val dial = if (sel == MPLUS) dialOf[ch.key] else null
+                            val dial = if (sel == MPLUS && !searching) dialOf[ch.key] else null
                             val onAir = remember(ch.key, epgV, clock / 60_000) { Epg.of(ch, dial?.let { MovistarDial.names(it) } ?: emptyList())?.at(clock) }
                             withMenu(ch) { ChannelCard(ch, dial ?: (i + 1), ch.alts.any { it.key in favKeys }, onAir, clock) { open(i) } }
                         }
@@ -169,7 +173,7 @@ fun LiveScreen() {
                         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         itemsIndexed(shown, key = { i, it -> "$i:${it.key}" }) { i, ch ->
-                            withMenu(ch) { ChannelBox(ch, if (sel == MPLUS) dialOf[ch.key] ?: (i + 1) else i + 1, ch.alts.any { it.key in favKeys }) { open(i) } }
+                            withMenu(ch) { ChannelBox(ch, if (sel == MPLUS && !searching) dialOf[ch.key] ?: (i + 1) else i + 1, ch.alts.any { it.key in favKeys }) { open(i) } }
                         }
                     }
                 }
