@@ -147,10 +147,14 @@ function check_clients(string $file): void {
             if (isset($res[$cid])) {
                 $a = $res[$cid];
                 if (empty($a['err'])) {
-                    $c['acc'] = $a; unset($c['accErr'], $c['accWhy']);
+                    $c['acc'] = $a; unset($c['accErr'], $c['accWhy'], $c['gone']);
                     // Si el proveedor ya da una fecha posterior a la que pusiste a mano, es que se renovó: manda la del proveedor
                     if (!empty($c['renew']) && (int)$a['exp'] > (int)$c['renew']) unset($c['renew']);
-                } else { $c['accErr'] = time(); $c['accWhy'] = $a['err']; }
+                } else {
+                    // Se guarda el último dato bueno (su caducidad) y desde cuándo el proveedor ya no la reconoce
+                    $c['accErr'] = time(); $c['accWhy'] = $a['err'];
+                    if (strpos($a['err'], 'no la reconoce') !== false && empty($c['gone'])) $c['gone'] = time();
+                }
             }
             $who = $c['name'] ?: ($c['mac'] ?: 'Cliente');
             $exp = client_renew($c);
@@ -451,6 +455,7 @@ table tr.crow:hover td{background:var(--card2)}
         if (!empty($c['acc']) && $newer($c['acc'], $g['acc'] ?? null)) $g['acc'] = $c['acc'];
         if (!empty($c['renew'])) $g['renew'] = max((int)($g['renew'] ?? 0), (int)$c['renew']);
         if (!empty($c['accErr'])) $g['accWhy'] = (string)($c['accWhy'] ?? '');
+        if (!empty($c['gone'])) $g['gone'] = min((int)($g['gone'] ?? PHP_INT_MAX), (int)$c['gone']);
         unset($g);
     }
     foreach ($db['devices'] ?? [] as $d) {
@@ -501,6 +506,7 @@ table tr.crow:hover td{background:var(--card2)}
     echo '<div class="kpis"><div class="kpi"><span class="muted small">Listas (usuarios)</span><b>' . count($G) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Aparatos</span><b>' . $nDev . '</b></div>'
         . '<div class="kpi"><span class="muted small">Renuevan en 30 días</span><b style="color:var(--warn)">' . count(array_filter($exps, fn($x) => $x - time() < 30 * 86400 && $x > time())) . '</b></div>'
+        . '<div class="kpi"><span class="muted small">Caducadas</span><b style="color:var(--bad)">' . count(array_filter($exps, fn($x) => $x <= time())) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Próxima renovación</span><b style="font-size:18px">' . ($exps ? date('d/m/Y', min(array_filter($exps, fn($x) => $x > time()) ?: $exps)) : '—') . '</b></div></div>';
 
     // Ganancias: de cada lista con precio, el proveedor se lleva su parte y el resto es tu comisión; con eso se paga tu propia lista
@@ -550,9 +556,19 @@ table tr.crow:hover td{background:var(--card2)}
             . '<th style="padding:6px 8px">Cuenta del proveedor</th><th style="padding:6px 8px">Conexiones</th><th style="padding:6px 8px">Licencia de la app</th><th></th></tr>';
         foreach ($G as $gi => $g) {
             $a = $g['acc'] ?? null; $it = $g['items']; $one = count($it) === 1 ? $it[0] : null;
-            if ($g['ren'] > 0) { $dd = $daysTo($g['ren']); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', $g['ren']) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'; }
-            elseif ($a) $exp = 'Sin caducidad';
-            elseif (isset($g['accWhy'])) $exp = '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:300px">' . h(str_replace('El proveedor no reconoce esta cuenta (dada de baja, caducada hace tiempo o contraseña cambiada)', 'El proveedor no la reconoce (baja, caducada o contraseña cambiada)', $g['accWhy'])) . '</div>';
+            $stale = isset($g['accWhy']);
+            $why = $stale ? str_replace('El proveedor no reconoce esta cuenta (dada de baja, caducada hace tiempo o contraseña cambiada)', 'El proveedor no la reconoce (baja, caducada o contraseña cambiada)', $g['accWhy']) : '';
+            $since = fn($ts) => ($n = (int)floor((time() - $ts) / 86400)) <= 0 ? 'hoy' : ($n === 1 ? 'ayer' : 'hace ' . $n . ' días');
+            if ($g['ren'] > 0 && $g['ren'] < time()) {
+                $exp = '<b style="color:var(--bad)">Caducada</b> <span class="muted">el ' . date('d/m/Y', $g['ren']) . '</span><div class="small" style="color:var(--bad)">' . $since($g['ren']) . '</div>'
+                    . ($stale ? '<div class="muted small">El proveedor ya no la reconoce</div>' : '');
+            } elseif ($g['ren'] > 0) {
+                $dd = $daysTo($g['ren']);
+                $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', $g['ren']) . '</b> <span class="muted">(' . ($dd === 0 ? 'hoy' : $dd . ' días') . ')</span>'
+                    . ($stale ? '<div class="small" style="color:var(--warn)">Ahora no se puede comprobar: ' . h($why) . '</div>' : '');
+            } elseif ($stale) {
+                $exp = '<span style="color:var(--bad)">' . (!empty($g['gone']) ? 'No la reconoce desde ' . $since($g['gone']) : 'No se pudo leer') . '</span><div class="muted small" style="max-width:300px">' . h($why) . (strpos($why, 'no la reconoce') !== false ? '. Si sabes cuándo caducó, ponlo con «editar».' : '') . '</div>';
+            } elseif ($a) $exp = 'Sin caducidad';
             else $exp = '<span class="muted">' . ($g['user'] === '' ? 'Sin cuenta' : 'Sin comprobar') . '</span>';
             $phones = array_unique(array_filter(array_map(fn($i) => $i['phone'] ?? '', $it)));
             $notes = array_unique(array_filter(array_map(fn($i) => $i['notes'] ?? '', $it)));
@@ -567,8 +583,8 @@ table tr.crow:hover td{background:var(--card2)}
                 . ($notes ? '<div class="muted small" style="max-width:240px">' . h(implode(' · ', $notes)) . '</div>' : '') . '</td>'
                 . '<td style="padding:8px;white-space:nowrap">' . implode(' ', array_map($badge, $g['apps'])) . '</td>'
                 . '<td style="padding:8px;max-width:240px">' . $devCell . '</td>'
-                . '<td style="padding:8px">' . $exp . ($a ? '<div class="muted small">' . h($a['st']) . ' · ' . ago((int)$a['at']) . '</div>' : '') . '</td>'
-                . '<td style="padding:8px">' . ($a && $a['max'] ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</td>'
+                . '<td style="padding:8px">' . $exp . ($a ? '<div class="muted small">' . ($stale ? 'Último dato bueno ' : h($a['st']) . ' · ') . ago((int)$a['at']) . '</div>' : '') . '</td>'
+                . '<td style="padding:8px">' . ($a && $a['max'] && !$stale ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</td>'
                 . '<td style="padding:8px">' . ($one ? $soTxt($one) : '<span class="muted small">por aparato</span>') . '</td>'
                 . '<td style="padding:8px;text-align:right;white-space:nowrap">' . ($one ? $actions($one)
                     : '<a class="muted small" href="#" onclick=\'editL(' . h(json_encode([$g['key'], $g['names'], $g['name']], JSON_UNESCAPED_UNICODE)) . ');return false\'>editar</a>'
