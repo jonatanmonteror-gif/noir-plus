@@ -506,8 +506,10 @@ function render_panel(array $db, string $msg): void {
     $st = ['allowed' => ['Permitido', 'ok'], 'blocked' => ['Bloqueado', 'bad'], 'pending' => ['Esperando', 'warn']];
 
     echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        . '<meta name="robots" content="noindex"><title>Noir+ · Control</title><style>
-:root{--bg:#08080a;--card:#121215;--card2:#18181c;--line:#26262c;--tx:#f2f2f4;--sub:#9a9aa3;--acc:#e0a43a;--ok:#3ecf8e;--warn:#f5b941;--bad:#ef5b5b;--blue:#5b9cf5}
+        . '<meta name="robots" content="noindex"><title>Noir+ · Control</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("noirTheme")||"dark"}catch(e){}</script><style>
+:root{--bg:#08080a;--card:#121215;--card2:#18181c;--line:#26262c;--tx:#f2f2f4;--sub:#9a9aa3;--acc:#e0a43a;--ok:#3ecf8e;--warn:#f5b941;--bad:#ef5b5b;--blue:#5b9cf5;--in:#0c0c0f;--det:#0e0e11;--hov:#15151a;--badbg:#2a1212;--accbg:#2a2312;--bluebg:#11233a}
+[data-theme=light]{--bg:#f4f4f6;--card:#ffffff;--card2:#f0f0f3;--line:#e2e2e8;--tx:#16161a;--sub:#6b6b76;--acc:#c98a1d;--ok:#1f9d63;--warn:#c27c00;--bad:#d23a3a;--blue:#2f6fd6;--in:#ffffff;--det:#fafafb;--hov:#f6f6f8;--badbg:#fde8e8;--accbg:#fbf0dc;--bluebg:#e3edfb}
+body{transition:background .2s,color .2s}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
 .wrap{max-width:1240px;margin:auto;padding:22px 18px 60px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
@@ -523,7 +525,7 @@ h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.2px}.muted{color:var
 .srv{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.srv:first-of-type{border-top:0}
 .num{min-width:26px;height:26px;border-radius:8px;background:var(--card2);display:grid;place-items:center;font-weight:700;font-size:12px}
 .bar{flex:1;height:6px;border-radius:6px;background:var(--card2);overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
-textarea,input[type=text],input[name=label],input[type=search]{width:100%;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px ui-monospace,Menlo,Consolas,monospace;outline:none}
+textarea,input[type=text],input[name=label],input[type=search]{width:100%;background:var(--in);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px ui-monospace,Menlo,Consolas,monospace;outline:none}
 textarea:focus,input:focus{border-color:var(--acc)}
 .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card2);color:var(--tx);padding:8px 14px;border-radius:999px;font:600 13px inherit;font-family:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
 .btn:hover{border-color:#44444c}.btn.pri{background:var(--acc);color:#000;border-color:var(--acc)}.btn.ok{color:var(--ok)}.btn.bad{color:var(--bad)}
@@ -531,12 +533,12 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .chip{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer;font:600 12px inherit;font-family:inherit}.chip.on{background:var(--tx);color:#000;border-color:var(--tx)}
 .dev{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:10px;overflow:hidden}
 .row{display:grid;grid-template-columns:minmax(220px,2fr) 110px minmax(160px,1.4fr) minmax(120px,1fr) minmax(140px,1.2fr) 100px 24px;gap:12px;align-items:center;padding:14px 16px;cursor:pointer}
-.row:hover{background:#15151a}.name{font-weight:700;font-size:15px}.ic{font-size:20px;margin-right:10px}
+.row:hover{background:var(--hov)}.name{font-weight:700;font-size:15px}.ic{font-size:20px;margin-right:10px}
 .badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:var(--card2)}
 .badge.ok{color:var(--ok)}.badge.warn{color:var(--warn)}.badge.bad{color:var(--bad)}.dot{width:8px;height:8px;border-radius:50%;background:#55555c;display:inline-block}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
-.tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:#2a2312;color:var(--acc);margin-left:6px}
+.tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--accbg);color:var(--acc);margin-left:6px}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
-.det{display:none;border-top:1px solid var(--line);padding:16px;background:#0e0e11}.dev.open .det{display:block}.dev.open .chev{transform:rotate(90deg)}
+.det{display:none;border-top:1px solid var(--line);padding:16px;background:var(--det)}.dev.open .det{display:block}.dev.open .chev{transform:rotate(90deg)}
 .chev{transition:.15s;color:var(--sub)}
 .dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
 .kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 14px;font-size:13px}.kv span{min-width:0;overflow-wrap:anywhere}.kv span:nth-child(odd){color:var(--sub);white-space:nowrap}
@@ -550,7 +552,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
 .tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--sub);padding:9px 14px;font:600 13px inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
 .tab.on{color:var(--tx);border-bottom-color:var(--acc)}.pane{display:none}.pane.on{display:block}
 .frow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}.frow label{flex:0 0 130px;color:var(--sub);font-size:13px}.frow select,.frow input{flex:1 1 160px}
-.box.danger{border-color:#4a2222}.box h3{margin:0 0 8px;font-size:13px}
+.box.danger{border-color:var(--badbg)}.box h3{margin:0 0 8px;font-size:13px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .hist{font-size:12.5px;margin:0;padding-left:18px}.hist li{margin:3px 0}
 .empty{padding:30px;text-align:center;color:var(--sub)}
@@ -563,7 +565,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
 
     echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Noir+ · Centro de control</h1><div class="muted small">Actualizado ' . date('d/m/Y H:i') . ' · '
         . '<a class="muted" href="' . h(link_for('list')) . '">recargar</a></div></div></div>'
-        . '<div class="muted small">Solo tú tienes este enlace. No lo compartas.</div></header>';
+        . '<div style="display:flex;align-items:center;gap:10px"><span class="muted small">Solo tú tienes este enlace.</span><button class="btn" id="theme">☀️ Modo claro</button></div></header>';
     if ($msg !== '') echo '<div class="flash">' . $msg . '</div>';
 
     echo '<div class="kpis">'
@@ -674,7 +676,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             $max = (int)$a['max']; $act = (int)$a['act']; $nd = count($x['devs']);
             // Arriba: conexiones a la vez (viendo ahora / contratadas). Debajo, en pequeño: cuántos aparatos tienen la cuenta
             $scr = $max ? '<span style="color:' . ($act >= $max ? 'var(--bad)' : 'var(--tx)') . ';font-weight:700">' . $act . ' / ' . $max . '</span>'
-                . ($act >= $max ? ' <span class="tag" style="background:#2a1212;color:var(--bad)">al límite</span>' : '')
+                . ($act >= $max ? ' <span class="tag" style="background:var(--badbg);color:var(--bad)">al límite</span>' : '')
                 . '<br><span class="small" style="color:' . ($nd > $max ? 'var(--warn)' : 'var(--sub)') . '">' . $nd . ' aparato' . ($nd === 1 ? '' : 's') . ' con esta cuenta</span>' : '—';
             $stTxt = h($a['st'] ?: '—') . ' <span class="muted small">· ' . ago((int)$a['at']) . '</span>';
         } else { $expTxt = '<span class="muted">—</span>'; $scr = '<span class="muted">—</span>'; $stTxt = '<span class="muted small">Sin datos: actualiza la app de sus aparatos</span>'; }
@@ -719,7 +721,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
     foreach ($users as $uid => $u) $toOpts .= '<option value="user:' . h($uid) . '">👤 ' . h($u['name']) . '</option>';
     echo '<div class="panel" style="margin-bottom:16px"><h2>Mensajes en pantalla</h2>'
         . '<form method="post" action="' . h(link_for('msg')) . '" style="display:flex;gap:8px;flex-wrap:wrap">'
-        . '<select name="to" style="flex:0 1 200px;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px">' . $toOpts . '</select>'
+        . '<select name="to" style="flex:0 1 200px;background:var(--in);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px">' . $toOpts . '</select>'
         . '<input type="text" name="text" maxlength="400" required placeholder="P. ej.: Esta noche hay mantenimiento de 2 a 3" style="flex:1;min-width:200px;font-family:inherit;font-size:14px">'
         . '<button class="btn pri">Enviar</button></form>';
     foreach (array_slice($msgs, 0, 6) as $m) {
@@ -755,7 +757,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
         $srv = (string)($d['server'] ?? '');
         $idx = $srv !== '' ? array_search(strtolower($srv), array_map('strtolower', $servers), true) : false;
         $srvHtml = $srv === '' ? '<span class="muted">— (versión antigua o sin cuenta)</span>'
-            : '<span class="mono">' . h(host_of($srv)) . '</span>' . ($idx !== false ? '<span class="tag" style="background:#11233a;color:var(--blue)">nº ' . ($idx + 1) . '</span>' : '<span class="tag">fuera de lista</span>');
+            : '<span class="mono">' . h(host_of($srv)) . '</span>' . ($idx !== false ? '<span class="tag" style="background:var(--bluebg);color:var(--blue)">nº ' . ($idx + 1) . '</span>' : '<span class="tag">fuera de lista</span>');
         $g = $d['geo'] ?? [];
         $place = implode(', ', array_filter([$g['city'] ?? '', $g['country'] ?? '']));
         $on = $online($d);
@@ -769,7 +771,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0">'
             // Arriba el usuario (si tiene); debajo, el aparato que está usando
             . '<div class="name">' . ($owner !== '' ? '👤 ' . h($users[$owner]['name']) : h($name))
-            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . (!empty($d['forceServer']) ? '<span class="tag">📌 servidor fijado</span>' : '') . (!empty($d['autoBlocked']) && $status === 'blocked' ? '<span class="tag" style="background:#2a1212;color:var(--bad)">🌍 fuera de España</span>' : '') . '</div>'
+            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . (!empty($d['forceServer']) ? '<span class="tag">📌 servidor fijado</span>' : '') . (!empty($d['autoBlocked']) && $status === 'blocked' ? '<span class="tag" style="background:var(--badbg);color:var(--bad)">🌍 fuera de España</span>' : '') . '</div>'
             . '<div class="muted small">' . ($owner !== '' ? '<span style="color:var(--tx)">' . h($name) . '</span> · ' : '')
             . h($kindTxt) . ($label !== '' && $owner === '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
             . '<div class="c-st"><span class="badge ' . $stCls . '">' . $stTxt . '</span></div>'
@@ -779,7 +781,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
                 return '<span class="now" style="color:' . ($days !== null && $days <= 7 ? 'var(--bad)' : ($days !== null && $days <= 30 ? 'var(--warn)' : 'var(--sub)')) . '">'
                     . ($exp ? 'caduca ' . date('d/m/y', $exp) : 'sin caducidad') . '</span>'; })($d['account']) : '')
             . '</div>'
-            . '<div class="c-geo">' . h($place ?: '—') . (!empty($g['hosting']) ? ' <span class="tag" style="color:var(--bad);background:#2a1212">centro de datos</span>' : '') . '</div>'
+            . '<div class="c-geo">' . h($place ?: '—') . (!empty($g['hosting']) ? ' <span class="tag" style="color:var(--bad);background:var(--badbg)">centro de datos</span>' : '') . '</div>'
             . '<div class="c-seen"><span class="dot' . ($on ? ' on' : '') . '"></span> ' . ($play !== '' ? '<b style="color:var(--blue)">▶ ' . h($play) . '</b>' . (!empty($d['title']) ? '<span class="now" title="' . h($d['title']) . '">' . h($d['title']) . '</span>' : '') : ($on ? 'en uso' : ago((int)($d['seen'] ?? 0)))) . '</div>'
             . '<div class="chev">›</div></div>';
 
@@ -793,7 +795,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
         $expTxt = '—'; $expCol = 'var(--tx)';
         if ($acc) { $exp = (int)$acc['exp']; $days = $exp ? (int)ceil(($exp - time()) / 86400) : null;
             $expTxt = $exp ? date('d/m/Y', $exp) : 'Sin caducidad'; $expCol = $days !== null && $days <= 7 ? 'var(--bad)' : ($days !== null && $days <= 30 ? 'var(--warn)' : 'var(--tx)'); }
-        $sel = 'style="width:100%;min-width:0;background:#0c0c0f;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px"';
+        $sel = 'style="width:100%;min-width:0;background:var(--in);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px;font-family:inherit;font-size:14px"';
         $stat = fn($label, $value, $sub = '', $col = 'var(--tx)') => '<div class="stat"><span>' . $label . '</span><b style="color:' . $col . '">' . $value . '</b>' . ($sub !== '' ? '<small>' . $sub . '</small>' : '') . '</div>';
 
         echo '<div class="det">';
@@ -878,7 +880,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
                 $nd = count(array_filter($devs, fn($x) => ($x['user'] ?? '') !== '' && ($x['user'] ?? '') === ($d['user'] ?? '')));
                 $max = (int)$acc['max'];
                 $act = (int)$acc['act'];
-                return '<span>Conexiones a la vez</span><span style="color:' . ($act >= $max ? 'var(--bad)' : 'var(--tx)') . '"><b>' . $act . ' / ' . $max . '</b>' . ($act >= $max ? ' <span class="tag" style="background:#2a1212;color:var(--bad)">al límite</span>' : '') . '</span>'
+                return '<span>Conexiones a la vez</span><span style="color:' . ($act >= $max ? 'var(--bad)' : 'var(--tx)') . '"><b>' . $act . ' / ' . $max . '</b>' . ($act >= $max ? ' <span class="tag" style="background:var(--badbg);color:var(--bad)">al límite</span>' : '') . '</span>'
                     . '<span>Aparatos con la cuenta</span><span style="color:' . ($nd > $max ? 'var(--warn)' : 'var(--tx)') . '">' . $nd . '</span>';
             })()
             . '<span>Actualizado</span><span>' . ($acc ? ago((int)$acc['at']) : '—') . '</span></div></div>'
@@ -916,6 +918,7 @@ document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c
 document.getElementById("q").addEventListener("input",function(e){q=e.target.value.toLowerCase().trim();apply()});
 document.querySelectorAll(".chip,.kpi[data-f],.ucard").forEach(function(c){c.addEventListener("click",function(){f=(f===c.dataset.f&&c.classList.contains("ucard"))?"all":c.dataset.f;apply();document.querySelectorAll(".ucard").forEach(function(u){u.classList.toggle("on",u.dataset.f===f)});if(c.classList.contains("ucard"))document.getElementById("q").scrollIntoView({behavior:"smooth"})})});
 if(devs.length===1)devs[0].classList.add("open");
+(function(){var b=document.getElementById("theme");function upd(){var l=document.documentElement.dataset.theme==="light";b.textContent=l?"🌙 Modo oscuro":"☀️ Modo claro"}upd();b.onclick=function(){var n=document.documentElement.dataset.theme==="light"?"dark":"light";document.documentElement.dataset.theme=n;try{localStorage.setItem("noirTheme",n)}catch(e){}upd()}})();
 document.querySelectorAll(".det .tab").forEach(function(b){b.addEventListener("click",function(){var det=b.closest(".det");det.querySelectorAll(".tab").forEach(function(x){x.classList.toggle("on",x===b)});det.querySelectorAll(".pane").forEach(function(p){p.classList.toggle("on",p.dataset.p===b.dataset.t)})})});})();
 </script></div></body></html>';
 }
