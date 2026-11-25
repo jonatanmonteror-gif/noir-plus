@@ -496,7 +496,8 @@ table tr.crow:hover td{background:var(--card2)}
         $so = (int)($i['soExp'] ?? -1);
         return '<a class="muted small" href="#" onclick=\'editC(' . h(json_encode(['cid' => $i['cid'], 'app' => $i['app'], 'name' => $i['name'] ?? '', 'mac' => $i['mac'] ?? '', 'device' => $i['device'] ?? '',
                 'so' => $so > 0 ? date('d/m/Y', $so) : ($so === 0 ? 'caducada' : ''), 'renew' => !empty($i['renew']) ? date('d/m/Y', (int)$i['renew']) : '', 'auto' => !empty($i['acc']['exp']) ? date('d/m/Y', (int)$i['acc']['exp']) : '',
-                'phone' => $i['phone'] ?? '', 'price' => $i['price'] ?? '', 'notes' => $i['notes'] ?? ''], JSON_UNESCAPED_UNICODE)) . ');return false\'>editar</a>'
+                'price' => $i['price'] ?? '', 'notes' => $i['notes'] ?? '', 'srv' => preg_replace('~:\d+$~', '', (string)($i['server'] ?? '')), 'port' => preg_match('~:(\d+)$~', (string)($i['server'] ?? ''), $pm) ? $pm[1] : '',
+                'user' => $i['user'] ?? '', 'pass' => $i['pass'] ?? ''], JSON_UNESCAPED_UNICODE)) . ');return false\'>editar</a>'
             . ' · <a class="muted small" href="' . h(link_for('cdel', $i['cid'])) . '" onclick="return confirm(\'¿Quitar este aparato de la lista?\')">quitar</a>';
     };
 
@@ -622,10 +623,13 @@ table tr.crow:hover td{background:var(--card2)}
         . '<label class="small muted">MAC (si la app la usa)<input name="mac" placeholder="AA:BB:CC:DD:EE:FF" ' . $in . '></label>'
         . '<label class="small muted">Licencia de la app hasta<input name="so" placeholder="27/01/2027 · vacío = de por vida" ' . $in . '></label>'
         . '<label class="small muted">Fecha de renovación de la cuenta<input name="renew" placeholder="dd/mm/aaaa · vacío = la del proveedor" ' . $in . '><span id="rnauto" class="small"></span></label><input type="hidden" name="renew_ok">'
-        . '<label class="small muted">Teléfono<input name="phone" ' . $in . '></label>'
         . '<label class="small muted">Precio de la renovación (€)<input name="price" ' . $in . '></label>'
         . '<label class="small muted" style="grid-column:1/-1">Notas<input name="notes" ' . $in . '></label>'
-        . '<label class="small muted" style="grid-column:1/-1">Enlace M3U de la lista (si es la misma que otro aparato, se juntan en una sola fila; vacío = se mantiene la que tenga)<textarea name="link" rows="2"></textarea></label>'
+        . '<label class="small muted" style="grid-column:1/-1">Pega aquí el enlace M3U de la lista y se rellenan solos la dirección, el puerto, el usuario y la contraseña<textarea name="link" rows="2" oninput="cutM3U(this.value)"></textarea></label>'
+        . '<label class="small muted">Dirección del servidor<input name="srv" placeholder="http://servidor.com" ' . $in . '></label>'
+        . '<label class="small muted">Puerto<input name="port" inputmode="numeric" placeholder="80" ' . $in . '></label>'
+        . '<label class="small muted">Usuario<input name="user" autocomplete="off" ' . $in . '></label>'
+        . '<label class="small muted">Contraseña<input name="pass" autocomplete="off" ' . $in . '></label>'
         . '<div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn" onclick="document.getElementById(\'cform\').style.display=\'none\'">Cancelar</button><button class="btn pri">Guardar</button></div></form></div>';
     echo '<details class="panel"><summary class="small" style="cursor:pointer;color:var(--sub)">📥 Importar o actualizar desde Smart One</summary>'
         . '<form method="post" action="' . h(link_for('cimport')) . '" style="margin-top:8px"><textarea name="data" rows="4" placeholder="Pega aquí la lista copiada de Smart One"></textarea>'
@@ -634,6 +638,8 @@ table tr.crow:hover td{background:var(--card2)}
 function showF(t){var f=document.getElementById("cform");f.style.display="block";document.getElementById("cftitle").textContent=t;f.scrollIntoView({behavior:"smooth"})}
 var RN0="";
 function newC(){var F=document.querySelector("#cform form");F.reset();F.elements.cid.value="";RN0="";document.getElementById("rnauto").textContent="";showF("Añadir aparato");F.elements.name.focus()}
+function cutM3U(v){var F=document.querySelector("#cform form"),m=(v||"").match(/https?:\/\/[^\s"\'<>]+/i);if(!m)return;try{var u=new URL(m[0]),q=u.searchParams,us=q.get("username"),pw=q.get("password");if(!us){var p=u.pathname.split("/").filter(Boolean);if(p.length>=3&&/^(live|movie|series|timeshift|playlist)$/i.test(p[0])){us=p[1];pw=p[2]}else if(p.length>=3){us=p[0];pw=p[1]}}
+F.elements.srv.value=u.protocol+"//"+u.hostname;F.elements.port.value=u.port||(u.protocol==="https:"?"443":"80");if(us){F.elements.user.value=decodeURIComponent(us);F.elements.pass.value=decodeURIComponent(pw||"")}}catch(e){}}
 function editC(c){var F=document.querySelector("#cform form");F.reset();for(var k in c){if(F.elements[k])F.elements[k].value=c[k]||""}RN0=c.renew||"";document.getElementById("rnauto").textContent=c.auto?"El proveedor dice: "+c.auto:"";showF("Editar aparato")}
 document.querySelector("#cform form").addEventListener("submit",function(e){var F=this,v=F.elements.renew.value.trim();F.elements.renew_ok.value="";if(v===RN0)return;
 var who=F.elements.name.value||"este aparato",txt=v===""?"quitar la fecha puesta a mano (se usará la del proveedor)":"poner la renovación el "+v+(RN0?" (antes "+RN0+")":"");
@@ -1156,6 +1162,15 @@ if (isset($_GET['a'])) {
         $so = $soIn === '' || $soIn === 'lifetime' || $soIn === 'vida' ? -1 : ($soIn === 'caducada' || $soIn === 'expired' ? 0 : (int)strtotime(str_replace('/', '-', $soIn)));
         $linkIn = trim((string)($_POST['link'] ?? ''));
         $acc = $linkIn !== '' ? parse_provider($linkIn) : null;
+        // Si no se pega enlace, se usan los campos sueltos (dirección, puerto, usuario y contraseña)
+        $fSrv = trim((string)($_POST['srv'] ?? '')); $fPort = preg_replace('/\D/', '', (string)($_POST['port'] ?? ''));
+        $fUser = trim((string)($_POST['user'] ?? '')); $fPass = trim((string)($_POST['pass'] ?? ''));
+        if (!$acc && $fSrv !== '' && $fUser !== '') {
+            if (!preg_match('~^https?://~i', $fSrv)) $fSrv = 'http://' . $fSrv;
+            $fSrv = rtrim(preg_replace('~:\d+/?$~', '', $fSrv), '/');
+            $acc = [$fSrv . ($fPort !== '' ? ':' . $fPort : ''), $fUser, $fPass];
+        }
+        $accChanged = false;
         $cidIn = preg_replace('/[^a-z0-9]/', '', strtolower((string)($_POST['cid'] ?? '')));
         $rnIn = trim((string)($_POST['renew'] ?? ''));
         $rn = $rnIn === '' ? 0 : (int)strtotime(str_replace('/', '-', $rnIn) . ' 23:59');
@@ -1165,7 +1180,7 @@ if (isset($_GET['a'])) {
         elseif (trim((string)($_POST['name'] ?? '')) === '') $msg = '⚠️ Pon quién lo usa o dónde está.';
         elseif ($rnIn !== '' && $rn <= 0) $msg = '⚠️ La fecha de renovación no es válida (dd/mm/aaaa).';
         else {
-            $msg = with_db($file, function (&$db) use ($app, $mac, $so, $acc, $cidIn, $rn, $rnOk) {
+            $msg = with_db($file, function (&$db) use ($app, $mac, $so, $acc, $cidIn, $rn, $rnOk, &$accChanged) {
                 $cid = $cidIn !== '' && isset($db['clients'][$cidIn]) ? $cidIn : ($mac !== '' ? strtolower(str_replace(':', '', $mac)) : 'c' . bin2hex(random_bytes(5)));
                 $c = $db['clients'][$cid] ?? ['added' => time()];
                 $c['app'] = $app;
@@ -1173,7 +1188,6 @@ if (isset($_GET['a'])) {
                 $c['name'] = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 60);
                 $c['device'] = mb_substr(trim(strip_tags((string)($_POST['device'] ?? ''))), 0, 60);
                 $c['soExp'] = $so;
-                $c['phone'] = mb_substr(trim(strip_tags((string)($_POST['phone'] ?? ''))), 0, 30);
                 $c['notes'] = mb_substr(trim(strip_tags((string)($_POST['notes'] ?? ''))), 0, 200);
                 $pr = str_replace(',', '.', trim((string)($_POST['price'] ?? '')));
                 $c['price'] = $pr === '' ? '' : (string)round((float)$pr, 2);
@@ -1183,12 +1197,14 @@ if (isset($_GET['a'])) {
                     if ($rnOk) { if ($rn) $c['renew'] = $rn; else unset($c['renew']); log_event($db, '📅', 'Renovación de ' . ($c['name'] ?? '') . ': ' . ($rn ? date('d/m/Y', $rn) : 'la del proveedor')); }
                     else $rnNote = ' ⚠️ La fecha de renovación no se ha cambiado porque no se confirmó.';
                 }
-                if ($acc) { $c['server'] = strtolower($acc[0]); $c['user'] = $acc[1]; $c['pass'] = $acc[2]; unset($c['acc'], $c['accErr'], $c['accWhy']); }
+                if ($acc && (strtolower($acc[0]) !== ($c['server'] ?? '') || $acc[1] !== ($c['user'] ?? '') || $acc[2] !== ($c['pass'] ?? ''))) {
+                    $c['server'] = strtolower($acc[0]); $c['user'] = $acc[1]; $c['pass'] = $acc[2]; unset($c['acc'], $c['accErr'], $c['accWhy'], $c['gone']); $accChanged = true;
+                }
                 $db['clients'][$cid] = $c;
                 log_event($db, '👤', 'Cliente guardado: ' . $c['name']);
                 return '✅ «' . h($c['name']) . '» guardado.' . $rnNote;
             });
-            if ($acc) { @set_time_limit(180); check_clients($file); }
+            if ($accChanged) { @set_time_limit(180); check_clients($file); }
         }
     } elseif ($a === 'ccheck') {
         @set_time_limit(180); check_clients($file);
