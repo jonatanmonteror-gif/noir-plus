@@ -320,7 +320,7 @@ function parse_provider(string $t): ?array {
         parse_str($u['query'] ?? '', $q);
         if (!empty($q['username']) && !empty($q['password'])) return [$origin, (string)$q['username'], (string)$q['password']];
         $parts = array_values(array_filter(explode('/', $u['path'] ?? ''), 'strlen'));
-        if (count($parts) >= 3 && in_array(strtolower($parts[0]), ['live', 'movie', 'series', 'timeshift'], true))
+        if (count($parts) >= 3 && in_array(strtolower($parts[0]), ['live', 'movie', 'series', 'timeshift', 'playlist'], true))
             return [$origin, rawurldecode($parts[1]), rawurldecode($parts[2])];
         if (count($parts) >= 3 && preg_match('/^\d+(\.\w+)?$/', $parts[2])) return [$origin, rawurldecode($parts[0]), rawurldecode($parts[1])];
         if (preg_match('~(?:usuario|user(?:name)?)\s*[:=]\s*(\S+)~iu', $t, $a) && preg_match('~(?:contrase(?:ñ|n)a|pass(?:word)?|clave)\s*[:=]\s*(\S+)~iu', $t, $b))
