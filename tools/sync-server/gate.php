@@ -410,6 +410,68 @@ function acc_text(array $a): string {
 function host_of(string $u): string { $h = parse_url($u, PHP_URL_HOST); $p = parse_url($u, PHP_URL_PORT); return $h ? $h . ($p ? ':' . $p : '') : $u; }
 
 /** Panel de control completo (una sola página, sin nada externo). */
+/** Página aparte de clientes de Smart One (otra pestaña), con modo claro y oscuro. */
+function render_clients(array $db, string $msg): void {
+    echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+        . '<title>Noir+ · Clientes Smart One</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("noirTheme")||"dark"}catch(e){}</script><style>
+:root{--bg:#08080a;--card:#121215;--card2:#18181c;--line:#26262c;--tx:#f2f2f4;--sub:#9a9aa3;--acc:#e0a43a;--ok:#3ecf8e;--warn:#f5b941;--bad:#ef5b5b;--blue:#5b9cf5}
+[data-theme=light]{--bg:#f4f4f6;--card:#ffffff;--card2:#f0f0f3;--line:#e2e2e8;--tx:#16161a;--sub:#6b6b76;--acc:#c98a1d;--ok:#1f9d63;--warn:#c27c00;--bad:#d23a3a;--blue:#2f6fd6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;transition:background .2s,color .2s}
+.wrap{max-width:1180px;margin:auto;padding:22px 18px 60px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:12px}.logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#e0a43a,#b5651d);display:grid;place-items:center;font-weight:800;color:#000}
+h1{font-size:20px;margin:0}.muted{color:var(--sub)}.small{font-size:12px}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}.panel h2{font-size:14px;margin:0;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--sub)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card2);color:var(--tx);padding:8px 14px;border-radius:999px;font:600 13px inherit;font-family:inherit;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.pri{background:var(--acc);color:#000;border-color:var(--acc)}textarea{width:100%;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px ui-monospace,Menlo,monospace}
+.flash{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;padding:12px 14px;margin:0 0 16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:16px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}.kpi b{display:block;font-size:24px;margin-top:2px}
+table tr:hover td{background:var(--card2)}
+</style></head><body><div class="wrap">';
+    $cl = $db['clients'] ?? [];
+    $exps = array_filter(array_map(fn($c) => (int)($c['acc']['exp'] ?? 0), $cl));
+    echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Clientes Smart One</h1><div class="muted small">Renovaciones · ' . date('d/m/Y H:i') . '</div></div></div>'
+        . '<div style="display:flex;gap:8px"><button class="btn" id="theme">☀️ Modo claro</button><a class="btn" href="' . h(link_for('list')) . '">Panel de Noir+</a></div></header>';
+    if ($msg !== '') echo '<div class="flash">' . $msg . '</div>';
+    echo '<div class="kpis"><div class="kpi"><span class="muted small">Clientes</span><b>' . count($cl) . '</b></div>'
+        . '<div class="kpi"><span class="muted small">Renuevan en 30 días</span><b style="color:var(--warn)">' . count(array_filter($exps, fn($x) => $x - time() < 30 * 86400 && $x > time())) . '</b></div>'
+        . '<div class="kpi"><span class="muted small">Renuevan en 7 días</span><b style="color:var(--bad)">' . count(array_filter($exps, fn($x) => $x - time() < 7 * 86400 && $x > time())) . '</b></div>'
+        . '<div class="kpi"><span class="muted small">Próxima renovación</span><b style="font-size:18px">' . ($exps ? date('d/m/Y', min($exps)) : '—') . '</b></div></div>';
+    $cl = $db['clients'] ?? [];
+    uasort($cl, fn($x, $y) => ((int)($x['acc']['exp'] ?? PHP_INT_MAX)) <=> ((int)($y['acc']['exp'] ?? PHP_INT_MAX)));
+    $daysTo = fn($ts) => (int)ceil(($ts - time()) / 86400);
+    $col = fn($days) => $days < 0 ? 'var(--bad)' : ($days <= 7 ? 'var(--bad)' : ($days <= 30 ? 'var(--warn)' : 'var(--ok)'));
+    $soon = count(array_filter($cl, fn($c) => !empty($c['acc']['exp']) && $daysTo((int)$c['acc']['exp']) <= 30));
+    echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
+        . '<h2 style="margin:0">Clientes Smart One (' . count($cl) . ')' . ($soon ? ' · <span style="color:var(--warn)">' . $soon . ' renuevan este mes</span>' : '') . '</h2>'
+        . ($cl ? '<a class="btn" href="' . h(link_for('ccheck')) . '">🔎 Comprobar ahora</a>' : '') . '</div>';
+    if ($cl) {
+        echo '<div style="overflow-x:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:760px">'
+            . '<tr class="muted" style="text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px"><th style="padding:6px 8px">Cliente</th><th style="padding:6px 8px">Tele</th>'
+            . '<th style="padding:6px 8px">Cuenta del proveedor</th><th style="padding:6px 8px">Conexiones</th><th style="padding:6px 8px">Smart One</th><th></th></tr>';
+        foreach ($cl as $cid => $c) {
+            $a = $c['acc'] ?? null;
+            if ($a && $a['exp'] > 0) { $dd = $daysTo((int)$a['exp']); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', (int)$a['exp']) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'; }
+            elseif ($a) $exp = 'Sin caducidad';
+            else $exp = !empty($c['accErr']) ? '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:260px">' . h($c['accWhy'] ?? '') . '</div>' : '<span class="muted">Sin comprobar</span>';
+            $so = (int)($c['soExp'] ?? 0);
+            $soTxt = $so === -1 ? '<span class="muted">De por vida</span>' : ($so === 0 ? '<span style="color:var(--bad)">Caducada</span>' : '<span style="color:' . $col($daysTo($so)) . '">' . date('d/m/Y', $so) . '</span>');
+            echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px"><b>' . h($c['name'] ?: '—') . '</b><div class="muted small mono">' . h($c['user'] ?? '') . '</div></td>'
+                . '<td style="padding:8px">' . h($c['device'] ?? '') . '<div class="muted small mono">' . h($c['mac']) . '</div></td>'
+                . '<td style="padding:8px">' . $exp . ($a ? '<div class="muted small">' . h($a['st']) . ' · ' . ago((int)$a['at']) . '</div>' : '') . '</td>'
+                . '<td style="padding:8px">' . ($a && $a['max'] ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</td>'
+                . '<td style="padding:8px">' . $soTxt . '</td>'
+                . '<td style="padding:8px;text-align:right"><a class="muted small" href="' . h(link_for('cdel', $cid)) . '" onclick="return confirm(\'¿Quitar este cliente del panel? (No se toca nada en Smart One)\')">quitar</a></td></tr>';
+        }
+        echo '</table></div><p class="muted small" style="margin:8px 0 0">Se comprueban solos cada 6 horas. Te aviso 7 días antes y el mismo día de que caduque la cuenta, y 14 días antes de que caduque Smart One. Ordenados por quién caduca antes.</p>';
+    }
+    echo '<details style="margin-top:12px"' . ($cl ? '' : ' open') . '><summary class="small" style="cursor:pointer;color:var(--sub)">📥 Importar o actualizar desde Smart One</summary>'
+        . '<form method="post" action="' . h(link_for('cimport')) . '" style="margin-top:8px"><textarea name="data" rows="4" placeholder="Pega aquí la lista copiada de Smart One"></textarea>'
+        . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si una tele ya estaba, se actualiza. Las contraseñas solo se guardan en tu servidor.</span><button class="btn pri">Importar</button></div></form></details></div>';
+
+    echo '<script>(function(){var b=document.getElementById("theme");function upd(){var l=document.documentElement.dataset.theme==="light";b.textContent=l?"🌙 Modo oscuro":"☀️ Modo claro"}upd();
+b.onclick=function(){var n=document.documentElement.dataset.theme==="light"?"dark":"light";document.documentElement.dataset.theme=n;try{localStorage.setItem("noirTheme",n)}catch(e){}upd()}})();</script></div></body></html>';
+}
+
 function render_panel(array $db, string $msg): void {
     $devs = $db['devices'] ?? [];
     $servers = $db['servers'] ?? [];
@@ -613,38 +675,24 @@ textarea:focus,input:focus{border-color:var(--acc)}
     if ($accs) echo '</table></div>';
     echo '<p class="muted small" style="margin:8px 0 0">«Conexiones a la vez»: las que se están usando ahora mismo / las contratadas; debajo, cuántos aparatos tienen esa cuenta (en naranja si son más que las contratadas: conviene vigilarla). «Viendo ahora»: las que el proveedor dice que están en uso en este momento. Se actualiza cada 30 minutos. Ordenadas por la que caduca antes.</p></div>';
 
-    // Clientes de Smart One: renovaciones
+    // Clientes de Smart One: solo un resumen; la lista completa va en su propia página (otra pestaña)
     $cl = $db['clients'] ?? [];
-    uasort($cl, fn($x, $y) => ((int)($x['acc']['exp'] ?? PHP_INT_MAX)) <=> ((int)($y['acc']['exp'] ?? PHP_INT_MAX)));
-    $daysTo = fn($ts) => (int)ceil(($ts - time()) / 86400);
-    $col = fn($days) => $days < 0 ? 'var(--bad)' : ($days <= 7 ? 'var(--bad)' : ($days <= 30 ? 'var(--warn)' : 'var(--ok)'));
-    $soon = count(array_filter($cl, fn($c) => !empty($c['acc']['exp']) && $daysTo((int)$c['acc']['exp']) <= 30));
-    echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
-        . '<h2 style="margin:0">Clientes Smart One (' . count($cl) . ')' . ($soon ? ' · <span style="color:var(--warn)">' . $soon . ' renuevan este mes</span>' : '') . '</h2>'
-        . ($cl ? '<a class="btn" href="' . h(link_for('ccheck')) . '">🔎 Comprobar ahora</a>' : '') . '</div>';
     if ($cl) {
-        echo '<div style="overflow-x:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:760px">'
-            . '<tr class="muted" style="text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px"><th style="padding:6px 8px">Cliente</th><th style="padding:6px 8px">Tele</th>'
-            . '<th style="padding:6px 8px">Cuenta del proveedor</th><th style="padding:6px 8px">Conexiones</th><th style="padding:6px 8px">Smart One</th><th></th></tr>';
-        foreach ($cl as $cid => $c) {
-            $a = $c['acc'] ?? null;
-            if ($a && $a['exp'] > 0) { $dd = $daysTo((int)$a['exp']); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', (int)$a['exp']) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'; }
-            elseif ($a) $exp = 'Sin caducidad';
-            else $exp = !empty($c['accErr']) ? '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:260px">' . h($c['accWhy'] ?? '') . '</div>' : '<span class="muted">Sin comprobar</span>';
-            $so = (int)($c['soExp'] ?? 0);
-            $soTxt = $so === -1 ? '<span class="muted">De por vida</span>' : ($so === 0 ? '<span style="color:var(--bad)">Caducada</span>' : '<span style="color:' . $col($daysTo($so)) . '">' . date('d/m/Y', $so) . '</span>');
-            echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px"><b>' . h($c['name'] ?: '—') . '</b><div class="muted small mono">' . h($c['user'] ?? '') . '</div></td>'
-                . '<td style="padding:8px">' . h($c['device'] ?? '') . '<div class="muted small mono">' . h($c['mac']) . '</div></td>'
-                . '<td style="padding:8px">' . $exp . ($a ? '<div class="muted small">' . h($a['st']) . ' · ' . ago((int)$a['at']) . '</div>' : '') . '</td>'
-                . '<td style="padding:8px">' . ($a && $a['max'] ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</td>'
-                . '<td style="padding:8px">' . $soTxt . '</td>'
-                . '<td style="padding:8px;text-align:right"><a class="muted small" href="' . h(link_for('cdel', $cid)) . '" onclick="return confirm(\'¿Quitar este cliente del panel? (No se toca nada en Smart One)\')">quitar</a></td></tr>';
-        }
-        echo '</table></div><p class="muted small" style="margin:8px 0 0">Se comprueban solos cada 6 horas. Te aviso 7 días antes y el mismo día de que caduque la cuenta, y 14 días antes de que caduque Smart One. Ordenados por quién caduca antes.</p>';
+        $exps = array_filter(array_map(fn($c) => (int)($c['acc']['exp'] ?? 0), $cl));
+        $soon = count(array_filter($exps, fn($x) => $x - time() < 30 * 86400));
+        $bad = count(array_filter($cl, fn($c) => !empty($c['accErr']) || (int)($c['soExp'] ?? -1) === 0));
+        $next = $exps ? min($exps) : 0;
+        echo '<div class="panel" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
+            . '<div><h2 style="margin:0 0 4px">Clientes Smart One</h2><div class="small">' . count($cl) . ' clientes'
+            . ($soon ? ' · <span style="color:var(--warn)">' . $soon . ' renuevan este mes</span>' : '')
+            . ($bad ? ' · <span style="color:var(--bad)">' . $bad . ' con avisos</span>' : '')
+            . ($next ? ' · próxima renovación el ' . date('d/m/Y', $next) : '') . '</div></div>'
+            . '<a class="btn pri" target="_blank" rel="noopener" href="' . h(link_for('clients')) . '">Abrir clientes ↗</a></div>';
+    } else {
+        echo '<div class="panel" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">'
+            . '<div><h2 style="margin:0 0 4px">Clientes Smart One</h2><div class="small muted">Lleva aquí las renovaciones de los clientes que gestionas en Smart One.</div></div>'
+            . '<a class="btn" target="_blank" rel="noopener" href="' . h(link_for('clients')) . '">Abrir ↗</a></div>';
     }
-    echo '<details style="margin-top:12px"' . ($cl ? '' : ' open') . '><summary class="small" style="cursor:pointer;color:var(--sub)">📥 Importar o actualizar desde Smart One</summary>'
-        . '<form method="post" action="' . h(link_for('cimport')) . '" style="margin-top:8px"><textarea name="data" rows="4" placeholder="Pega aquí la lista copiada de Smart One"></textarea>'
-        . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si una tele ya estaba, se actualiza. Las contraseñas solo se guardan en tu servidor.</span><button class="btn pri">Importar</button></div></form></details></div>';
 
     // Avisos al móvil (ntfy)
     $topic = ntfy_topic();
@@ -884,7 +932,7 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if ($a === 'cimport') {
         // Una línea por tele: nombre ⇥ MAC ⇥ aparato ⇥ Smart One (Lifetime / fecha / Expired) ⇥ servidor ⇥ usuario ⇥ contraseña
@@ -1017,7 +1065,7 @@ if (isset($_GET['a'])) {
         with_db($file, function (&$db) use ($srv) { $db['servers'] = $srv; log_event($db, '🌐', 'Lista de servidores guardada (' . count($srv) . ')'); });
         check_servers($file);
         $msg = $srv ? '🌐 Guardados ' . count($srv) . ' servidor(es). Los aparatos los recibirán al abrir la app.' : 'Lista de servidores vaciada.';
-    } elseif ($a !== 'list') {
+    } elseif ($a !== 'list' && $a !== 'clients') {
         // Asignar cuenta: se saca servidor, usuario y contraseña del enlace pegado y se comprueba con el proveedor
         $acc = null; $chk = null;
         if ($a === 'assign') {
@@ -1062,9 +1110,9 @@ if (isset($_GET['a'])) {
         });
     }
     // Tras una acción se vuelve a la lista (así recargar la página no repite la acción)
-    if ($a !== 'list') {
+    if ($a !== 'list' && $a !== 'clients') {
         with_db($file, function (&$db) use ($msg) { $db['flash'] = ['m' => $msg, 't' => time()]; });
-        header('Location: ' . link_for('list'), true, 303);
+        header('Location: ' . link_for(in_array($a, ['cimport', 'ccheck', 'cdel'], true) ? 'clients' : 'list'), true, 303);
         exit;
     }
     $flash = with_db($file, function (&$db) {
@@ -1076,7 +1124,7 @@ if (isset($_GET['a'])) {
         return ($f && time() - (int)$f['t'] < 60) ? (string)$f['m'] : '';
     });
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
-    render_panel($db, $flash);
+    if ($a === 'clients') render_clients($db, $flash); else render_panel($db, $flash);
     exit;
 }
 
