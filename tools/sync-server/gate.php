@@ -531,14 +531,14 @@ table tr.crow:hover td{background:var(--card2)}
         . '<details style="position:relative"><summary class="muted small" style="cursor:pointer">⚙️ Ajustar importes</summary><form method="post" action="' . h(link_for('money')) . '" style="position:absolute;right:0;top:24px;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;width:250px">'
         . '<label class="small muted">Coste por lista (€)<input name="cost" value="' . h($cost) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
         . '<label class="small muted">Lo que cuesta tu lista (€)<input name="mine" value="' . h($mine) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label><button class="btn pri">Guardar</button></form></details></div>'
-        . '<div class="kpis" style="margin:12px 0 10px"><div class="kpi"><span class="muted small">Cobras (' . count($paid) . ' listas)</span><b>' . $eur($tot) . '</b></div>'
+        . '<div class="kpis" style="margin:12px 0 10px"><div class="kpi"><span class="muted small">Listas que pagan</span><b>' . count($paid) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Te queda</span><b style="color:var(--ok)">' . $eur($com) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Tu lista (' . $eur($mine) . ')</span><b style="color:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '">' . ($com >= $mine ? 'Cubierta · sobran ' . $eur($com - $mine) : 'Faltan ' . $eur($mine - $com)) . '</b>'
         . '<div style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:' . $pct . '%;background:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '"></div></div></div></div>'
         . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">';
     foreach ($Q as $i => $q)
         echo '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="display:flex;justify-content:space-between"><b>' . $q['lbl'] . ($i === 0 ? ' <span class="muted small">(ahora)</span>' : '') . '</b><b style="color:var(--ok)">+' . $eur($q['com']) . '</b></div>'
-            . '<div class="muted small">' . ($q['n'] ? $q['n'] . ($q['n'] === 1 ? ' renovación' : ' renovaciones') . ' · cobras ' . $eur($q['tot']) : 'Sin renovaciones') . '</div>'
+            . '<div class="muted small">' . ($q['n'] ? $q['n'] . ($q['n'] === 1 ? ' renovación' : ' renovaciones') : 'Sin renovaciones') . '</div>'
             . ($q['who'] ? '<div class="small" style="margin-top:4px">' . h(implode(', ', $q['who'])) . '</div>' : '') . '</div>';
     echo '</div><p class="muted small" style="margin:8px 0 0">Las listas sin precio o a 0 € no cuentan. Las caducadas o sin fecha cuentan en el trimestre actual.</p></div>';
 
