@@ -99,6 +99,52 @@ function probe_server(string $server, ?array $acct = null): array {
     return [false, $ms, 'Contesta, pero no como panel Xtream (' . $code . ')'];
 }
 
+/** Lee la cuenta de un cliente en el proveedor: [caducidad, conexiones contratadas, en uso, estado] o null. */
+function client_account(string $server, string $user, string $pass): ?array {
+    $ctx = stream_context_create(['http' => ['timeout' => 8, 'header' => "User-Agent: NoirPlus-Check\r\n", 'ignore_errors' => true],
+        'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+    $j = @file_get_contents(rtrim($server, '/') . '/player_api.php?username=' . rawurlencode($user) . '&password=' . rawurlencode($pass), false, $ctx);
+    $o = $j ? json_decode($j, true) : null;
+    $ui = is_array($o) ? ($o['user_info'] ?? null) : null;
+    if (!is_array($ui)) return null;
+    return ['exp' => (int)($ui['exp_date'] ?? 0), 'max' => (int)($ui['max_connections'] ?? 0), 'act' => (int)($ui['active_cons'] ?? 0),
+        'st' => (string)((string)($ui['auth'] ?? '0') === '1' ? ($ui['status'] ?? 'Active') : 'Sin acceso'), 'at' => time()];
+}
+
+/**
+ * Clientes de Smart One: consulta su cuenta en el proveedor (si falla con su servidor, prueba los de tu lista)
+ * y avisa 7 días antes de que caduque, el mismo día, y 14 días antes de que caduque su licencia de Smart One.
+ */
+function check_clients(string $file): void {
+    $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
+    $res = [];
+    foreach ($db['clients'] ?? [] as $cid => $c) {
+        if (empty($c['user'])) continue;
+        $a = client_account($c['server'], $c['user'], $c['pass'] ?? '');
+        if (!$a) foreach ($db['servers'] ?? [] as $s) { if (strtolower($s) === strtolower($c['server'])) continue; if ($a = client_account($s, $c['user'], $c['pass'] ?? '')) break; }
+        $res[$cid] = $a;
+    }
+    with_db($file, function (&$db) use ($res) {
+        foreach ($res as $cid => $a) {
+            if (!isset($db['clients'][$cid])) continue;
+            $c = &$db['clients'][$cid];
+            if ($a) { $c['acc'] = $a; unset($c['accErr']); } else $c['accErr'] = time();
+            $who = $c['name'] ?: $c['mac'];
+            if ($a && $a['exp'] > 0) {
+                $days = (int)ceil(($a['exp'] - time()) / 86400);
+                if ($days <= 7 && $days >= 0) alert_admin($db, 'cexp:' . $cid . ':' . ($days === 0 ? 'hoy' : 'semana'), 6 * 86400,
+                    '⏳ ' . $who . ': la cuenta caduca ' . ($days === 0 ? 'HOY' : 'en ' . $days . ' días'),
+                    '<p>La cuenta del proveedor de <b>' . h($who) . '</b> (' . h($c['user']) . ') caduca el <b>' . date('d/m/Y', $a['exp']) . '</b>.</p>');
+            }
+            if (!empty($c['soExp']) && ($d2 = (int)ceil(($c['soExp'] - time()) / 86400)) <= 14 && $d2 >= 0)
+                alert_admin($db, 'soexp:' . $cid, 7 * 86400, '📺 ' . $who . ': Smart One caduca en ' . $d2 . ' días',
+                    '<p>La licencia de Smart One de <b>' . h($who) . '</b> (MAC ' . h($c['mac']) . ') caduca el <b>' . date('d/m/Y', (int)$c['soExp']) . '</b>.</p>');
+            unset($c);
+        }
+        $db['clientsAt'] = time();
+    });
+}
+
 /** Comprueba todos los servidores y guarda el resultado; el recomendado es el primero de tu lista que funcione. */
 function check_servers(string $file): void {
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
@@ -553,6 +599,39 @@ textarea:focus,input:focus{border-color:var(--acc)}
     if ($accs) echo '</table></div>';
     echo '<p class="muted small" style="margin:8px 0 0">«Conexiones a la vez»: las que se están usando ahora mismo / las contratadas; debajo, cuántos aparatos tienen esa cuenta (en naranja si son más que las contratadas: conviene vigilarla). «Viendo ahora»: las que el proveedor dice que están en uso en este momento. Se actualiza cada 30 minutos. Ordenadas por la que caduca antes.</p></div>';
 
+    // Clientes de Smart One: renovaciones
+    $cl = $db['clients'] ?? [];
+    uasort($cl, fn($x, $y) => ((int)($x['acc']['exp'] ?? PHP_INT_MAX)) <=> ((int)($y['acc']['exp'] ?? PHP_INT_MAX)));
+    $daysTo = fn($ts) => (int)ceil(($ts - time()) / 86400);
+    $col = fn($days) => $days < 0 ? 'var(--bad)' : ($days <= 7 ? 'var(--bad)' : ($days <= 30 ? 'var(--warn)' : 'var(--ok)'));
+    $soon = count(array_filter($cl, fn($c) => !empty($c['acc']['exp']) && $daysTo((int)$c['acc']['exp']) <= 30));
+    echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
+        . '<h2 style="margin:0">Clientes Smart One (' . count($cl) . ')' . ($soon ? ' · <span style="color:var(--warn)">' . $soon . ' renuevan este mes</span>' : '') . '</h2>'
+        . ($cl ? '<a class="btn" href="' . h(link_for('ccheck')) . '">🔎 Comprobar ahora</a>' : '') . '</div>';
+    if ($cl) {
+        echo '<div style="overflow-x:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:760px">'
+            . '<tr class="muted" style="text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px"><th style="padding:6px 8px">Cliente</th><th style="padding:6px 8px">Tele</th>'
+            . '<th style="padding:6px 8px">Cuenta del proveedor</th><th style="padding:6px 8px">Conexiones</th><th style="padding:6px 8px">Smart One</th><th></th></tr>';
+        foreach ($cl as $cid => $c) {
+            $a = $c['acc'] ?? null;
+            if ($a && $a['exp'] > 0) { $dd = $daysTo((int)$a['exp']); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', (int)$a['exp']) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'; }
+            elseif ($a) $exp = 'Sin caducidad';
+            else $exp = '<span class="muted">' . (!empty($c['accErr']) ? 'No se pudo leer' : 'Sin comprobar') . '</span>';
+            $so = (int)($c['soExp'] ?? 0);
+            $soTxt = $so === -1 ? '<span class="muted">De por vida</span>' : ($so === 0 ? '<span style="color:var(--bad)">Caducada</span>' : '<span style="color:' . $col($daysTo($so)) . '">' . date('d/m/Y', $so) . '</span>');
+            echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px"><b>' . h($c['name'] ?: '—') . '</b><div class="muted small mono">' . h($c['user'] ?? '') . '</div></td>'
+                . '<td style="padding:8px">' . h($c['device'] ?? '') . '<div class="muted small mono">' . h($c['mac']) . '</div></td>'
+                . '<td style="padding:8px">' . $exp . ($a ? '<div class="muted small">' . h($a['st']) . ' · ' . ago((int)$a['at']) . '</div>' : '') . '</td>'
+                . '<td style="padding:8px">' . ($a && $a['max'] ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</td>'
+                . '<td style="padding:8px">' . $soTxt . '</td>'
+                . '<td style="padding:8px;text-align:right"><a class="muted small" href="' . h(link_for('cdel', $cid)) . '" onclick="return confirm(\'¿Quitar este cliente del panel? (No se toca nada en Smart One)\')">quitar</a></td></tr>';
+        }
+        echo '</table></div><p class="muted small" style="margin:8px 0 0">Se comprueban solos cada 6 horas. Te aviso 7 días antes y el mismo día de que caduque la cuenta, y 14 días antes de que caduque Smart One. Ordenados por quién caduca antes.</p>';
+    }
+    echo '<details style="margin-top:12px"' . ($cl ? '' : ' open') . '><summary class="small" style="cursor:pointer;color:var(--sub)">📥 Importar o actualizar desde Smart One</summary>'
+        . '<form method="post" action="' . h(link_for('cimport')) . '" style="margin-top:8px"><textarea name="data" rows="4" placeholder="Pega aquí la lista copiada de Smart One"></textarea>'
+        . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si una tele ya estaba, se actualiza. Las contraseñas solo se guardan en tu servidor.</span><button class="btn pri">Importar</button></div></form></details></div>';
+
     // Avisos al móvil (ntfy)
     $topic = ntfy_topic();
     echo '<details class="panel" style="margin-bottom:16px"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">📱 Avisos al móvil</h2><span class="muted small">tocar para configurar</span></summary>'
@@ -791,9 +870,42 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a === 'ntfytest') {
+    if ($a === 'cimport') {
+        // Una línea por tele: nombre ⇥ MAC ⇥ aparato ⇥ Smart One (Lifetime / fecha / Expired) ⇥ servidor ⇥ usuario ⇥ contraseña
+        $n = 0;
+        $rows = [];
+        foreach (preg_split('/\r?\n/', (string)($_POST['data'] ?? '')) as $line) {
+            $f = array_map('trim', explode("\t", $line));
+            if (count($f) < 7 || !preg_match('/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i', $f[1])) continue;
+            $so = strtolower($f[3]) === 'lifetime' ? -1 : (strtolower($f[3]) === 'expired' ? 0 : (int)strtotime($f[3]));
+            $srv = strtolower(rtrim($f[4], '/'));
+            if ($srv !== '' && !preg_match('~^https?://~', $srv)) $srv = 'http://' . $srv;
+            $rows[] = ['name' => mb_substr($f[0], 0, 60), 'mac' => strtoupper($f[1]), 'device' => mb_substr($f[2], 0, 40), 'soExp' => $so,
+                'server' => $srv, 'user' => $f[5], 'pass' => $f[6]];
+        }
+        $n = with_db($file, function (&$db) use ($rows) {
+            foreach ($rows as $r) {
+                $cid = strtolower(str_replace(':', '', $r['mac']));
+                $old = $db['clients'][$cid] ?? [];
+                $db['clients'][$cid] = $r + $old + ['added' => time()];
+            }
+            if ($rows) log_event($db, '📥', 'Importados ' . count($rows) . ' clientes de Smart One');
+            return count($rows);
+        });
+        if ($n) { @set_time_limit(180); check_clients($file); }
+        $msg = $n ? '📥 Importados ' . $n . ' clientes. He comprobado sus cuentas con el proveedor.' : '⚠️ No he encontrado ninguna línea válida. Pega la lista tal cual la copiaste de Smart One.';
+    } elseif ($a === 'ccheck') {
+        @set_time_limit(180); check_clients($file);
+        $msg = '🔎 Cuentas de los clientes comprobadas ahora.';
+    } elseif ($a === 'cdel') {
+        $msg = with_db($file, function (&$db) use ($dev) {
+            $n = $db['clients'][$dev]['name'] ?? '';
+            unset($db['clients'][$dev]);
+            return 'Cliente «' . h($n) . '» quitado del panel (no se toca nada en Smart One).';
+        });
+    } elseif ($a === 'ntfytest') {
         push_admin('Prueba de Noir+', 'Si ves esto, los avisos al móvil funcionan. 👍', [['Abrir el panel', link_for('list')]], 3, ['white_check_mark']);
         $msg = '📱 Aviso de prueba enviado. Si tienes ntfy suscrito al canal, te tiene que haber llegado.';
     } elseif ($a === 'srvset') {
@@ -1143,6 +1255,16 @@ echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pendin
     + ($offer ? ['offer' => ['id' => $offer['id'], 'server' => $offer['server'], 'user' => $offer['user'], 'pass' => $offer['pass']]] : []),
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
+// Después de contestar a la app: cada 6 h se repasan las cuentas de los clientes de Smart One
+if (!empty($db['clients']) && time() - (int)($db['clientsAt'] ?? 0) > 6 * 3600) {
+    $goC = with_db($file, function (&$db) { if (time() - (int)($db['clientsAt'] ?? 0) <= 6 * 3600) return false; $db['clientsAt'] = time(); return true; });
+    if ($goC) {
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+        ignore_user_abort(true); @set_time_limit(180);
+        check_clients($file);
+    }
+}
 // Después de contestar a la app: si hace más de 10 minutos que no se comprueban los servidores, se comprueban ahora
 // (la app ya tiene su respuesta y no espera)
 if (!empty($db['servers']) && time() - (int)($db['healthAt'] ?? 0) > 600) {
