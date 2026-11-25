@@ -435,6 +435,7 @@ h1{font-size:20px;margin:0}.muted{color:var(--sub)}.small{font-size:12px}.mono{f
 table tr.crow:hover td{background:var(--card2)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--sub);cursor:pointer;font:600 12px inherit;font-family:inherit}
 .chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}.chip b{font-weight:700;opacity:.7}.chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.msel{appearance:none;-webkit-appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2710%27 height=%276%27%3E%3Cpath d=%27M0 0l5 6 5-6z%27 fill=%27%239a9aa3%27/%3E%3C/svg%3E") no-repeat right 2px center;border:0;border-bottom:1px dashed var(--line);color:var(--tx);font-weight:700;font-size:14px;font-family:inherit;padding:0 16px 1px 0;cursor:pointer;max-width:220px}.msel option{background:var(--card);color:var(--tx);font-weight:400}
 .app{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;color:var(--c);border:1px solid var(--c)}
 </style></head><body><div class="wrap">';
     // Listas: una fila por cuenta del proveedor (el usuario) y, dentro, los aparatos donde está puesta (Smart One, Buffon, Noir+…)
@@ -468,7 +469,9 @@ table tr.crow:hover td{background:var(--card2)}
         // Si la lista está en varios aparatos, el usuario es el más antiguo
         $old = $g['items']; usort($old, fn($x, $y) => (int)($x['added'] ?? PHP_INT_MAX) <=> (int)($y['added'] ?? PHP_INT_MAX));
         $names = array_values(array_filter(array_map(fn($i) => trim((string)($i['name'] ?? '')), $old)));
-        $g['name'] = $names[0] ?? ($g['user'] ?: 'Sin nombre');
+        $g['names'] = array_values(array_unique($names));
+        $pick = trim((string)($db['lists'][$k]['name'] ?? ''));
+        $g['name'] = in_array($pick, $g['names'], true) ? $pick : ($names[0] ?? ($g['user'] ?: 'Sin nombre'));
         $prices = array_filter(array_map(fn($i) => $i['price'] ?? '', $g['items']), fn($p) => $p !== '');
         $g['price'] = $prices ? max(array_map('floatval', $prices)) : null;
         $g['apps'] = array_values(array_unique(array_map(fn($i) => $i['app'], $g['items'])));
@@ -521,7 +524,9 @@ table tr.crow:hover td{background:var(--card2)}
             if ($one) $devCell = h($one['device'] ?? '') . (!empty($one['mac']) ? '<div class="muted small mono">' . h($one['mac']) . '</div>' : '') . (!empty($one['online']) ? ' <span style="color:var(--ok)" class="small">● en línea</span>' : '');
             else $devCell = '<a href="#" class="tg" data-g="g' . $gi . '" style="color:var(--blue);text-decoration:none;font-weight:600">▸ ' . count($it) . ' aparatos</a><div class="muted small">' . h(implode(' · ', array_filter(array_map(fn($i) => trim(($i['device'] ?? '') . (!empty($i['name']) ? ' (' . $i['name'] . ')' : '')), $it)))) . '</div>';
             echo '<tr class="crow" data-app="' . h(implode(' ', $g['apps'])) . '" data-g="g' . $gi . '" data-s="' . h($search) . '" style="border-top:1px solid var(--line)">'
-                . '<td style="padding:8px"><b>' . h($g['name']) . '</b>' . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '')
+                . '<td style="padding:8px">' . (count($g['names']) > 1
+                    ? '<select class="msel" data-k="' . h($g['key']) . '" title="Elige qué nombre sale como usuario">' . implode('', array_map(fn($n) => '<option' . ($n === $g['name'] ? ' selected' : '') . '>' . h($n) . '</option>', $g['names'])) . '</select>'
+                    : '<b>' . h($g['name']) . '</b>') . ($g['price'] !== null ? ' <span class="muted small">· ' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '')
                 . '<div class="muted small mono">' . h($g['user']) . '</div>'
                 . implode('', array_map(fn($p) => '<div class="small"><a style="color:var(--blue)" href="tel:' . h(preg_replace('/[^0-9+]/', '', $p)) . '">📞 ' . h($p) . '</a></div>', $phones))
                 . ($notes ? '<div class="muted small" style="max-width:240px">' . h(implode(' · ', $notes)) . '</div>' : '') . '</td>'
@@ -571,7 +576,7 @@ function editC(c){var F=document.querySelector("#cform form");F.reset();for(var 
 document.querySelector("#cform form").addEventListener("submit",function(e){var F=this,v=F.elements.renew.value.trim();F.elements.renew_ok.value="";if(v===RN0)return;
 var who=F.elements.name.value||"este aparato",txt=v===""?"quitar la fecha puesta a mano (se usará la del proveedor)":"poner la renovación el "+v+(RN0?" (antes "+RN0+")":"");
 if(!confirm("¿Seguro que quieres "+txt+" para "+who+"?")||!confirm("Segunda confirmación: vas a cambiar la fecha de renovación de "+who+". ¿Confirmas?")){e.preventDefault();return}F.elements.renew_ok.value="1"});
-function renL(x){var n=prompt("Nombre de esta lista (vacío = el automático):",x[1]);if(n===null)return;var F=document.getElementById("lform");F.elements.key.value=x[0];F.elements.name.value=n;F.submit()}
+document.querySelectorAll(".msel").forEach(function(s){s.onchange=function(){var F=document.getElementById("lform");F.elements.key.value=s.dataset.k;F.elements.name.value=s.value;F.submit()}});
 var OPEN={};document.querySelectorAll(".tg").forEach(function(a){a.onclick=function(){var g=a.dataset.g;OPEN[g]=!OPEN[g];a.textContent=a.textContent.replace(/^[▸▾]/,OPEN[g]?"▾":"▸");document.querySelectorAll(\'.sub[data-p="\'+g+\'"]\').forEach(function(r){r.style.display=OPEN[g]?"":"none"});return false}});
 (function(){var app="all",q="";var rows=[].slice.call(document.querySelectorAll(".crow"));function ap(){rows.forEach(function(r){var v=(app==="all"||(" "+r.dataset.app+" ").indexOf(" "+app+" ")>=0)&&(!q||r.dataset.s.indexOf(q)>=0);r.style.display=v?"":"none";document.querySelectorAll(\'.sub[data-p="\'+r.dataset.g+\'"]\').forEach(function(s){s.style.display=v&&OPEN[r.dataset.g]?"":"none"})});document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c.dataset.app===app)})}
 document.querySelectorAll(".chip").forEach(function(c){c.onclick=function(){app=c.dataset.app;ap()}});var s=document.getElementById("cq");if(s)s.oninput=function(){q=s.value.toLowerCase().trim();ap()}})();
@@ -1127,7 +1132,7 @@ if (isset($_GET['a'])) {
         if (!preg_match('/^u:[^\s]{1,80}$/u', $key)) $msg = '⚠️ Lista no válida.';
         else $msg = with_db($file, function (&$db) use ($key, $nm) {
             if ($nm === '') unset($db['lists'][$key]); else $db['lists'][$key]['name'] = $nm;
-            return $nm === '' ? '✅ La lista vuelve a su nombre automático.' : '✅ Lista renombrada a «' . h($nm) . '».';
+            return $nm === '' ? '✅ La lista vuelve a su nombre automático.' : '✅ Ahora el usuario de esta lista es «' . h($nm) . '».';
         });
     } elseif ($a === 'cdel') {
         $msg = with_db($file, function (&$db) use ($dev) {
