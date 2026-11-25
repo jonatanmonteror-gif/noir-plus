@@ -130,10 +130,10 @@ function check_clients(string $file): void {
     foreach ($db['clients'] ?? [] as $cid => $c) {
         if (empty($c['user'])) continue;
         // Su servidor (también con la otra forma http/https) y, si no, los de tu lista
-        $try = [$c['server'], preg_match('~^https://~', $c['server']) ? preg_replace('~^https://~', 'http://', $c['server']) : preg_replace('~^http://~', 'https://', $c['server'])];
+        $try = [$c['server'] ?? '', preg_match('~^https://~', $c['server'] ?? '') ? preg_replace('~^https://~', 'http://', $c['server'] ?? '') : preg_replace('~^http://~', 'https://', $c['server'] ?? '')];
         foreach ($db['servers'] ?? [] as $s) $try[] = $s;
         $a = null; $whys = [];
-        foreach (array_unique(array_map('strtolower', $try)) as $s) {
+        foreach (array_unique(array_filter(array_map('strtolower', $try))) as $s) {
             $w = null;
             if ($a = client_account($s, $c['user'], $c['pass'] ?? '', $w)) { $a['srv'] = $s; break; }
             $whys[$w] = true;
@@ -422,7 +422,7 @@ function host_of(string $u): string { $h = parse_url($u, PHP_URL_HOST); $p = par
 
 /** Panel de control completo (una sola página, sin nada externo). */
 /** Página aparte de clientes de Smart One (otra pestaña), con modo claro y oscuro. */
-function render_clients(array $db, string $msg): void {
+function render_clients(array $db, string $msg, bool $running = false): void {
     echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
         . '<title>Noir+ · Listas</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("noirTheme")||"dark"}catch(e){}</script><style>
 :root{--bg:#08080a;--card:#121215;--card2:#18181c;--line:#26262c;--tx:#f2f2f4;--sub:#9a9aa3;--acc:#e0a43a;--ok:#3ecf8e;--warn:#f5b941;--bad:#ef5b5b;--blue:#5b9cf5}
@@ -504,6 +504,9 @@ table tr.crow:hover td{background:var(--card2)}
     echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Listas</h1><div class="muted small">Cada lista del proveedor y en qué aparatos está puesta · ' . date('d/m/Y H:i') . '</div></div></div>'
         . '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="theme">☀️ Modo claro</button><a class="btn" href="' . h(link_for('list')) . '">Panel de Noir+</a></div></header>';
     if ($msg !== '') echo '<div class="flash">' . $msg . '</div>';
+    if ($running) echo '<div class="flash" id="chk">🔄 Comprobando las listas con el proveedor… la página se actualiza sola en unos segundos.</div>'
+        . '<script>(function(){var t0=' . (int)($db['clientsAt'] ?? 0) . ',n=0;function p(){fetch("' . link_for('cstat') . '",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(j.at>t0&&!j.run){location.replace(location.href)}else if(++n<60)setTimeout(p,3000);else{var e=document.getElementById("chk");if(e)e.textContent="⚠️ La comprobación está tardando. Recarga la página en un rato."}}).catch(function(){if(++n<60)setTimeout(p,3000)})}setTimeout(p,3000)})()</script>';
+    else echo '<div class="muted small" style="margin:-8px 0 12px">Comprobado ' . ago((int)($db['clientsAt'] ?? 0)) . '</div>';
     echo '<div class="kpis"><div class="kpi"><span class="muted small">Listas (usuarios)</span><b>' . count($G) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Aparatos</span><b>' . $nDev . '</b></div>'
         . '<div class="kpi"><span class="muted small">Renuevan en 30 días</span><b style="color:var(--warn)">' . count(array_filter($exps, fn($x) => $x - time() < 30 * 86400 && $x > time())) . '</b></div>'
@@ -1128,7 +1131,13 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients', 'cadd', 'lname', 'ldel', 'money'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients', 'cadd', 'lname', 'ldel', 'money', 'cstat'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    // La página de listas pregunta si ya terminó la comprobación para recargarse sola
+    if ($a === 'cstat') {
+        $d = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
+        header('Content-Type: application/json'); header('Cache-Control: no-store');
+        exit(json_encode(['at' => (int)($d['clientsAt'] ?? 0), 'run' => (int)($d['clientsRun'] ?? 0)]));
+    }
     $msg = '';
     if ($a === 'cimport') {
         // Una línea por tele: nombre ⇥ MAC ⇥ aparato ⇥ Smart One (Lifetime / fecha / Expired) ⇥ servidor ⇥ usuario ⇥ contraseña
@@ -1398,7 +1407,22 @@ if (isset($_GET['a'])) {
         return ($f && time() - (int)$f['t'] < 60) ? (string)$f['m'] : '';
     });
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
-    if ($a === 'clients') render_clients($db, $flash); else render_panel($db, $flash);
+    if ($a === 'clients') {
+        // Cada vez que entras se comprueban las listas con el proveedor (como mucho una vez por minuto); la página se recarga sola al acabar
+        $go = !empty($db['clients']) && with_db($file, function (&$db) {
+            if (time() - (int)($db['clientsAt'] ?? 0) < 60 || time() - (int)($db['clientsRun'] ?? 0) < 180) return false;
+            $db['clientsRun'] = time(); return true;
+        });
+        $running = $go || time() - (int)($db['clientsRun'] ?? 0) < 180;
+        render_clients($db, $flash, $running);
+        if ($go) {
+            if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+            elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+            ignore_user_abort(true); @set_time_limit(180);
+            check_clients($file);
+            with_db($file, function (&$db) { unset($db['clientsRun']); });
+        }
+    } else render_panel($db, $flash);
     exit;
 }
 
