@@ -488,8 +488,7 @@ table tr:hover td{background:var(--card2)}
             $a = $c['acc'] ?? null;
             [$appLbl, $appCol] = $apps[$c['app']] ?? $apps['otra'];
             $rn = client_renew($c);
-            if ($rn > 0) { $dd = $daysTo($rn); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', $rn) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'
-                . (!empty($c['renew']) ? ' <span class="app" style="--c:var(--sub);font-size:10px" title="Fecha puesta a mano">a mano</span>' : ''); }
+            if ($rn > 0) { $dd = $daysTo($rn); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', $rn) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'; }
             elseif ($a) $exp = 'Sin caducidad';
             elseif (!empty($c['accErr'])) $exp = '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:300px">' . h(str_replace('El proveedor no reconoce esta cuenta (dada de baja, caducada hace tiempo o contraseña cambiada)', 'El proveedor no la reconoce (baja, caducada o contraseña cambiada)', (string)($c['accWhy'] ?? ''))) . '</div>';
             else $exp = '<span class="muted">' . (empty($c['user']) ? 'Sin cuenta' : 'Sin comprobar') . '</span>';
