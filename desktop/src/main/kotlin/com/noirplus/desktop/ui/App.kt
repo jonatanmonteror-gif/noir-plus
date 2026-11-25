@@ -129,6 +129,11 @@ private fun Shell() {
         }
     }
 
+    // F11 = pasar de pantalla completa a ventana y al revés (en el reproductor, F11 hace su propia pantalla completa)
+    KeyHandler { e ->
+        if (e.type == KeyEventType.KeyDown && e.key == Key.F11 && (PlayerHost.req == null || PlayerHost.mini)) { toggleWindowMode(); true } else false
+    }
+
     // Esc / Retroceso = volver atrás
     KeyHandler { e ->
         if (e.type == KeyEventType.KeyDown && (e.key == Key.Escape || e.key == Key.Backspace) && (PlayerHost.req == null || PlayerHost.mini)) {
@@ -205,10 +210,12 @@ private fun Sidebar(nav: Nav) {
         NavItem(Icons.Outlined.Search, Icons.Filled.Search, "Buscar", root == Screen.Search) { nav.tab(Screen.Search) }
         Spacer(Modifier.weight(1f))
         NavItem(Icons.Outlined.Settings, Icons.Filled.Settings, "Ajustes", root == Screen.Settings) { nav.tab(Screen.Settings) }
-        // Sin barra de título: botones para minimizar y salir
-        if (com.noirplus.desktop.LocalWindowMode.current != "window") {
-            val ws = com.noirplus.desktop.LocalWindowState.current
-            Row(Modifier.padding(start = 4.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Abajo: pasar a ventana o a pantalla completa (también con F11) y, sin barra de título, minimizar y salir
+        val isFull = com.noirplus.desktop.LocalWindowMode.current != "window"
+        val ws = com.noirplus.desktop.LocalWindowState.current
+        Row(Modifier.padding(start = 4.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NavMini(if (isFull) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, if (isFull) "En ventana (F11)" else "Pantalla completa (F11)") { toggleWindowMode() }
+            if (isFull) {
                 NavMini(Icons.Filled.Minimize, "Minimizar") { ws.isMinimized = true }
                 NavMini(Icons.Filled.Close, "Salir") { quitApp() }
             }
@@ -271,15 +278,22 @@ fun kotlinx.coroutines.CoroutineScope.launchCatching(onError: (String) -> Unit, 
 fun reloadLists() = Repo.refresh()
 
 
+/** Cambia entre pantalla completa y ventana (se recuerda para la próxima vez). */
+fun toggleWindowMode() { Store.windowMode = if (Store.windowMode == "window") "full" else "window" }
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun NavMini(icon: ImageVector, desc: String, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
-    Box(
+    // Al pasar el ratón sale una etiqueta pequeña con lo que hace
+    androidx.compose.foundation.TooltipArea(tooltip = {
+        Text(desc, color = Col.Text, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Col.Surface2).padding(horizontal = 8.dp, vertical = 4.dp))
+    }, delayMillis = 400) { Box(
         Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = if (hovered) 0.14f else 0.06f))
             .hoverable(src).clickable(interactionSource = src, indication = null) { onClick() }.pointerHoverIcon(PointerIcon.Hand),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, desc, tint = Col.Text, modifier = Modifier.size(18.dp)) }
+    ) { Icon(icon, desc, tint = Col.Text, modifier = Modifier.size(18.dp)) } }
 }
 
 

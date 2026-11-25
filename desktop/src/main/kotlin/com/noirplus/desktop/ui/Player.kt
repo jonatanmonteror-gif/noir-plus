@@ -411,7 +411,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             Key.PageDown -> { zap(1); true }
             Key.DirectionUp -> { setVol(volume + 5); true }
             Key.DirectionDown -> { setVol(volume - 5); true }
-            Key.F -> { toggleFull(); true }
+            Key.F, Key.F11 -> { toggleFull(); true }
             Key.M -> { video.mp.audio().setMute(!video.mp.audio().isMute); toast = if (video.mp.audio().isMute) "Silencio" else "Sonido"; true }
             Key.A -> { menu = if (menu == "av") null else "av"; true }
             Key.S -> { menu = if (menu == "subopts") null else "subopts"; true }
