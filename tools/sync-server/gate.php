@@ -135,7 +135,7 @@ function check_clients(string $file): void {
             if ($a = client_account($s, $c['user'], $c['pass'] ?? '', $w)) { $a['srv'] = $s; break; }
             $whys[$w] = true;
         }
-        $res[$cid] = $a ?: ['err' => isset($whys['usuario o contraseña no reconocidos']) ? 'El proveedor no reconoce esta cuenta (dada de baja, caducada hace tiempo o contraseña cambiada)'
+        $res[$cid] = $a ?: ['err' => isset($whys['usuario o contraseña no reconocidos']) ? 'El proveedor no la reconoce (baja, caducada o contraseña cambiada)'
             : (isset($whys['servidor sin respuesta']) && count($whys) === 1 ? 'Ningún servidor responde ahora mismo' : 'No responde: ' . implode(', ', array_keys($whys)))];
     }
     with_db($file, function (&$db) use ($res) {
@@ -452,7 +452,7 @@ table tr:hover td{background:var(--card2)}
             $a = $c['acc'] ?? null;
             if ($a && $a['exp'] > 0) { $dd = $daysTo((int)$a['exp']); $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', (int)$a['exp']) . '</b> <span class="muted">(' . ($dd < 0 ? 'caducada' : ($dd === 0 ? 'hoy' : $dd . ' días')) . ')</span>'; }
             elseif ($a) $exp = 'Sin caducidad';
-            else $exp = !empty($c['accErr']) ? '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:260px">' . h($c['accWhy'] ?? '') . '</div>' : '<span class="muted">Sin comprobar</span>';
+            else $exp = !empty($c['accErr']) ? '<span style="color:var(--bad)">No se pudo leer</span><div class="muted small" style="max-width:300px">' . h(str_replace('El proveedor no reconoce esta cuenta (dada de baja, caducada hace tiempo o contraseña cambiada)', 'El proveedor no la reconoce (baja, caducada o contraseña cambiada)', (string)($c['accWhy'] ?? ''))) . '</div>' : '<span class="muted">Sin comprobar</span>';
             $so = (int)($c['soExp'] ?? 0);
             $soTxt = $so === -1 ? '<span class="muted">De por vida</span>' : ($so === 0 ? '<span style="color:var(--bad)">Caducada</span>' : '<span style="color:' . $col($daysTo($so)) . '">' . date('d/m/Y', $so) . '</span>');
             echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px"><b>' . h($c['name'] ?: '—') . '</b>' . (($c['price'] ?? '') !== '' ? ' <span class="muted small">· ' . h(str_replace('.', ',', $c['price'])) . ' €</span>' : '')
