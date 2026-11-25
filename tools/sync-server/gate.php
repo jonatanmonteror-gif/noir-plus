@@ -160,9 +160,6 @@ function check_clients(string $file): void {
                     '⏳ ' . $who . ': la cuenta caduca ' . ($days === 0 ? 'HOY' : 'en ' . $days . ' días'),
                     '<p>La cuenta de <b>' . h($who) . '</b>' . (!empty($c['user']) ? ' (' . h($c['user']) . ')' : '') . ' caduca el <b>' . date('d/m/Y', $exp) . '</b>.</p>');
             }
-            if (!empty($c['soExp']) && ($d2 = (int)ceil(($c['soExp'] - time()) / 86400)) <= 14 && $d2 >= 0)
-                alert_admin($db, 'soexp:' . $cid, 7 * 86400, '📺 ' . $who . ': la licencia de la app caduca en ' . $d2 . ' días',
-                    '<p>La licencia de la app de <b>' . h($who) . '</b>' . (!empty($c['mac']) ? ' (MAC ' . h($c['mac']) . ')' : '') . ' caduca el <b>' . date('d/m/Y', (int)$c['soExp']) . '</b>.</p>');
             unset($c);
         }
         $db['clientsAt'] = time();
@@ -511,7 +508,7 @@ table tr:hover td{background:var(--card2)}
                 . '<td style="padding:8px">' . $soTxt . '</td>'
                 . '<td style="padding:8px;text-align:right;white-space:nowrap">' . $edit . '</td></tr>';
         }
-        echo '</table></div><p class="muted small" style="margin:8px 0 0">Se comprueban solos cada 6 horas. Te aviso 7 días antes y el mismo día de que caduque una cuenta, y 14 días antes de que caduque la licencia de la app. Los de Noir+ marcados «auto» salen solos de tus aparatos.</p>';
+        echo '</table></div><p class="muted small" style="margin:8px 0 0">Se comprueban solos cada 6 horas. Te aviso 7 días antes y el mismo día de que caduque la cuenta del proveedor. Los de Noir+ marcados «auto» salen solos de tus aparatos.</p>';
     } else echo '<p class="muted" style="margin:12px 0 0">Todavía no hay clientes. Pulsa «➕ Añadir cliente».</p>';
     echo '</div>';
 
