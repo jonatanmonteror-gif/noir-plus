@@ -486,6 +486,14 @@ fun BrowseContent(kind: Kind) {
                         CategoryRow(kind, Category(Library.NO_PLAT, if (kind == Kind.MOVIE) "Cine y otras" else "Otras series")) { hero = it }
                     }
                 }
+                "rel" -> {
+                    // Estrenos por fecha de estreno (lo más reciente primero)
+                    val y = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+                    item(key = "r0") { CategoryRow(kind, Category(Library.REL + "$y", "Estrenos $y")) { hero = it } }
+                    item(key = "r1") { CategoryRow(kind, Category(Library.REL + "${y - 1}", "Estrenos ${y - 1}")) { hero = it } }
+                    item(key = "r2") { CategoryRow(kind, Category(Library.REL + "${y - 2}", "Estrenos ${y - 2}")) { hero = it } }
+                    item(key = "r3") { CategoryRow(kind, Category(Library.REL + "<${y - 3}", "Anteriores")) { hero = it } }
+                }
                 "new" -> {
                     // Lo último que ha subido tu proveedor, por fecha de subida (aunque sean títulos antiguos)
                     item(key = "n1") { CategoryRow(kind, Category(Library.NEW + "0-1", "Últimas 24 horas")) { hero = it } }
@@ -567,8 +575,7 @@ fun ContinueRow(history: List<com.noirplus.tv.data.Progress>, memPrefix: String,
 private fun BrowseModes(kind: Kind, mode: String, onChange: (String) -> Unit) {
     val d = LocalDims.current
     val nav = LocalNav.current
-    val opts = if (d.compact) listOf("plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido")
-    else listOf("plat" to "Plataformas", "genre" to "Géneros")
+    val opts = listOf("plat" to "Plataformas", "rel" to "Estrenos", "new" to "Recién subido", "genre" to "Géneros")
     Row(
         Modifier.fillMaxWidth().padding(start = d.edge, end = d.edge, top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

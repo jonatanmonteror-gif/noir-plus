@@ -11,6 +11,8 @@ object Library {
     const val NO_PLAT = "__noplat"
     /** Lo último subido al servidor en los últimos N días (aunque sean títulos antiguos). */
     const val NEW = "__new:"
+    /** Estrenos: por año de estreno ("__rel:2026" un año, "__rel:<2023" ese año y anteriores). */
+    const val REL = "__rel:"
     /** Lo más visto ahora en plataformas en España que hay en tu lista, en orden. */
     const val TREND = "__trend"
 
@@ -51,6 +53,17 @@ object Library {
                     .distinctBy { it.first.key }
                     .sortedBy { it.second }
                     .map { it.first.item }.toList()
+            }
+            catId.startsWith(REL) -> {
+                // Estrenos por año de estreno (no por cuándo lo subió el proveedor)
+                val spec = catId.removePrefix(REL)
+                val pred: (Int) -> Boolean = if (spec.startsWith("<")) {
+                    val m = spec.drop(1).toIntOrNull() ?: 0; { it in 1..m }
+                } else {
+                    val y = spec.toIntOrNull() ?: 0; { it == y }
+                }
+                if (kind != Kind.LIVE && Tmdb.configured()) runCatching { Tmdb.allCatalogs(kind) }
+                Tmdb.byRelease(visibleAll(kind).filter { pred(it.year?.toIntOrNull() ?: 0) })
             }
             catId.startsWith(NEW) -> {
                 // "__new:desde-hasta" en días (p. ej. 1-7 = de ayer a hace una semana)
