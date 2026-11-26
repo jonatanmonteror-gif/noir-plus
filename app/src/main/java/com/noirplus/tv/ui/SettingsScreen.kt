@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -29,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -191,19 +193,10 @@ fun SettingsContent() {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(start = d.edge, end = d.edge, top = 12.dp, bottom = d.bottomPad)
-                .then(if (d.compact) Modifier else Modifier.widthIn(max = 860.dp)),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (changes < 0) Spacer(Modifier)
-
-            if (com.noirplus.tv.data.DeviceGate.admin.value) Section("Desarrollador · Aparatos") {
-                Note("Quién usa Noir+ y desde dónde (ubicación aproximada). Elige uno para permitirlo o bloquearlo.")
-                DevicesAdmin()
-            }
-
+        // Dos columnas en la tele: categorías a la izquierda, sus opciones a la derecha.
+        // En el móvil sigue siendo una lista que se desliza.
+        val groups: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
+            "Perfiles" to {
             Section("Perfiles") {
                 Column {
                     if (prefs.isKids) {
@@ -220,7 +213,8 @@ fun SettingsContent() {
                 }
                 Note("Cada perfil tiene su propio «Continuar viendo», Mi lista y valoraciones. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Los perfiles y sus datos se sincronizan con tus otros aparatos.")
             }
-
+            },
+            if (!prefs.isKids) "Cuenta" to {
             if (!prefs.isKids) Section("Cuenta") {
                 Column {
                     Text(if (prefs.type == "xtream") "Xtream Codes · ${prefs.user}" else "Lista M3U", color = Col.Text, fontSize = 14.sp,
@@ -267,7 +261,77 @@ fun SettingsContent() {
                     }
                 }
             }
-
+            } else null,
+            "Reproducción" to {
+            Section("Reproductor") {
+                Note("Cada opción va en un sitio: como botón en pantalla o dentro de la ruedita, nunca en los dos. Dentro de la ruedita cada opción se despliega al pulsarla.")
+                QuickToggle("Audio (idioma)", "audio")
+                QuickToggle("Subtítulos (elegir pista)", "cc")
+                QuickToggle("Opciones de subtítulos", "subopts")
+                QuickToggle("Velocidad", "speed")
+                QuickToggle("Formato de imagen", "format")
+            }
+            Section("Subtítulos") {
+                SubtitlePreview(prefs.subPos, prefs.subOffset, prefs.subSizeSp, prefs.subBg == 1, prefs.subFont,
+                    Modifier.fillMaxWidth().aspectRatio(16f / 6.5f))
+                ChoiceRow("Posición", SubPositions, prefs.subPos, "sp") { prefs.subPos = it }
+                StepperRow("Altura", "${if (prefs.subOffset > 0) "+" else ""}${prefs.subOffset}", { prefs.subOffset -= 4 }, { prefs.subOffset += 4 }, "so",
+                    note = "Ajuste fino dentro de la posición elegida.")
+                StepperRow("Retardo", fmtDelay(prefs.subDelayMs), { prefs.subDelayMs -= 100 }, { prefs.subDelayMs += 100 }, "sd",
+                    note = "Entre −2 y +2 s. Positivo = salen más tarde.")
+                StepperRow("Tamaño", "${prefs.subSizeSp}", { prefs.subSizeSp -= 1 }, { prefs.subSizeSp += 1 }, "ss",
+                    note = "Entre $SUB_MIN y $SUB_MAX.")
+                SettingRow("Tipografía") { FontPicker(prefs.subFont, "sf") { prefs.subFont = it } }
+                ChoiceRow("Fondo", listOf("Sombra", "Caja semitransparente"), prefs.subBg, "sb") { prefs.subBg = it }
+            }
+            Section("Episodios y canales") {
+                ChoiceRow("Siguiente episodio automático", listOf("Sí", "No"), if (prefs.autoNext) 0 else 1, "an") { prefs.autoNext = it == 0 }
+                ChoiceRow("Formato de canales", listOf("HLS", "TS"), if (prefs.liveFormat == "ts") 1 else 0, "lf",
+                    note = "Si un canal no arranca, prueba el otro.") { prefs.liveFormat = if (it == 1) "ts" else "m3u8" }
+                LinkRow("Borrar «Continuar viendo»", key = "set-clearh") { prefs.clearHistory() }
+            }
+            },
+            "Imagen" to {
+            Section("Aspecto") {
+                ChoiceRow("Valoraciones", listOf("Mostrar", "Ocultar"), if (prefs.ratingsEnabled) 0 else 1, "rt",
+                    note = "Pestaña de valoraciones y opción «Valorar» en las fichas.") { prefs.ratingsEnabled = it == 0 }
+                val sortOpts = listOf(SortMode.RECENT, SortMode.RATING, SortMode.DEFAULT)
+                ChoiceRow("Orden de las carpetas", listOf("Últimos estrenos", "Valoradas", "Original"),
+                    sortOpts.indexOf(prefs.defaultSort).coerceAtLeast(0), "ds",
+                    note = "«Últimos estrenos»: películas por su estreno y series por su último capítulo emitido que ya tiene tu proveedor.") {
+                    prefs.defaultSort = sortOpts[it]
+                }
+                ChoiceRow("Columnas en las carpetas", listOf("2", "3", "4"), prefs.gridCols - 2, "gc",
+                    note = "En el móvil, al abrir «Ver todo» o «Todas». También se cambia dentro de la propia lista.") { prefs.gridCols = it + 2 }
+            }
+            },
+            "Listas" to {
+            Section("Actualizar listas") {
+                Note("Tu proveedor añade contenido a diario. Actualiza para traer lo último sin cerrar la app.")
+                Column {
+                    LinkRow("Actualizar todo", lastUpd, key = "upd-all") { refresh(null) }
+                    LinkRow("Solo películas", key = "upd-mov") { refresh(listOf(Kind.MOVIE)) }
+                    LinkRow("Solo series", key = "upd-ser") { refresh(listOf(Kind.SERIES)) }
+                    LinkRow("Solo canales en directo", key = "upd-live") { refresh(listOf(Kind.LIVE)) }
+                }
+                refreshStatus?.let { Note(it) }
+            }
+            Section("Recién subido") {
+                Note("Lo último que ha añadido tu proveedor en los últimos 3 meses, de lo más nuevo a lo más antiguo (aunque sean títulos antiguos).")
+                Column {
+                    LinkRow("Películas recién subidas", key = "new-mov") {
+                        nav.push(Screen.Category(Kind.MOVIE, com.noirplus.tv.data.Category(com.noirplus.tv.data.Library.NEW + "0-90", "Películas recién subidas")))
+                    }
+                    LinkRow("Series recién subidas", key = "new-ser") {
+                        nav.push(Screen.Category(Kind.SERIES, com.noirplus.tv.data.Category(com.noirplus.tv.data.Library.NEW + "0-90", "Series recién subidas")))
+                    }
+                }
+            }
+            Section("Plataformas") {
+                Note("Cada película y serie muestra en qué plataforma está en España. Datos de TMDB (themoviedb.org) y JustWatch. Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.")
+            }
+            },
+            "Avanzado" to {
             if (!prefs.isKids) Section("Sincronización") {
                 val sv = Sync.version.intValue
                 Note("Recuerda lo que has visto, Mi lista, tus valoraciones y algunos ajustes entre la tele, el móvil y Windows con la misma cuenta.")
@@ -303,77 +367,6 @@ fun SettingsContent() {
                     if (sv < 0) Spacer(Modifier)
                 }
             }
-
-            Section("Recién subido") {
-                Note("Lo último que ha añadido tu proveedor en los últimos 3 meses, de lo más nuevo a lo más antiguo (aunque sean títulos antiguos).")
-                Column {
-                    LinkRow("Películas recién subidas", key = "new-mov") {
-                        nav.push(Screen.Category(Kind.MOVIE, com.noirplus.tv.data.Category(com.noirplus.tv.data.Library.NEW + "0-90", "Películas recién subidas")))
-                    }
-                    LinkRow("Series recién subidas", key = "new-ser") {
-                        nav.push(Screen.Category(Kind.SERIES, com.noirplus.tv.data.Category(com.noirplus.tv.data.Library.NEW + "0-90", "Series recién subidas")))
-                    }
-                }
-            }
-
-            Section("Actualizar listas") {
-                Note("Tu proveedor añade contenido a diario. Actualiza para traer lo último sin cerrar la app.")
-                Column {
-                    LinkRow("Actualizar todo", lastUpd, key = "upd-all") { refresh(null) }
-                    LinkRow("Solo películas", key = "upd-mov") { refresh(listOf(Kind.MOVIE)) }
-                    LinkRow("Solo series", key = "upd-ser") { refresh(listOf(Kind.SERIES)) }
-                    LinkRow("Solo canales en directo", key = "upd-live") { refresh(listOf(Kind.LIVE)) }
-                }
-                refreshStatus?.let { Note(it) }
-            }
-
-            Section("Plataformas") {
-                Note("Cada película y serie muestra en qué plataforma está en España. Datos de TMDB (themoviedb.org) y JustWatch. Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.")
-            }
-
-            Section("Reproductor") {
-                Note("Cada opción va en un sitio: como botón en pantalla o dentro de la ruedita, nunca en los dos. Dentro de la ruedita cada opción se despliega al pulsarla.")
-                QuickToggle("Audio (idioma)", "audio")
-                QuickToggle("Subtítulos (elegir pista)", "cc")
-                QuickToggle("Opciones de subtítulos", "subopts")
-                QuickToggle("Velocidad", "speed")
-                QuickToggle("Formato de imagen", "format")
-            }
-
-            Section("Aspecto") {
-                ChoiceRow("Valoraciones", listOf("Mostrar", "Ocultar"), if (prefs.ratingsEnabled) 0 else 1, "rt",
-                    note = "Pestaña de valoraciones y opción «Valorar» en las fichas.") { prefs.ratingsEnabled = it == 0 }
-                val sortOpts = listOf(SortMode.RECENT, SortMode.RATING, SortMode.DEFAULT)
-                ChoiceRow("Orden de las carpetas", listOf("Últimos estrenos", "Valoradas", "Original"),
-                    sortOpts.indexOf(prefs.defaultSort).coerceAtLeast(0), "ds",
-                    note = "«Últimos estrenos»: películas por su estreno y series por su último capítulo emitido que ya tiene tu proveedor.") {
-                    prefs.defaultSort = sortOpts[it]
-                }
-                ChoiceRow("Columnas en las carpetas", listOf("2", "3", "4"), prefs.gridCols - 2, "gc",
-                    note = "En el móvil, al abrir «Ver todo» o «Todas». También se cambia dentro de la propia lista.") { prefs.gridCols = it + 2 }
-            }
-
-            Section("Subtítulos") {
-                SubtitlePreview(prefs.subPos, prefs.subOffset, prefs.subSizeSp, prefs.subBg == 1, prefs.subFont,
-                    Modifier.fillMaxWidth().aspectRatio(16f / 6.5f))
-                ChoiceRow("Posición", SubPositions, prefs.subPos, "sp") { prefs.subPos = it }
-                StepperRow("Altura", "${if (prefs.subOffset > 0) "+" else ""}${prefs.subOffset}", { prefs.subOffset -= 4 }, { prefs.subOffset += 4 }, "so",
-                    note = "Ajuste fino dentro de la posición elegida.")
-                StepperRow("Retardo", fmtDelay(prefs.subDelayMs), { prefs.subDelayMs -= 100 }, { prefs.subDelayMs += 100 }, "sd",
-                    note = "Entre −2 y +2 s. Positivo = salen más tarde.")
-                StepperRow("Tamaño", "${prefs.subSizeSp}", { prefs.subSizeSp -= 1 }, { prefs.subSizeSp += 1 }, "ss",
-                    note = "Entre $SUB_MIN y $SUB_MAX.")
-                SettingRow("Tipografía") { FontPicker(prefs.subFont, "sf") { prefs.subFont = it } }
-                ChoiceRow("Fondo", listOf("Sombra", "Caja semitransparente"), prefs.subBg, "sb") { prefs.subBg = it }
-            }
-
-            Section("Reproducción") {
-                ChoiceRow("Siguiente episodio automático", listOf("Sí", "No"), if (prefs.autoNext) 0 else 1, "an") { prefs.autoNext = it == 0 }
-                ChoiceRow("Formato de canales", listOf("HLS", "TS"), if (prefs.liveFormat == "ts") 1 else 0, "lf",
-                    note = "Si un canal no arranca, prueba el otro.") { prefs.liveFormat = if (it == 1) "ts" else "m3u8" }
-                LinkRow("Borrar «Continuar viendo»", key = "set-clearh") { prefs.clearHistory() }
-            }
-
             if (!prefs.isKids) Section("Contenido y control parental") {
                 Column {
                     LinkRow("Ocultar y proteger carpetas", key = "set-folders") { nav.push(Screen.Folders) }
@@ -387,7 +380,6 @@ fun SettingsContent() {
                     }
                 }
             }
-
             Section("Registro de errores") {
                 val ev = com.noirplus.tv.data.ErrorLog.version.intValue
                 val n = remember(ev) { com.noirplus.tv.data.ErrorLog.count() }
@@ -413,7 +405,6 @@ fun SettingsContent() {
                     LinkRow("Borrar registro", key = "err-clear", danger = true) { com.noirplus.tv.data.ErrorLog.clear() }
                 }
             }
-
             Section("Actualizaciones") {
                 val rel = updRelease
                 Column {
@@ -432,8 +423,45 @@ fun SettingsContent() {
                 }
                 Note("Cada versión se comprueba con su huella SHA-256 antes de instalarse.")
             }
+            if (com.noirplus.tv.data.DeviceGate.admin.value) Section("Desarrollador · Aparatos") {
+                Note("Quién usa Noir+ y desde dónde (ubicación aproximada). Elige uno para permitirlo o bloquearlo.")
+                DevicesAdmin()
+            }
+            },
+        )
 
+        if (d.compact) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(start = d.edge, end = d.edge, top = 12.dp, bottom = d.bottomPad),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (changes < 0) Spacer(Modifier)
+                groups.forEach { it.second() }
             Text("Noir+  ·  ${BuildConfig.VERSION_NAME}", color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+            }
+        } else {
+            var sel by rememberSaveable { mutableStateOf(0) }
+            val cur = sel.coerceIn(0, groups.size - 1)
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.width(236.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(start = d.edge, end = 10.dp, top = 18.dp, bottom = d.bottomPad),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("Ajustes", color = Col.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, bottom = 8.dp))
+                    groups.forEachIndexed { i, grp -> CatItem(grp.first, i == cur) { sel = i } }
+                    Text("Noir+  ·  ${BuildConfig.VERSION_NAME}", color = Col.Sub, fontSize = 11.sp, modifier = Modifier.padding(start = 14.dp, top = 10.dp))
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).widthIn(max = 760.dp)
+                        .padding(start = 18.dp, end = d.edge, top = 18.dp, bottom = d.bottomPad),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (changes < 0) Spacer(Modifier)
+                    groups[cur].second()
+                }
+            }
         }
 
         notesList?.let { NotesDialog("Novedades de Noir+", it) { notesList = null } }
@@ -459,6 +487,27 @@ fun SettingsContent() {
                     else -> if (pin == prefs.pin) { prefs.unlocked = true; null } else "PIN incorrecto"
                 }.also { if (it == null) pinDialog = null }
             }
+        }
+    }
+}
+
+/** Categoría del menú de Ajustes de la tele (columna izquierda). */
+@Composable
+private fun CatItem(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Focusable(
+        key = "cat:$label",
+        shape = RoundedCornerShape(10.dp),
+        focusScale = 1f,
+        onFocus = { if (com.noirplus.tv.KeyClock.arrowRecently()) onSelect() },
+        onClick = onSelect,
+    ) { focused ->
+        Box(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .background(if (focused) Color.White else if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+        ) {
+            Text(label, color = if (focused) Color.Black else Col.Text, fontSize = 15.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
         }
     }
 }
