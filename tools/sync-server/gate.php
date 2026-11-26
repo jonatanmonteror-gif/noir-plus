@@ -460,8 +460,6 @@ function lists_html(array $db, bool $running = false): string {
         $g['names'] = array_values(array_unique($names));
         $pick = trim((string)($db['lists'][$k]['name'] ?? ''));
         $g['name'] = in_array($pick, $g['names'], true) ? $pick : ($names[0] ?? ($g['user'] ?: 'Sin nombre'));
-        $prices = array_filter(array_map(fn($i) => $i['price'] ?? '', $g['items']), fn($p) => $p !== '');
-        $g['price'] = $prices ? max(array_map('floatval', $prices)) : null;
         $g['apps'] = array_values(array_unique(array_map(fn($i) => $i['app'], $g['items'])));
     }
     unset($g);
@@ -479,7 +477,7 @@ function lists_html(array $db, bool $running = false): string {
         $so = (int)($i['soExp'] ?? -1);
         return '<a class="muted small" href="#" onclick=\'editC(' . h(json_encode(['cid' => $i['cid'], 'app' => $i['app'], 'name' => $i['name'] ?? '', 'mac' => $i['mac'] ?? '', 'device' => $i['device'] ?? '',
                 'so' => $so > 0 ? date('d/m/Y', $so) : ($so === 0 ? 'caducada' : ''), 'renew' => !empty($i['renew']) ? date('d/m/Y', (int)$i['renew']) : '', 'auto' => !empty($i['acc']['exp']) ? date('d/m/Y', (int)$i['acc']['exp']) : '',
-                'price' => $i['price'] ?? '', 'notes' => $i['notes'] ?? '', 'srv' => preg_replace('~:\d+$~', '', (string)($i['server'] ?? '')), 'port' => preg_match('~:(\d+)$~', (string)($i['server'] ?? ''), $pm) ? $pm[1] : '',
+                'notes' => $i['notes'] ?? '', 'srv' => preg_replace('~:\d+$~', '', (string)($i['server'] ?? '')), 'port' => preg_match('~:(\d+)$~', (string)($i['server'] ?? ''), $pm) ? $pm[1] : '',
                 'user' => $i['user'] ?? '', 'pass' => $i['pass'] ?? ''], JSON_UNESCAPED_UNICODE)) . ');return false\'>editar</a>'
             . ' · <a class="muted small" href="' . h(link_for('cdel', $i['cid'])) . '" onclick="return confirm(\'¿Quitar este aparato de la lista?\')">quitar</a>';
     };
@@ -498,7 +496,7 @@ function lists_html(array $db, bool $running = false): string {
     foreach ($apps as $k => [$lbl, $c]) if ($cnt($k)) echo '<button class="lchip" data-app="' . $k . '"><i style="background:' . $c . '"></i>' . $lbl . ' <b>' . $cnt($k) . '</b></button>';
     echo '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><input type="search" id="cq" placeholder="Buscar…" style="width:200px;font-family:inherit;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:13px inherit;font-family:inherit">'
         . '<select id="cst" title="Filtrar por estado" style="padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:13px;font-family:inherit"><option value="all">Todos los estados</option><option value="week">Renuevan en 7 días</option><option value="month">Renuevan en 30 días</option><option value="exp">Caducadas</option><option value="err">No se pudo leer</option><option value="none">Sin comprobar / sin cuenta</option></select>'
-        . '<select id="cso" title="Ordenar" style="padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:13px;font-family:inherit"><option value="ren">Orden: próxima renovación</option><option value="name">Orden: nombre (A-Z)</option><option value="price">Orden: precio (mayor)</option><option value="n">Orden: más aparatos</option><option value="act">Orden: conexiones en uso</option></select>'
+        . '<select id="cso" title="Ordenar" style="padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:13px;font-family:inherit"><option value="ren">Orden: próxima renovación</option><option value="name">Orden: nombre (A-Z)</option><option value="n">Orden: más aparatos</option><option value="act">Orden: conexiones en uso</option></select>'
         . '<button class="btn pri" onclick="newC()">➕ Añadir aparato</button><a class="btn" href="' . h(link_for('ccheck')) . '">🔎 Comprobar ahora</a></div></div>';
     if ($G) {
         echo '<div class="hdr" style="margin-top:12px"><div>Usuario</div><div>Estado</div><div>Aparatos</div><div>Renovación</div><div>Licencia app</div><div>Conexiones</div><div></div></div><div id="llist">';
@@ -524,10 +522,10 @@ function lists_html(array $db, bool $running = false): string {
             $devTxt = $one ? h(($one['device'] ?? '') ?: '—') . (!empty($one['mac']) ? '<span class="now mono muted">' . h($one['mac']) . '</span>' : '')
                 : '<b>' . count($it) . ' aparatos</b><span class="now muted">' . h(implode(' · ', array_unique(array_map(fn($i) => $apps[$i['app']][0] ?? 'Otra', $it)))) . '</span>';
             $srvs = array_unique(array_filter(array_map(fn($i) => $i['server'] ?? '', $it)));
-            echo '<div class="ldev" data-app="' . h(implode(' ', $g['apps'])) . '" data-s="' . h($search) . '" data-st="' . $stt . '" data-ren="' . (int)$g['ren'] . '" data-name="' . h(mb_strtolower($g['name'])) . '" data-price="' . (float)($g['price'] ?? 0) . '" data-n="' . count($it) . '" data-act="' . (int)($a['act'] ?? 0) . '">'
+            echo '<div class="ldev" data-app="' . h(implode(' ', $g['apps'])) . '" data-s="' . h($search) . '" data-st="' . $stt . '" data-ren="' . (int)$g['ren'] . '" data-name="' . h(mb_strtolower($g['name'])) . '" data-n="' . count($it) . '" data-act="' . (int)($a['act'] ?? 0) . '">'
                 . '<div class="row" onclick="this.parentNode.classList.toggle(\'open\')">'
                 . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . (in_array('noirplus', $g['apps'], true) && count($g['apps']) === 1 ? '💻' : '📺') . '</span><div style="min-width:0">'
-                . '<div class="name">👤 ' . h($g['name']) . ($g['price'] !== null && $g['price'] > 0 ? '<span class="tag" style="background:var(--card2);color:var(--sub)">' . h(str_replace('.', ',', (string)$g['price'])) . ' €</span>' : '') . '</div>'
+                . '<div class="name">👤 ' . h($g['name']) . '' . '</div>'
                 . '<div class="muted small"><span class="mono">' . h($g['user'] ?: '—') . '</span> · ' . implode(' ', array_map($badge, $g['apps'])) . '</div></div></div>'
                 . '<div class="c-st"><span class="badge ' . $stLbl[$stt][1] . '">' . $stLbl[$stt][0] . '</span></div>'
                 . '<div class="c-srv">' . $devTxt . '</div>'
@@ -538,7 +536,7 @@ function lists_html(array $db, bool $running = false): string {
             // Detalle: aparatos donde está la lista, datos de la cuenta y acciones
             echo '<div class="det"><div class="dgrid"><div><h3 class="lh">Aparatos</h3>';
             foreach ($it as $i)
-                echo '<div class="litem"><div style="min-width:0">' . $badge($i['app']) . ' <b>' . h(($i['name'] ?? '') ?: '—') . '</b>' . (($i['price'] ?? '') !== '' && count($it) > 1 ? ' <span class="muted small">· ' . h(str_replace('.', ',', $i['price'])) . ' €</span>' : '')
+                echo '<div class="litem"><div style="min-width:0">' . $badge($i['app']) . ' <b>' . h(($i['name'] ?? '') ?: '—') . '</b>' . ''
                     . '<div class="muted small">' . h(($i['device'] ?? '') ?: '—') . (!empty($i['mac']) ? ' · <span class="mono">' . h($i['mac']) . '</span>' : '') . (!empty($i['online']) ? ' · <span style="color:var(--ok)">● en línea</span>' : '')
                     . ' · licencia ' . $soTxt($i) . '</div></div><div style="white-space:nowrap">' . $actions($i) . '</div></div>';
             echo '</div><div><h3 class="lh">Cuenta del proveedor</h3><div class="kv">'
@@ -575,7 +573,6 @@ function lists_html(array $db, bool $running = false): string {
         . '<label class="small muted">MAC (si la app la usa)<input name="mac" placeholder="AA:BB:CC:DD:EE:FF" ' . $in . '></label>'
         . '<label class="small muted">Licencia de la app hasta<input name="so" placeholder="27/01/2027 · vacío = de por vida" ' . $in . '></label>'
         . '<label class="small muted">Fecha de renovación de la cuenta<input name="renew" placeholder="dd/mm/aaaa · vacío = la del proveedor" ' . $in . '><span id="rnauto" class="small"></span></label><input type="hidden" name="renew_ok">'
-        . '<label class="small muted">Precio de la renovación (€)<input name="price" ' . $in . '></label>'
         . '<label class="small muted" style="grid-column:1/-1">Notas<input name="notes" ' . $in . '></label>'
         . '<label class="small muted" style="grid-column:1/-1">Pega aquí el enlace M3U de la lista y se rellenan solos la dirección, el puerto, el usuario y la contraseña<textarea name="link" rows="2" oninput="cutM3U(this.value)"></textarea></label>'
         . '<label class="small muted">Dirección del servidor<input name="srv" placeholder="http://servidor.com" ' . $in . '></label>'
@@ -1154,8 +1151,7 @@ if (isset($_GET['a'])) {
                 $c['device'] = mb_substr(trim(strip_tags((string)($_POST['device'] ?? ''))), 0, 60);
                 $c['soExp'] = $so;
                 $c['notes'] = mb_substr(trim(strip_tags((string)($_POST['notes'] ?? ''))), 0, 200);
-                $pr = str_replace(',', '.', trim((string)($_POST['price'] ?? '')));
-                $c['price'] = $pr === '' ? '' : (string)round((float)$pr, 2);
+                unset($c['price']);
                 // La fecha de renovación solo cambia si la confirmaste dos veces
                 $rnNote = '';
                 if ($rn !== (int)($c['renew'] ?? 0)) {
@@ -1366,6 +1362,9 @@ if (isset($_GET['a'])) {
     {
         // Cada vez que entras se comprueban las listas con el proveedor (como mucho una vez por minuto); la página se recarga sola al acabar
         $go = !empty($db['clients']) && with_db($file, function (&$db) {
+            // Ya no se guardan precios ni importes
+            foreach ($db['clients'] ?? [] as $k => $_) unset($db['clients'][$k]['price']);
+            unset($db['money']);
             if (time() - (int)($db['clientsAt'] ?? 0) < 60 || time() - (int)($db['clientsRun'] ?? 0) < 180) return false;
             $db['clientsRun'] = time(); return true;
         });
