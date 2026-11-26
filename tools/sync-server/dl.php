@@ -95,7 +95,8 @@ $types = ['apk' => 'application/vnd.android.package-archive', 'exe' => 'applicat
 $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
 header('Content-Type: ' . ($types[$ext] ?? 'application/octet-stream'));
 header('Content-Length: ' . filesize($file));
-header('Cache-Control: ' . (in_array($ext, ['apk', 'exe'], true) ? 'no-cache' : 'max-age=300'));
+$small = in_array($name, ['latest.json', 'windows-version.txt', 'changelog.json', 'changelog-windows.json'], true) || str_ends_with($name, '.sha256');
+header('Cache-Control: ' . (in_array($ext, ['apk', 'exe'], true) ? 'no-cache' : ($small ? 'no-cache, max-age=30' : 'max-age=300')));
 if (in_array($ext, ['apk', 'exe'], true)) header('Content-Disposition: attachment; filename="' . $name . '"');
 while (ob_get_level()) ob_end_clean();
 readfile($file);
