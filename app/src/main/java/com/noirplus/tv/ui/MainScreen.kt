@@ -110,25 +110,34 @@ private fun BigScreenMain() {
             Modifier.fillMaxWidth().padding(start = d.edge, end = d.edge, top = 16.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            Column {
                 Logo(22)
                 Greeting(Modifier.padding(top = 2.dp))
+            }
+            Spacer(Modifier.width(18.dp))
+            // Al cambiar de pestaña con el mando: solo cambia si llegas con las flechas, no si el foco cae solo
+            val onTab: (Tab) -> Unit = { t ->
+                if (t == tab) Unit
+                else if (com.noirplus.tv.KeyClock.arrowRecently()) tab = t
+                else runCatching { requesters.getValue(tab).requestFocus() }
             }
             Row(
                 Modifier.focusRestorer(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Tab.entries.filter { it != Tab.RATINGS || (!d.tv && Repo.prefs.ratingsEnabled) }.forEach { t ->
-                    TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onClick = { tab = t }, onFocused = {
-                        // Solo se cambia de pestaña si llegas con las flechas del mando. Si el foco cae en una pestaña
-                        // por sí solo (al volver atrás o al recargarse algo), se devuelve a la pestaña en la que estabas.
-                        if (t == tab) Unit
-                        else if (com.noirplus.tv.KeyClock.arrowRecently()) tab = t
-                        else runCatching { requesters.getValue(tab).requestFocus() }
-                    })
+                // Pestañas de texto (Buscar y Ajustes van a la derecha del todo, como iconos)
+                Tab.entries.filter { it != Tab.SEARCH && it != Tab.SETTINGS && it != Tab.RATINGS }.forEach { t ->
+                    TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onClick = { tab = t }, onFocused = { onTab(t) })
                 }
             }
             Spacer(Modifier.weight(1f))
+            // A la derecha del todo: primero la lupa (Buscar), luego la rueda (Ajustes)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TabIcon(Icons.Filled.Search, "Buscar", selected = tab == Tab.SEARCH, requester = requesters.getValue(Tab.SEARCH),
+                    onClick = { tab = Tab.SEARCH }, onFocused = { onTab(Tab.SEARCH) })
+                TabIcon(Icons.Filled.Settings, "Ajustes", selected = tab == Tab.SETTINGS, requester = requesters.getValue(Tab.SETTINGS),
+                    onClick = { tab = Tab.SETTINGS }, onFocused = { onTab(Tab.SETTINGS) })
+            }
         }
         Crossfade(targetState = shown, animationSpec = tween(if (d.tv) 0 else 220), modifier = Modifier.weight(1f).fillMaxWidth(), label = "tabs") { t ->
             when (t) {
@@ -173,6 +182,19 @@ private fun TabItem(label: String, selected: Boolean, requester: FocusRequester,
                 Modifier.width(if (selected || focused) 22.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(50))
                     .background(if (focused) Color.White else Color.White.copy(alpha = 0.75f))
             )
+        }
+    }
+}
+
+/** Pestaña de la tele en forma de icono (lupa de Buscar, rueda de Ajustes), a la derecha del todo. */
+@Composable
+private fun TabIcon(icon: ImageVector, desc: String, selected: Boolean, requester: FocusRequester, onClick: () -> Unit, onFocused: () -> Unit) {
+    Focusable(key = "tabi:$desc", focusRequester = requester, shape = RoundedCornerShape(8.dp), focusScale = 1f, onFocus = onFocused, onClick = onClick) { focused ->
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, desc, tint = if (focused || selected) Col.Text else Col.Sub, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.width(if (selected || focused) 22.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(50))
+                .background(if (focused) Color.White else Color.White.copy(alpha = 0.75f)))
         }
     }
 }
