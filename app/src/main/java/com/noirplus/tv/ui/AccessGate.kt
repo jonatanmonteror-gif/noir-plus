@@ -36,7 +36,7 @@ import javax.crypto.spec.PBEKeySpec
  */
 object AccessCode {
     private const val SALT = "yopWWOxpGgIFO9Fz8ZTz6Q=="
-    private const val HASH = "xrK5d5C0usTKZiP48+pHZ81zjG6qG4viJ74Z5hqE3z4="
+    private const val HASH = "Jtq5inXHOfLhxODB32EF/X07uDPMP1FcFWRy0aS5u0U="
 
     fun check(input: String): Boolean = runCatching {
         val norm = input.uppercase().filter { it.isLetterOrDigit() }
