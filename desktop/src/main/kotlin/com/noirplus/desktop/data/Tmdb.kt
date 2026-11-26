@@ -26,7 +26,7 @@ object Tmdb {
         "Netflix" to "netflix", "Disney+" to "disney", "Max" to "max", "Prime Video" to "prime", "Apple TV+" to "apple",
         "Movistar Plus+" to "movistar", "SkyShowtime" to "skyshowtime", "Filmin" to "filmin",
     )
-    private const val URL = "https://github.com/jonatanmonteror-gif/noir-plus/releases/download/catalog/"
+    private const val URL = "https://jonatanmontero.es/noir/dl.php?f=catalog/"
     private val dir by lazy { File(AppDirs.root, "tmdb").apply { mkdirs() } }
 
     val movieGenres = linkedMapOf(

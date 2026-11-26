@@ -260,7 +260,7 @@ object Tmdb {
     private val dates = ConcurrentHashMap<String, Int>()
 
     // --- Catálogo preparado cada día en GitHub: un archivo pequeño por plataforma ---
-    private const val CAT_URL = "https://github.com/jonatanmonteror-gif/noir-plus/releases/download/catalog/"
+    private const val CAT_URL = "https://jonatanmontero.es/noir/dl.php?f=catalog/"
     private val SLUGS = mapOf(
         "Netflix" to "netflix", "Disney+" to "disney", "Max" to "max", "Prime Video" to "prime", "Apple TV+" to "apple",
         "Movistar Plus+" to "movistar", "SkyShowtime" to "skyshowtime", "Filmin" to "filmin",

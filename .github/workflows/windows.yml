@@ -99,7 +99,7 @@ jobs:
         run: |
           printf '2.0.%s' "${{ github.run_number }}" > windows-version.txt
           python tools/changelog.py windows "2.0.${{ github.run_number }}" \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/windows/changelog-windows.json" changelog-windows.json
+            "https://jonatanmontero.es/noir/dl.php?f=windows/changelog-windows.json|https://github.com/$GITHUB_REPOSITORY/releases/download/windows/changelog-windows.json" changelog-windows.json
           gh release view windows --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create windows --repo "$GITHUB_REPOSITORY" --title "Noir+ para Windows (última)" \
               --notes "Siempre la última versión para Windows. La usa el actualizador del programa." --prerelease --latest=false

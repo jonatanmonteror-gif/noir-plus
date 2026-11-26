@@ -15,9 +15,11 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
-/** Actualizaciones desde GitHub Releases, con comprobación de huella SHA-256 antes de instalar. */
+/** Actualizaciones desde tu web (jonatanmontero.es/noir/dl.php), con comprobación de huella SHA-256 antes de instalar. */
 object Updater {
     private const val REPO = "jonatanmonteror-gif/noir-plus"
+    /** Descargas desde tu web: así el código en GitHub puede ser privado. */
+    private const val DL = "https://jonatanmontero.es/noir/dl.php?f=android/"
 
     data class Release(val versionCode: Int, val name: String, val apkUrl: String, val shaUrl: String?)
 
@@ -37,7 +39,9 @@ object Updater {
 
     /** Historial de novedades de Android (se publica con cada versión; descarga directa, sin límite de consultas). */
     suspend fun changelog(): List<Notes> = runCatching {
-        val arr = org.json.JSONArray(Http.get("https://github.com/$REPO/releases/latest/download/changelog.json"))
+        val txt = runCatching { Http.get(DL + "changelog.json") }.getOrNull()
+            ?: Http.get("https://github.com/$REPO/releases/latest/download/changelog.json")
+        val arr = org.json.JSONArray(txt)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val it = o.optJSONArray("items") ?: return@mapNotNull null
@@ -49,7 +53,15 @@ object Updater {
      * Última versión publicada. Primero por la web de GitHub (sin límite de consultas: se lee a dónde
      * redirige «releases/latest»); si falla, por la API (máx. 60 consultas por hora y casa).
      */
-    suspend fun latest(): Release? = latestByRedirect() ?: latestByApi()
+    suspend fun latest(): Release? = latestByServer() ?: latestByRedirect() ?: latestByApi()
+
+    /** Primero tu web: dice qué versión hay y sirve el APK. */
+    private suspend fun latestByServer(): Release? = runCatching {
+        val o = JSONObject(Http.get(DL + "latest.json"))
+        val tag = o.optString("tag")
+        val code = o.optInt("code").takeIf { it > 0 } ?: return null
+        Release(code, "Noir+ ${display(tag.removePrefix("v"))}", DL + "NoirPlus.apk", DL + "NoirPlus.apk.sha256")
+    }.getOrNull()
 
     private suspend fun latestByRedirect(): Release? = runCatching {
         withContext(Dispatchers.IO) {

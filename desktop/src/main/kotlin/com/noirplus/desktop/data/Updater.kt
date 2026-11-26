@@ -35,7 +35,7 @@ object Updater {
     /** Historial de novedades de Windows (descarga directa de la versión fija "windows"). */
     suspend fun changelog(): List<Notes> = runCatching {
         withContext(Dispatchers.IO) {
-            val req = Request.Builder().url("https://github.com/$REPO/releases/download/windows/changelog-windows.json")
+            val req = Request.Builder().url("https://jonatanmontero.es/noir/dl.php?f=windows/changelog-windows.json")
                 .header("User-Agent", "NoirPlus-Desktop").build()
             val txt = Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null } ?: "[]"
             val arr = JSONArray(txt)
@@ -55,7 +55,8 @@ object Updater {
 
     /** null = ya tienes la última. Lanza error si la versión fija no está disponible. */
     private suspend fun checkFixed(): Release? = withContext(Dispatchers.IO) {
-        val base = "https://github.com/$REPO/releases/download/windows"
+        // Desde tu web (así el código en GitHub puede ser privado)
+        val base = "https://jonatanmontero.es/noir/dl.php?f=windows"
         val req = Request.Builder().url("$base/windows-version.txt").header("User-Agent", "NoirPlus-Desktop").build()
         val v = Http.client.newCall(req).execute().use { r -> if (!r.isSuccessful) null else r.body?.string()?.trim() }
             ?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) } ?: throw IllegalStateException("sin versión fija")

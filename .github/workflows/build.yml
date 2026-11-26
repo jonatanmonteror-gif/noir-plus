@@ -69,7 +69,7 @@ jobs:
       - name: Novedades de la versión
         run: |
           python3 tools/changelog.py android "2.0.${{ github.run_number }}" \
-            "https://github.com/${{ github.repository }}/releases/latest/download/changelog.json" changelog.json
+            "https://jonatanmontero.es/noir/dl.php?f=android/changelog.json|https://github.com/${{ github.repository }}/releases/latest/download/changelog.json" changelog.json
 
       - name: Número de versión a la vista (2.0.0 desde la compilación 105)
         run: echo "DISPLAY=2.0.$(( ${{ github.run_number }} - 105 ))" >> "$GITHUB_ENV"

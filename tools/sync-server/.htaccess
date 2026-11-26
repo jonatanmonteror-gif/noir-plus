@@ -1,5 +1,5 @@
-# Noir+: solo se pueden usar sync.php y gate.php (config.php y data/ quedan cerradas)
+# Noir+: solo se pueden usar sync.php, gate.php y dl.php (config.php y data/ quedan cerradas)
 Options -Indexes
-<FilesMatch "^(?!(sync|gate)\.php$).*">
+<FilesMatch "^(?!(sync|gate|dl)\.php$).*">
     Require all denied
 </FilesMatch>

@@ -17,13 +17,17 @@ with open(f"changelog/{plat}.txt", encoding="utf-8") as f:
         if line.startswith("- "):
             items.append(line[2:].strip())
 hist = []
-try:
-    with urllib.request.urlopen(prev_url, timeout=20) as r:
-        hist = json.load(r)
-        if not isinstance(hist, list):
-            hist = []
-except Exception:
-    hist = []
+# Se prueban varias direcciones separadas por «|» (primero tu web, luego GitHub)
+for url in prev_url.split("|"):
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "NoirPlus-CI"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.load(r)
+        if isinstance(data, list) and data:
+            hist = data
+            break
+    except Exception:
+        pass
 # Solo los puntos que no salieron ya en una versión anterior (el archivo se va acumulando)
 seen = {i for h in hist for i in h.get("items", [])}
 items = [i for i in items if i not in seen]

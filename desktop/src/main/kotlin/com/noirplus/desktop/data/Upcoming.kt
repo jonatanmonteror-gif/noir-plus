@@ -14,7 +14,7 @@ import java.util.Calendar
  * Los capítulos sueltos solo se enseñan de las series que sigues (Mi lista o Continuar viendo).
  */
 object Upcoming {
-    private const val URL = "https://github.com/jonatanmonteror-gif/noir-plus/releases/download/catalog/upcoming.json.gz"
+    private const val URL = "https://jonatanmontero.es/noir/dl.php?f=catalog/upcoming.json.gz"
 
     data class Up(
         val type: String,        // "tv" | "movie"

@@ -13,7 +13,7 @@ import java.io.File
  * a partir de la guía pública EPG dobleM, y aquí se baja de una vez (≈1 MB). No toca el servidor del proveedor.
  */
 object Epg {
-    private const val URL = "https://github.com/jonatanmonteror-gif/noir-plus/releases/download/catalog/epg.tsv.gz"
+    private const val URL = "https://jonatanmontero.es/noir/dl.php?f=catalog/epg.tsv.gz"
     private const val MAX_AGE = 6 * 3600_000L
 
     class Prog(val start: Long, val end: Long, val title: String, val kind: String, val info: String, val desc: String) {
