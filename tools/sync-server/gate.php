@@ -99,76 +99,6 @@ function probe_server(string $server, ?array $acct = null): array {
     return [false, $ms, 'Contesta, pero no como panel Xtream (' . $code . ')'];
 }
 
-/** Lee la cuenta de un cliente en el proveedor: [caducidad, conexiones contratadas, en uso, estado] o null. */
-function client_account(string $server, string $user, string $pass, ?string &$why = null): ?array {
-    $ctx = stream_context_create(['http' => ['timeout' => 8, 'header' => "User-Agent: NoirPlus-Check\r\n", 'ignore_errors' => true],
-        'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-    $j = @file_get_contents(rtrim($server, '/') . '/player_api.php?username=' . rawurlencode($user) . '&password=' . rawurlencode($pass), false, $ctx);
-    $code = 0;
-    foreach ($http_response_header ?? [] as $hl) if (preg_match('~^HTTP/\S+\s+(\d{3})~', $hl, $m)) $code = (int)$m[1];
-    $o = $j ? json_decode($j, true) : null;
-    $ui = is_array($o) ? ($o['user_info'] ?? null) : null;
-    if (!is_array($ui)) {
-        $why = $j === false || !$code ? 'servidor sin respuesta' : ($code === 400 && stripos((string)$j, 'HTTPS port') !== false ? 'puerto https usado con http'
-            : (in_array($code, [401, 403, 404], true) ? 'usuario o contraseña no reconocidos' : 'respuesta ' . $code));
-        return null;
-    }
-    return ['exp' => (int)($ui['exp_date'] ?? 0), 'max' => (int)($ui['max_connections'] ?? 0), 'act' => (int)($ui['active_cons'] ?? 0),
-        'st' => (string)((string)($ui['auth'] ?? '0') === '1' ? ($ui['status'] ?? 'Active') : 'Sin acceso'), 'at' => time()];
-}
-
-/**
- * Clientes de Smart One: consulta su cuenta en el proveedor (si falla con su servidor, prueba los de tu lista)
- * y avisa 7 días antes de que caduque, el mismo día, y 14 días antes de que caduque su licencia de Smart One.
- */
-/** Fecha de renovación de un cliente: la que pusiste a mano o, si no hay, la que da el proveedor (0 = no se sabe o sin caducidad). */
-function client_renew(array $c): int { return !empty($c['renew']) ? (int)$c['renew'] : (int)($c['acc']['exp'] ?? 0); }
-
-function check_clients(string $file): void {
-    $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
-    $res = [];
-    foreach ($db['clients'] ?? [] as $cid => $c) {
-        if (empty($c['user'])) continue;
-        // Su servidor (también con la otra forma http/https) y, si no, los de tu lista
-        $try = [$c['server'] ?? '', preg_match('~^https://~', $c['server'] ?? '') ? preg_replace('~^https://~', 'http://', $c['server'] ?? '') : preg_replace('~^http://~', 'https://', $c['server'] ?? '')];
-        foreach ($db['servers'] ?? [] as $s) $try[] = $s;
-        $a = null; $whys = [];
-        foreach (array_unique(array_filter(array_map('strtolower', $try))) as $s) {
-            $w = null;
-            if ($a = client_account($s, $c['user'], $c['pass'] ?? '', $w)) { $a['srv'] = $s; break; }
-            $whys[$w] = true;
-        }
-        $res[$cid] = $a ?: ['err' => isset($whys['usuario o contraseña no reconocidos']) ? 'El proveedor no la reconoce (baja, caducada o contraseña cambiada)'
-            : (isset($whys['servidor sin respuesta']) && count($whys) === 1 ? 'Ningún servidor responde ahora mismo' : 'No responde: ' . implode(', ', array_keys($whys)))];
-    }
-    with_db($file, function (&$db) use ($res) {
-        foreach ($db['clients'] ?? [] as $cid => $_) {
-            $c = &$db['clients'][$cid];
-            if (isset($res[$cid])) {
-                $a = $res[$cid];
-                if (empty($a['err'])) {
-                    $c['acc'] = $a; unset($c['accErr'], $c['accWhy'], $c['gone']);
-                    // Si el proveedor ya da una fecha posterior a la que pusiste a mano, es que se renovó: manda la del proveedor
-                    if (!empty($c['renew']) && (int)$a['exp'] > (int)$c['renew']) unset($c['renew']);
-                } else {
-                    // Se guarda el último dato bueno (su caducidad) y desde cuándo el proveedor ya no la reconoce
-                    $c['accErr'] = time(); $c['accWhy'] = $a['err'];
-                    if (strpos($a['err'], 'no la reconoce') !== false && empty($c['gone'])) $c['gone'] = time();
-                }
-            }
-            $who = $c['name'] ?: ($c['mac'] ?: 'Cliente');
-            $exp = client_renew($c);
-            if ($exp > 0) {
-                $days = (int)ceil(($exp - time()) / 86400);
-                if ($days <= 7 && $days >= 0) alert_admin($db, 'cexp:' . $cid . ':' . ($days === 0 ? 'hoy' : 'semana'), 6 * 86400,
-                    '⏳ ' . $who . ': la cuenta caduca ' . ($days === 0 ? 'HOY' : 'en ' . $days . ' días'),
-                    '<p>La cuenta de <b>' . h($who) . '</b>' . (!empty($c['user']) ? ' (' . h($c['user']) . ')' : '') . ' caduca el <b>' . date('d/m/Y', $exp) . '</b>.</p>');
-            }
-            unset($c);
-        }
-        $db['clientsAt'] = time();
-    });
-}
 
 /** Comprueba todos los servidores y guarda el resultado; el recomendado es el primero de tu lista que funcione. */
 function check_servers(string $file): void {
@@ -285,22 +215,6 @@ function device_card(string $id, array $d): string {
         . 'Primera vez: ' . date('d/m/Y H:i', (int)($d['first'] ?? time())) . '</p>';
 }
 
-/** Cuenta del proveedor de un aparato: la que tiene, la enviada esperando confirmación y el formulario para asignar otra. */
-function account_box(string $id, array $d): string {
-    $o = $d['offer'] ?? null;
-    $state = '';
-    if ($o) $state = '<p style="color:#e0a43a">⏳ Cuenta enviada (' . h($o['user']) . ' · ' . h(parse_url($o['server'], PHP_URL_HOST)) . '), esperando que la actives en el aparato · '
-        . '<a style="color:#aaa" href="' . h(link_for('unassign', $id)) . '">retirar</a></p>';
-    elseif (($d['offerResult'] ?? '') === 'ok') $state = '<p style="color:#7bc67e">✅ Cuenta activada en el aparato el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
-    elseif (($d['offerResult'] ?? '') === 'no') $state = '<p style="color:#e57373">✗ Rechazó la cuenta enviada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
-    return '<details style="margin-top:10px"' . ($o ? ' open' : '') . '><summary style="cursor:pointer;color:#ccc;font-weight:600">🔑 Cuenta del proveedor</summary>' . $state
-        . '<form method="post" action="' . h(link_for('assign', $id)) . '" style="margin-top:8px">'
-        . '<textarea name="link" rows="3" required placeholder="Pega aquí el enlace del proveedor (M3U con username= y password=)" '
-        . 'style="width:100%;box-sizing:border-box;background:#0f0f11;color:#eee;border:1px solid #333;border-radius:10px;padding:10px;font:14px monospace"></textarea>'
-        . '<button style="margin-top:8px;padding:11px 20px;border:0;border-radius:24px;background:#e0a43a;color:#000;font:600 15px sans-serif;cursor:pointer">Asignar a este aparato</button>'
-        . '<p style="color:#888;font-size:13px">Se sacan solos el servidor, el usuario y la contraseña. El aparato pedirá confirmación antes de activarla.</p></form></details>';
-}
-
 /** Nombre para saber de quién o de qué es el aparato (solo lo ves tú). */
 function label_box(string $id, array $d): string {
     $l = (string)($d['label'] ?? '');
@@ -345,20 +259,6 @@ function parse_provider(string $t): ?array {
     return null;
 }
 
-/** Pregunta al proveedor si la cuenta funciona (caducidad y conexiones). Solo orientativo: si no contesta, se asigna igual. */
-function check_account(string $server, string $user, string $pass): array {
-    $url = rtrim($server, '/') . '/player_api.php?username=' . rawurlencode($user) . '&password=' . rawurlencode($pass);
-    $ctx = stream_context_create(['http' => ['timeout' => 7, 'header' => "User-Agent: NoirPlus\r\n", 'ignore_errors' => true],
-        'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-    $j = @file_get_contents($url, false, $ctx);
-    $o = $j ? json_decode($j, true) : null;
-    $ui = is_array($o) ? ($o['user_info'] ?? null) : null;
-    if (!is_array($ui)) return ['ok' => null, 'text' => 'No se ha podido comprobar con el proveedor (se asigna igual).'];
-    if ((string)($ui['auth'] ?? '0') !== '1') return ['ok' => false, 'text' => 'El proveedor dice que esta cuenta NO es válida.'];
-    $exp = !empty($ui['exp_date']) ? 'caduca el ' . date('d/m/Y', (int)$ui['exp_date']) : 'sin fecha de caducidad';
-    $con = isset($ui['max_connections']) ? ' · ' . (int)$ui['max_connections'] . ' conexión(es) a la vez' : '';
-    return ['ok' => true, 'text' => 'Cuenta válida · ' . h($ui['status'] ?? 'Active') . ' · ' . $exp . $con];
-}
 
 /** Lista de servidores: una dirección por línea (con o sin http://, con o sin el resto del enlace). */
 function parse_servers(string $t): array {
@@ -420,188 +320,53 @@ function acc_text(array $a): string {
 
 function host_of(string $u): string { $h = parse_url($u, PHP_URL_HOST); $p = parse_url($u, PHP_URL_PORT); return $h ? $h . ($p ? ':' . $p : '') : $u; }
 
-/** Panel de control completo (una sola página, sin nada externo). */
-/** Página aparte de clientes de Smart One (otra pestaña), con modo claro y oscuro. */
-/** Pestaña «Listas» del panel: listas del proveedor (Smart One, Buffon, Noir+…) con sus aparatos, renovaciones y lo que te queda. */
-function lists_html(array $db, bool $running = false): string {
+/** Pestaña «Listas»: solo para consultar, a partir de lo que envía cada aparato con Noir+ (sin contraseñas). Sirve para ayudar si alguien tiene un problema. */
+function lists_html(array $db): string {
     ob_start();
-    // Listas: una fila por cuenta del proveedor (el usuario) y, dentro, los aparatos donde está puesta (Smart One, Buffon, Noir+…)
-    $apps = ['smartone' => ['Smart One', '#5b9cf5'], 'noirplus' => ['Noir+', '#e0a43a'], 'buffon' => ['Buffon', '#b07cf0'], 'otra' => ['Otra', '#9a9aa3']];
     $users = $db['users'] ?? [];
     $G = [];
-    $newer = fn($a, $b) => !$b || (int)($a['at'] ?? 0) > (int)($b['at'] ?? 0);
-    foreach ($db['clients'] ?? [] as $cid => $c) {
-        $c['app'] = $c['app'] ?? 'smartone'; $c['cid'] = $cid;
-        $k = !empty($c['user']) ? 'u:' . strtolower($c['user']) : 'c:' . $cid;
-        $g = &$G[$k];
-        $g['key'] = $k; $g['user'] = $c['user'] ?? ''; $g['items'][] = $c;
-        if (!empty($c['acc']) && $newer($c['acc'], $g['acc'] ?? null)) $g['acc'] = $c['acc'];
-        if (!empty($c['renew'])) $g['renew'] = max((int)($g['renew'] ?? 0), (int)$c['renew']);
-        if (!empty($c['accErr'])) $g['accWhy'] = (string)($c['accWhy'] ?? '');
-        if (!empty($c['gone'])) $g['gone'] = min((int)($g['gone'] ?? PHP_INT_MAX), (int)$c['gone']);
-        unset($g);
-    }
     foreach ($db['devices'] ?? [] as $d) {
         $u = trim((string)($d['user'] ?? ''));
         if ($u === '' || $u === 'Lista M3U') continue;
-        $k = 'u:' . strtolower($u);
-        $g = &$G[$k];
-        $g['key'] = $k; $g['user'] = $g['user'] ?? $u;
+        $g = &$G[strtolower($u)];
+        $g['user'] = $u;
         $own = (!empty($d['owner']) && isset($users[$d['owner']])) ? $users[$d['owner']]['name'] : '';
-        $g['items'][] = ['auto' => true, 'app' => 'noirplus', 'name' => $own, 'device' => trim((string)($d['label'] ?? '')) ?: ($d['name'] ?? 'Aparato'), 'soExp' => -1, 'online' => (time() - (int)($d['seen'] ?? 0)) < 600];
-        if (!empty($d['account']) && $newer($d['account'], $g['acc'] ?? null)) $g['acc'] = $d['account'];
+        $g['items'][] = ['name' => $own, 'device' => trim((string)($d['label'] ?? '')) ?: ($d['name'] ?? 'Aparato'), 'ver' => $d['ver'] ?? '',
+            'online' => (time() - (int)($d['seen'] ?? 0)) < 600, 'server' => $d['server'] ?? '', 'status' => $d['status'] ?? ''];
+        if (!empty($d['account']) && (empty($g['acc']) || (int)$d['account']['at'] > (int)$g['acc']['at'])) $g['acc'] = $d['account'];
         unset($g);
     }
-    foreach ($G as $k => &$g) {
-        $g['ren'] = client_renew(['renew' => $g['renew'] ?? 0, 'acc' => $g['acc'] ?? null]);
-        // Si la lista está en varios aparatos, el usuario es el más antiguo
-        $old = $g['items']; usort($old, fn($x, $y) => (int)($x['added'] ?? PHP_INT_MAX) <=> (int)($y['added'] ?? PHP_INT_MAX));
-        $names = array_values(array_filter(array_map(fn($i) => trim((string)($i['name'] ?? '')), $old)));
-        $g['names'] = array_values(array_unique($names));
-        $pick = trim((string)($db['lists'][$k]['name'] ?? ''));
-        $g['name'] = in_array($pick, $g['names'], true) ? $pick : ($names[0] ?? ($g['user'] ?: 'Sin nombre'));
-        $g['apps'] = array_values(array_unique(array_map(fn($i) => $i['app'], $g['items'])));
+    uasort($G, fn($x, $y) => ((int)($x['acc']['exp'] ?? 0) ?: PHP_INT_MAX) <=> ((int)($y['acc']['exp'] ?? 0) ?: PHP_INT_MAX));
+    $since = fn($ts) => ($n = (int)floor((time() - $ts) / 86400)) <= 0 ? 'hoy' : ($n === 1 ? 'ayer' : 'hace ' . $n . ' días');
+    echo '<div class="panel"><p class="muted small" style="margin:0 0 12px">Las listas las añade cada persona en su app. Aquí solo ves la cuenta que usa cada aparato con Noir+ (sin contraseñas), por si alguien te pide ayuda.</p>';
+    if (!$G) { echo '<p class="muted" style="margin:0">Todavía ningún aparato ha enviado datos de su lista.</p></div>'; return (string)ob_get_clean(); }
+    echo '<div class="hdr"><div>Lista</div><div>Estado</div><div>Aparatos</div><div>Caduca</div><div>Servidor</div><div>Conexiones</div><div></div></div>';
+    foreach ($G as $g) {
+        $a = $g['acc'] ?? null; $it = $g['items'];
+        $exp = (int)($a['exp'] ?? 0);
+        if ($exp > 0 && $exp < time()) { $st = ['Caducada', 'bad']; $expTxt = '<b style="color:var(--bad)">' . date('d/m/Y', $exp) . '</b><span class="now" style="color:var(--bad)">caducó ' . $since($exp) . '</span>'; }
+        elseif ($exp > 0) { $dd = (int)ceil(($exp - time()) / 86400); $st = $dd <= 7 ? ['Caduca pronto', 'warn'] : ['Activa', 'ok'];
+            $expTxt = '<b>' . date('d/m/Y', $exp) . '</b><span class="now muted">en ' . $dd . ' días</span>'; }
+        elseif ($a) { $st = ['Activa', 'ok']; $expTxt = 'Sin caducidad'; }
+        else { $st = ['Sin datos', '']; $expTxt = '<span class="muted">—</span>'; }
+        $names = array_values(array_unique(array_filter(array_column($it, 'name'))));
+        $onl = count(array_filter($it, fn($i) => $i['online']));
+        $srvs = array_unique(array_filter(array_map(fn($i) => host_of((string)$i['server']), array_filter($it, fn($i) => $i['server'] !== ''))));
+        echo '<div class="ldev"><div class="row" onclick="this.parentNode.classList.toggle(\'open\')">'
+            . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">📋</span><div style="min-width:0"><div class="name">' . h($names ? implode(' · ', $names) : $g['user']) . '</div>'
+            . '<div class="muted small mono">' . h($g['user']) . '</div></div></div>'
+            . '<div class="c-st"><span class="badge ' . $st[1] . '">' . $st[0] . '</span></div>'
+            . '<div class="c-srv">' . count($it) . ' aparato' . (count($it) === 1 ? '' : 's') . '</div>'
+            . '<div class="c-acc">' . $expTxt . '</div>'
+            . '<div class="c-geo mono small">' . h($srvs ? implode(', ', $srvs) : '—') . '</div>'
+            . '<div class="c-seen"><span class="dot' . ($onl ? ' on' : '') . '"></span> ' . ($a && (int)$a['max'] ? (int)$a['act'] . ' / ' . (int)$a['max'] : '—') . '</div>'
+            . '<div class="chev">›</div></div><div class="det"><h3 class="lh">Aparatos con esta lista</h3>';
+        foreach ($it as $i)
+            echo '<div class="litem"><div><b>' . h($i['device']) . '</b>' . ($i['name'] !== '' ? ' <span class="muted small">· ' . h($i['name']) . '</span>' : '')
+                . '<div class="muted small">' . ($i['online'] ? '<span style="color:var(--ok)">● en línea</span> · ' : '') . 'versión ' . h($i['ver'] ?: '?') . ($i['server'] !== '' ? ' · ' . h(host_of((string)$i['server'])) : '') . '</div></div></div>';
+        echo '<p class="muted small" style="margin:10px 0 0">' . ($a ? 'Estado según el proveedor: ' . h($a['st'] ?: '—') . ' · dato de ' . ago((int)$a['at']) : 'Este aparato aún no ha enviado datos de su cuenta.') . '</p></div></div>';
     }
-    unset($g);
-    usort($G, fn($x, $y) => ($x['ren'] ?: PHP_INT_MAX) <=> ($y['ren'] ?: PHP_INT_MAX));
-    $daysTo = fn($ts) => (int)ceil(($ts - time()) / 86400);
-    $col = fn($days) => $days <= 7 ? 'var(--bad)' : ($days <= 30 ? 'var(--warn)' : 'var(--ok)');
-    $exps = array_filter(array_column($G, 'ren'));
-    $nDev = array_sum(array_map(fn($g) => count($g['items']), $G));
-    $cnt = fn($k) => count(array_filter($G, fn($g) => in_array($k, $g['apps'], true)));
-    $badge = fn($k) => '<span class="app" style="--c:' . ($apps[$k] ?? $apps['otra'])[1] . '">' . ($apps[$k] ?? $apps['otra'])[0] . '</span>';
-    $soTxt = function ($i) use ($col, $daysTo) { if (!empty($i['auto'])) return '<span class="muted">—</span>'; $so = (int)($i['soExp'] ?? -1);
-        return $so === -1 ? '<span class="muted">De por vida</span>' : ($so === 0 ? '<span style="color:var(--bad)">Caducada</span>' : '<span style="color:' . $col($daysTo($so)) . '">' . date('d/m/Y', $so) . '</span>'); };
-    $actions = function ($i) {
-        if (!empty($i['auto'])) return '<span class="muted small" title="Sale solo de los aparatos con Noir+">auto</span>';
-        $so = (int)($i['soExp'] ?? -1);
-        return '<a class="muted small" href="#" onclick=\'editC(' . h(json_encode(['cid' => $i['cid'], 'app' => $i['app'], 'name' => $i['name'] ?? '', 'mac' => $i['mac'] ?? '', 'device' => $i['device'] ?? '',
-                'so' => $so > 0 ? date('d/m/Y', $so) : ($so === 0 ? 'caducada' : ''), 'renew' => !empty($i['renew']) ? date('d/m/Y', (int)$i['renew']) : '', 'auto' => !empty($i['acc']['exp']) ? date('d/m/Y', (int)$i['acc']['exp']) : '',
-                'notes' => $i['notes'] ?? '', 'srv' => preg_replace('~:\d+$~', '', (string)($i['server'] ?? '')), 'port' => preg_match('~:(\d+)$~', (string)($i['server'] ?? ''), $pm) ? $pm[1] : '',
-                'user' => $i['user'] ?? '', 'pass' => $i['pass'] ?? ''], JSON_UNESCAPED_UNICODE)) . ');return false\'>editar</a>'
-            . ' · <a class="muted small" href="' . h(link_for('cdel', $i['cid'])) . '" onclick="return confirm(\'¿Quitar este aparato de la lista?\')">quitar</a>';
-    };
-
-    if ($running) echo '<div class="flash" id="chk">🔄 Comprobando las listas con el proveedor… la página se actualiza sola en unos segundos.</div>'
-        . '<script>(function(){var t0=' . (int)($db['clientsAt'] ?? 0) . ',n=0;function p(){fetch("' . link_for('cstat') . '",{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){if(j.at>t0&&!j.run){location.replace(location.href)}else if(++n<60)setTimeout(p,3000);else{var e=document.getElementById("chk");if(e)e.textContent="⚠️ La comprobación está tardando. Recarga la página en un rato."}}).catch(function(){if(++n<60)setTimeout(p,3000)})}setTimeout(p,3000)})()</script>';
-    else echo '<div class="muted small" style="margin:-8px 0 12px">Comprobado ' . ago((int)($db['clientsAt'] ?? 0)) . '</div>';
-    echo '<div class="kpis"><div class="kpi"><span class="muted small">Listas (usuarios)</span><b>' . count($G) . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Aparatos</span><b>' . $nDev . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Renuevan en 30 días</span><b style="color:var(--warn)">' . count(array_filter($exps, fn($x) => $x - time() < 30 * 86400 && $x > time())) . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Caducadas</span><b style="color:var(--bad)">' . count(array_filter($exps, fn($x) => $x <= time())) . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Próxima renovación</span><b style="font-size:18px">' . ($exps ? date('d/m/Y', min(array_filter($exps, fn($x) => $x > time()) ?: $exps)) : '—') . '</b></div></div>';
-
-    echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
-        . '<div class="chips"><button class="lchip on" data-app="all">Todas <b>' . count($G) . '</b></button>';
-    foreach ($apps as $k => [$lbl, $c]) if ($cnt($k)) echo '<button class="lchip" data-app="' . $k . '"><i style="background:' . $c . '"></i>' . $lbl . ' <b>' . $cnt($k) . '</b></button>';
-    echo '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><input type="search" id="cq" placeholder="Buscar…" style="width:200px;font-family:inherit;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:13px inherit;font-family:inherit">'
-        . '<select id="cst" title="Filtrar por estado" style="padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:13px;font-family:inherit"><option value="all">Todos los estados</option><option value="week">Renuevan en 7 días</option><option value="month">Renuevan en 30 días</option><option value="exp">Caducadas</option><option value="err">No se pudo leer</option><option value="none">Sin comprobar / sin cuenta</option></select>'
-        . '<select id="cso" title="Ordenar" style="padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:13px;font-family:inherit"><option value="ren">Orden: próxima renovación</option><option value="name">Orden: nombre (A-Z)</option><option value="n">Orden: más aparatos</option><option value="act">Orden: conexiones en uso</option></select>'
-        . '<button class="btn pri" onclick="newC()">➕ Añadir aparato</button><a class="btn" href="' . h(link_for('ccheck')) . '">🔎 Comprobar ahora</a></div></div>';
-    if ($G) {
-        echo '<div class="hdr" style="margin-top:12px"><div>Usuario</div><div>Estado</div><div>Aparatos</div><div>Renovación</div><div>Licencia app</div><div>Conexiones</div><div></div></div><div id="llist">';
-        $stLbl = ['exp' => ['Caducada', 'bad'], 'week' => ['Renueva ya', 'bad'], 'month' => ['Renueva pronto', 'warn'], 'ok' => ['Al día', 'ok'], 'err' => ['No se lee', 'bad'], 'none' => ['Sin comprobar', '']];
-        foreach ($G as $gi => $g) {
-            $a = $g['acc'] ?? null; $it = $g['items']; $one = count($it) === 1 ? $it[0] : null;
-            $stale = isset($g['accWhy']);
-            $why = $stale ? str_replace('El proveedor no reconoce esta cuenta (dada de baja, caducada hace tiempo o contraseña cambiada)', 'El proveedor no la reconoce (baja, caducada o contraseña cambiada)', $g['accWhy']) : '';
-            $since = fn($ts) => ($n = (int)floor((time() - $ts) / 86400)) <= 0 ? 'hoy' : ($n === 1 ? 'ayer' : 'hace ' . $n . ' días');
-            if ($g['ren'] > 0 && $g['ren'] < time()) {
-                $exp = '<b style="color:var(--bad)">' . date('d/m/Y', $g['ren']) . '</b><span class="now" style="color:var(--bad)">caducó ' . $since($g['ren']) . '</span>';
-            } elseif ($g['ren'] > 0) {
-                $dd = $daysTo($g['ren']);
-                $exp = '<b style="color:' . $col($dd) . '">' . date('d/m/Y', $g['ren']) . '</b><span class="now muted">' . ($dd === 0 ? 'hoy' : 'en ' . $dd . ' días') . '</span>';
-            } elseif ($stale) {
-                $exp = '<span style="color:var(--bad)">' . (!empty($g['gone']) ? 'No la reconoce desde ' . $since($g['gone']) : 'No se pudo leer') . '</span>';
-            } elseif ($a) $exp = 'Sin caducidad';
-            else $exp = '<span class="muted">' . ($g['user'] === '' ? 'Sin cuenta' : 'Sin comprobar') . '</span>';
-            $notes = array_unique(array_filter(array_map(fn($i) => $i['notes'] ?? '', $it)));
-            $search = strtolower($g['name'] . ' ' . $g['user'] . ' ' . implode(' ', array_map(fn($i) => ($i['name'] ?? '') . ' ' . ($i['device'] ?? '') . ' ' . ($i['mac'] ?? '') . ' ' . ($i['notes'] ?? ''), $it)) . ' ' . implode(' ', array_map(fn($k) => $apps[$k][0] ?? '', $g['apps'])));
-            $stt = $g['ren'] > 0 ? ($g['ren'] < time() ? 'exp' : ($g['ren'] - time() <= 7 * 86400 ? 'week' : ($g['ren'] - time() <= 30 * 86400 ? 'month' : 'ok'))) : ($a ? 'ok' : ($stale ? 'err' : 'none'));
-            $onl = count(array_filter($it, fn($i) => !empty($i['online'])));
-            $devTxt = $one ? h(($one['device'] ?? '') ?: '—') . (!empty($one['mac']) ? '<span class="now mono muted">' . h($one['mac']) . '</span>' : '')
-                : '<b>' . count($it) . ' aparatos</b><span class="now muted">' . h(implode(' · ', array_unique(array_map(fn($i) => $apps[$i['app']][0] ?? 'Otra', $it)))) . '</span>';
-            $srvs = array_unique(array_filter(array_map(fn($i) => $i['server'] ?? '', $it)));
-            echo '<div class="ldev" data-app="' . h(implode(' ', $g['apps'])) . '" data-s="' . h($search) . '" data-st="' . $stt . '" data-ren="' . (int)$g['ren'] . '" data-name="' . h(mb_strtolower($g['name'])) . '" data-n="' . count($it) . '" data-act="' . (int)($a['act'] ?? 0) . '">'
-                . '<div class="row" onclick="this.parentNode.classList.toggle(\'open\')">'
-                . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . (in_array('noirplus', $g['apps'], true) && count($g['apps']) === 1 ? '💻' : '📺') . '</span><div style="min-width:0">'
-                . '<div class="name">👤 ' . h($g['name']) . '' . '</div>'
-                . '<div class="muted small"><span class="mono">' . h($g['user'] ?: '—') . '</span> · ' . implode(' ', array_map($badge, $g['apps'])) . '</div></div></div>'
-                . '<div class="c-st"><span class="badge ' . $stLbl[$stt][1] . '">' . $stLbl[$stt][0] . '</span></div>'
-                . '<div class="c-srv">' . $devTxt . '</div>'
-                . '<div class="c-acc">' . $exp . '</div>'
-                . '<div class="c-geo">' . ($one ? $soTxt($one) : '<span class="muted small">por aparato</span>') . '</div>'
-                . '<div class="c-seen"><span class="dot' . ($onl ? ' on' : '') . '"></span> ' . ($a && $a['max'] && !$stale ? '<span style="color:' . ($a['act'] >= $a['max'] ? 'var(--bad)' : 'var(--tx)') . '">' . (int)$a['act'] . ' / ' . (int)$a['max'] . '</span>' : '—') . '</div>'
-                . '<div class="chev">›</div></div>';
-            // Detalle: aparatos donde está la lista, datos de la cuenta y acciones
-            echo '<div class="det"><div class="dgrid"><div><h3 class="lh">Aparatos</h3>';
-            foreach ($it as $i)
-                echo '<div class="litem"><div style="min-width:0">' . $badge($i['app']) . ' <b>' . h(($i['name'] ?? '') ?: '—') . '</b>' . ''
-                    . '<div class="muted small">' . h(($i['device'] ?? '') ?: '—') . (!empty($i['mac']) ? ' · <span class="mono">' . h($i['mac']) . '</span>' : '') . (!empty($i['online']) ? ' · <span style="color:var(--ok)">● en línea</span>' : '')
-                    . ' · licencia ' . $soTxt($i) . '</div></div><div style="white-space:nowrap">' . $actions($i) . '</div></div>';
-            echo '</div><div><h3 class="lh">Cuenta del proveedor</h3><div class="kv">'
-                . '<span>Usuario</span><span class="mono">' . h($g['user'] ?: '—') . '</span>'
-                . '<span>Servidor</span><span class="mono">' . h($srvs ? implode(', ', array_map('host_of', $srvs)) : '—') . '</span>'
-                . '<span>Renovación</span><span>' . strip_tags(str_replace('</b>', ' · ', $exp)) . '</span>'
-                . ($a ? '<span>Estado</span><span>' . ($stale ? 'Último dato bueno ' : h($a['st']) . ' · ') . ago((int)$a['at']) . '</span>' : '')
-                . ($stale ? '<span>Aviso</span><span style="color:var(--bad)">' . h($why) . (strpos($why, 'no la reconoce') !== false && $g['ren'] <= 0 ? '. Si sabes cuándo caducó, ponlo con «editar».' : '') . '</span>' : '')
-                . ($a && $a['max'] ? '<span>Conexiones</span><span>' . (int)$a['act'] . ' en uso de ' . (int)$a['max'] . '</span>' : '')
-                . ($notes ? '<span>Notas</span><span>' . h(implode(' · ', $notes)) . '</span>' : '')
-                . '</div>'
-                . (!$one ? '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><a class="btn" href="#" onclick=\'editL(' . h(json_encode([$g['key'], $g['names'], $g['name']], JSON_UNESCAPED_UNICODE)) . ');return false\'>✏️ Elegir nombre</a>'
-                    . '<a class="btn bad" href="#" onclick=\'delL(' . h(json_encode([$g['key'], $g['name'], count(array_filter($it, fn($i) => empty($i['auto'])))], JSON_UNESCAPED_UNICODE)) . ');return false\'>🗑 Quitar lista</a></div>' : '')
-                . '</div></div></div></div>';
-        }
-        echo '</div><p id="cnone" class="muted" style="display:none;margin:12px 0 0;text-align:center">Ninguna lista coincide con los filtros.</p><p class="muted small" style="margin:8px 0 0">Pulsa una lista para ver sus aparatos y su cuenta. Se comprueban cada vez que entras y te aviso 7 días antes y el mismo día de que caduque la cuenta. Los aparatos con Noir+ («auto») salen solos.</p>';
-    } else echo '<p class="muted" style="margin:12px 0 0">Todavía no hay listas. Pulsa «➕ Añadir aparato».</p>';
     echo '</div>';
-    echo '<div class="panel" id="lpanel" style="display:none;margin-bottom:16px"><h2 style="margin-bottom:10px">Editar lista</h2>'
-        . '<form id="lform" method="post" action="' . h(link_for('lname')) . '" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><input type="hidden" name="key">'
-        . '<label class="small muted" style="flex:1;min-width:220px">Nombre que sale como usuario<select name="name" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:14px;font-family:inherit;width:100%"></select></label>'
-        . '<button type="button" class="btn" onclick="document.getElementById(\'lpanel\').style.display=\'none\'">Cancelar</button><button class="btn pri">Guardar</button></form>'
-        . '<p class="muted small" style="margin:8px 0 0">Para cambiar los datos de cada aparato, despliega «▸ aparatos» y pulsa «editar» en el que quieras.</p></div>';
-    echo '<form id="ldform" method="post" action="' . h(link_for('ldel')) . '" style="display:none"><input name="key"></form>';
-
-    // Formulario de añadir / editar
-    $in = 'style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:14px inherit;font-family:inherit;width:100%"';
-    echo '<div class="panel" id="cform" style="display:none;margin-bottom:16px"><h2 id="cftitle" style="margin-bottom:10px">Añadir aparato</h2>'
-        . '<form method="post" action="' . h(link_for('cadd')) . '" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px">'
-        . '<input type="hidden" name="cid">'
-        . '<label class="small muted">App<select name="app" ' . $in . '><option value="smartone">Smart One</option><option value="buffon">Buffon</option><option value="noirplus">Noir+</option><option value="otra">Otra</option></select></label>'
-        . '<label class="small muted">Quién lo usa / dónde está<input name="name" required ' . $in . '></label>'
-        . '<label class="small muted">Aparato (tele, móvil…)<input name="device" ' . $in . '></label>'
-        . '<label class="small muted">MAC (si la app la usa)<input name="mac" placeholder="AA:BB:CC:DD:EE:FF" ' . $in . '></label>'
-        . '<label class="small muted">Licencia de la app hasta<input name="so" placeholder="27/01/2027 · vacío = de por vida" ' . $in . '></label>'
-        . '<label class="small muted">Fecha de renovación de la cuenta<input name="renew" placeholder="dd/mm/aaaa · vacío = la del proveedor" ' . $in . '><span id="rnauto" class="small"></span></label><input type="hidden" name="renew_ok">'
-        . '<label class="small muted" style="grid-column:1/-1">Notas<input name="notes" ' . $in . '></label>'
-        . '<label class="small muted" style="grid-column:1/-1">Pega aquí el enlace M3U de la lista y se rellenan solos la dirección, el puerto, el usuario y la contraseña<textarea name="link" rows="2" oninput="cutM3U(this.value)"></textarea></label>'
-        . '<label class="small muted">Dirección del servidor<input name="srv" placeholder="http://servidor.com" ' . $in . '></label>'
-        . '<label class="small muted">Puerto<input name="port" inputmode="numeric" placeholder="80" ' . $in . '></label>'
-        . '<label class="small muted">Usuario<input name="user" autocomplete="off" ' . $in . '></label>'
-        . '<label class="small muted">Contraseña<input name="pass" autocomplete="off" ' . $in . '></label>'
-        . '<div style="grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn" onclick="document.getElementById(\'cform\').style.display=\'none\'">Cancelar</button><button class="btn pri">Guardar</button></div></form></div>';
-    echo '<details class="panel"><summary class="small" style="cursor:pointer;color:var(--sub)">📥 Importar o actualizar desde Smart One</summary>'
-        . '<form method="post" action="' . h(link_for('cimport')) . '" style="margin-top:8px"><textarea name="data" rows="4" placeholder="Pega aquí la lista copiada de Smart One"></textarea>'
-        . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">Si una tele ya estaba, se actualiza. Las contraseñas solo se guardan en tu servidor.</span><button class="btn pri">Importar</button></div></form></details>';
-    echo '<script>
-function showF(t){var f=document.getElementById("cform");f.style.display="block";document.getElementById("cftitle").textContent=t;f.scrollIntoView({behavior:"smooth"})}
-var RN0="";
-function newC(){var F=document.querySelector("#cform form");F.reset();F.elements.cid.value="";RN0="";document.getElementById("rnauto").textContent="";showF("Añadir aparato");F.elements.name.focus()}
-function cutM3U(v){var F=document.querySelector("#cform form"),m=(v||"").match(/https?:\/\/[^\s"\'<>]+/i);if(!m)return;try{var u=new URL(m[0]),q=u.searchParams,us=q.get("username"),pw=q.get("password");if(!us){var p=u.pathname.split("/").filter(Boolean);if(p.length>=3&&/^(live|movie|series|timeshift|playlist)$/i.test(p[0])){us=p[1];pw=p[2]}else if(p.length>=3){us=p[0];pw=p[1]}}
-F.elements.srv.value=u.protocol+"//"+u.hostname;F.elements.port.value=u.port||(u.protocol==="https:"?"443":"80");if(us){F.elements.user.value=decodeURIComponent(us);F.elements.pass.value=decodeURIComponent(pw||"")}}catch(e){}}
-function editC(c){var F=document.querySelector("#cform form");F.reset();for(var k in c){if(F.elements[k])F.elements[k].value=c[k]||""}RN0=c.renew||"";document.getElementById("rnauto").textContent=c.auto?"El proveedor dice: "+c.auto:"";showF("Editar aparato")}
-document.querySelector("#cform form").addEventListener("submit",function(e){var F=this,v=F.elements.renew.value.trim();F.elements.renew_ok.value="";if(v===RN0)return;
-var who=F.elements.name.value||"este aparato",txt=v===""?"quitar la fecha puesta a mano (se usará la del proveedor)":"poner la renovación el "+v+(RN0?" (antes "+RN0+")":"");
-if(!confirm("¿Seguro que quieres "+txt+" para "+who+"?")||!confirm("Segunda confirmación: vas a cambiar la fecha de renovación de "+who+". ¿Confirmas?")){e.preventDefault();return}F.elements.renew_ok.value="1"});
-function editL(x){var F=document.getElementById("lform"),S=F.elements.name;F.elements.key.value=x[0];S.innerHTML="";x[1].forEach(function(n){var o=document.createElement("option");o.textContent=n;o.value=n;if(n===x[2])o.selected=true;S.appendChild(o)});var P=document.getElementById("lpanel");P.style.display="block";P.scrollIntoView({behavior:"smooth"})}
-function delL(x){if(!confirm("¿Quitar la lista de «"+x[1]+"» y sus "+x[2]+" aparatos guardados? Los de Noir+ seguirán saliendo solos mientras usen la lista."))return;var F=document.getElementById("ldform");F.elements.key.value=x[0];F.submit()}
-(function(){var L={};try{L=JSON.parse(localStorage.getItem("noirLists")||"{}")}catch(e){}var app=L.app||"all",st=L.st||"all",so=L.so||"ren",q="";var rows=[].slice.call(document.querySelectorAll(".ldev"));var tb=document.getElementById("llist");
-function ord(){if(!tb)return;var k=so,r=rows.slice().sort(function(a,b){var A=a.dataset,B=b.dataset;if(k==="name")return A.name.localeCompare(B.name,"es");if(k==="ren"){var x=+A.ren||9e12,y=+B.ren||9e12;return x-y}return (+B[k])-(+A[k])||A.name.localeCompare(B.name,"es")});r.forEach(function(x){tb.appendChild(x)})}
-function ap(){var n=0;rows.forEach(function(r){var d=r.dataset,okSt=st==="all"||d.st===st||(st==="month"&&(d.st==="week"));var v=(app==="all"||(" "+d.app+" ").indexOf(" "+app+" ")>=0)&&okSt&&(!q||d.s.indexOf(q)>=0);if(v)n++;r.style.display=v?"":"none"});document.querySelectorAll(".lchip").forEach(function(c){c.classList.toggle("on",c.dataset.app===app)});var e=document.getElementById("cnone");if(e)e.style.display=n?"none":"";try{localStorage.setItem("noirLists",JSON.stringify({app:app,st:st,so:so}))}catch(x){}}
-document.querySelectorAll(".lchip").forEach(function(c){c.onclick=function(){app=c.dataset.app;ap()}});var s=document.getElementById("cq");if(s)s.oninput=function(){q=s.value.toLowerCase().trim();ap()};
-var cs=document.getElementById("cst"),co=document.getElementById("cso");if(cs){cs.value=st;cs.onchange=function(){st=cs.value;ap()}}if(co){co.value=so;co.onchange=function(){so=co.value;ord();ap()}}
-if(!document.querySelector(\'.lchip[data-app="\'+app+\'"]\'))app="all";ord();ap()})();
-</script>';
     return (string)ob_get_clean();
 }
 
@@ -702,8 +467,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
     echo '<header><div class="brand"><div class="logo">N+</div><div><h1>Noir+ · Centro de control</h1><div class="muted small">Solo tú tienes este enlace · actualizado ' . date('d/m/Y H:i') . ' · '
         . '<a class="muted" href="' . h(link_for('list')) . '">recargar</a></div></div></div>'
         . '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
-        . (function () use ($db) { $cl = $db['clients'] ?? []; $soon = count(array_filter($cl, fn($c) => client_renew($c) > 0 && client_renew($c) - time() < 30 * 86400));
-            return '<button class="btn" data-go="lst">📋 Listas' . ($soon ? ' <b class="cnt">' . $soon . '</b>' : '') . '</button>'; })()
+        . '<button class="btn" data-go="lst">📋 Listas</button>'
         . '<button class="btn" id="theme">☀️ Modo claro</button></div></header>';
     if ($msg !== '') echo '<div class="flash">' . $msg . '</div>';
 
@@ -904,7 +668,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<div style="display:flex;align-items:center;min-width:0"><span class="ic">' . $ico . '</span><div style="min-width:0">'
             // Arriba el usuario (si tiene); debajo, el aparato que está usando
             . '<div class="name">' . ($owner !== '' ? '👤 ' . h($users[$owner]['name']) : h($name))
-            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['offer']) ? '<span class="tag">cuenta enviada</span>' : '') . (!empty($d['forceServer']) ? '<span class="tag">📌 servidor fijado</span>' : '') . (!empty($d['autoBlocked']) && $status === 'blocked' ? '<span class="tag" style="background:var(--badbg);color:var(--bad)">🌍 fuera de España</span>' : '') . '</div>'
+            . (!empty($d['admin']) ? '<span class="tag">DEV</span>' : '') . (!empty($d['forceServer']) ? '<span class="tag">📌 servidor fijado</span>' : '') . (!empty($d['autoBlocked']) && $status === 'blocked' ? '<span class="tag" style="background:var(--badbg);color:var(--bad)">🌍 fuera de España</span>' : '') . '</div>'
             . '<div class="muted small">' . ($owner !== '' ? '<span style="color:var(--tx)">' . h($name) . '</span> · ' : '')
             . h($kindTxt) . ($label !== '' && $owner === '' ? ' · ' . h($d['name'] ?? '') : '') . ' · v' . h($d['ver'] ?? '?') . '</div></div></div>'
             . '<div class="c-st"><span class="badge ' . $stCls . '">' . $stTxt . '</span></div>'
@@ -987,11 +751,6 @@ textarea:focus,input:focus{border-color:var(--acc)}
             $hh = $db['health'][$s] ?? null;
             $sOpts .= '<option value="' . h($s) . '"' . (strtolower($s) === $fs ? ' selected' : '') . '>' . ($i + 1) . '. ' . h(host_of($s)) . ($hh ? (!empty($hh['ok']) ? ' · funciona' : ' · no funciona') : '') . '</option>';
         }
-        $o = $d['offer'] ?? null;
-        $offerState = '';
-        if ($o) $offerState = '<p class="small" style="color:var(--warn);margin:0 0 8px">⏳ Enviada (' . h($o['user']) . '), esperando que la actives en el aparato · <a class="muted" href="' . h(link_for('unassign', $id)) . '">retirar</a></p>';
-        elseif (($d['offerResult'] ?? '') === 'ok') $offerState = '<p class="small" style="color:var(--ok);margin:0 0 8px">✓ Última cuenta enviada: activada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
-        elseif (($d['offerResult'] ?? '') === 'no') $offerState = '<p class="small" style="color:var(--bad);margin:0 0 8px">✗ Última cuenta enviada: rechazada el ' . date('d/m/Y H:i', (int)($d['offerAt'] ?? 0)) . '</p>';
         echo '<div class="pane" data-p="acc"><div class="dgrid">'
             . '<div class="box"><h3>Servidor</h3><div class="kv">'
             . '<span>En uso</span><span class="mono">' . ($srv !== '' ? h($srv) : '—') . '</span>'
@@ -1012,9 +771,6 @@ textarea:focus,input:focus{border-color:var(--acc)}
                     . '<span>Aparatos con la cuenta</span><span style="color:' . ($nd > $max ? 'var(--warn)' : 'var(--tx)') . '">' . $nd . '</span>';
             })()
             . '<span>Actualizado</span><span>' . ($acc ? ago((int)$acc['at']) : '—') . '</span></div></div>'
-            . '<div class="box"><h3>Asignar otra cuenta</h3>' . $offerState
-            . '<form method="post" action="' . h(link_for('assign', $id)) . '"><textarea name="link" rows="3" required placeholder="Pega el enlace del proveedor (M3U con username= y password=)"></textarea>'
-            . '<div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="muted small">El aparato pedirá confirmación.</span><button class="btn pri">Asignar</button></div></form></div>'
             . '</div></div>';
 
         // ── Control
@@ -1067,7 +823,7 @@ if (($_GET['a'] ?? '') === 'panel' && !isset($_GET['k'])) {
         return true;
     });
     if ($sent) mail_admin('Noir+ · Tu panel de aparatos', '<div style="font:15px sans-serif"><h2 style="font-weight:600">Panel de Noir+</h2>'
-        . '<p>Desde aquí ves los aparatos, das o quitas permiso y asignas la cuenta del proveedor.</p>'
+        . '<p>Desde aquí ves los aparatos y das o quitas permiso.</p>'
         . button(link_for('list'), 'Abrir el panel', '#2e7d32') . '<p style="color:#888">Guárdalo en favoritos. No lo compartas: quien tenga este enlace puede gestionar tus aparatos.</p></div>');
     exit('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#0b0b0c;color:#eee;font:16px sans-serif;max-width:560px;margin:auto;padding:40px 20px">'
         . '<h2 style="font-weight:600">Noir+ · Panel</h2><p>' . ($sent ? 'Te he enviado el enlace del panel a tu correo de administrador.' : 'Ya te lo envié hace un momento: mira tu correo (y la carpeta de spam).') . '</p></body>');
@@ -1078,124 +834,9 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'assign', 'unassign', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'cimport', 'ccheck', 'cdel', 'clients', 'cadd', 'lname', 'ldel', 'money', 'cstat'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
-    // La página de listas pregunta si ya terminó la comprobación para recargarse sola
-    if ($a === 'cstat') {
-        $d = json_decode(@file_get_contents($file) ?: '{}', true) ?: [];
-        header('Content-Type: application/json'); header('Cache-Control: no-store');
-        exit(json_encode(['at' => (int)($d['clientsAt'] ?? 0), 'run' => (int)($d['clientsRun'] ?? 0)]));
-    }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'clients'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
-    if ($a === 'cimport') {
-        // Una línea por tele: nombre ⇥ MAC ⇥ aparato ⇥ Smart One (Lifetime / fecha / Expired) ⇥ servidor ⇥ usuario ⇥ contraseña
-        $n = 0;
-        $rows = [];
-        foreach (preg_split('/\r?\n/', (string)($_POST['data'] ?? '')) as $line) {
-            $f = array_map('trim', explode("\t", $line));
-            if (count($f) < 7 || !preg_match('/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i', $f[1])) continue;
-            $so = strtolower($f[3]) === 'lifetime' ? -1 : (strtolower($f[3]) === 'expired' ? 0 : (int)strtotime($f[3]));
-            $srv = strtolower(rtrim($f[4], '/'));
-            if ($srv !== '' && !preg_match('~^https?://~', $srv)) $srv = 'http://' . $srv;
-            $rows[] = ['name' => mb_substr($f[0], 0, 60), 'mac' => strtoupper($f[1]), 'device' => mb_substr($f[2], 0, 40), 'soExp' => $so,
-                'server' => $srv, 'user' => $f[5], 'pass' => $f[6]];
-        }
-        $n = with_db($file, function (&$db) use ($rows) {
-            foreach ($rows as $r) {
-                $cid = strtolower(str_replace(':', '', $r['mac']));
-                $old = $db['clients'][$cid] ?? [];
-                $db['clients'][$cid] = $r + $old + ['added' => time()];
-            }
-            if ($rows) log_event($db, '📥', 'Importados ' . count($rows) . ' clientes de Smart One');
-            return count($rows);
-        });
-        if ($n) { @set_time_limit(180); check_clients($file); }
-        $msg = $n ? '📥 Importados ' . $n . ' aparatos. He comprobado sus listas con el proveedor.' : '⚠️ No he encontrado ninguna línea válida. Pega la lista tal cual la copiaste de Smart One.';
-    } elseif ($a === 'cadd') {
-        // Añadir o editar un cliente a mano: app (Smart One, Buffon, Noir+, otra), nombre, aparato, MAC opcional, licencia de la app y, si quieres, su enlace del proveedor
-        $app = in_array($_POST['app'] ?? '', ['smartone', 'buffon', 'noirplus', 'otra'], true) ? $_POST['app'] : 'otra';
-        $mac = strtoupper(trim((string)($_POST['mac'] ?? '')));
-        $soIn = strtolower(trim((string)($_POST['so'] ?? '')));
-        $so = $soIn === '' || $soIn === 'lifetime' || $soIn === 'vida' ? -1 : ($soIn === 'caducada' || $soIn === 'expired' ? 0 : (int)strtotime(str_replace('/', '-', $soIn)));
-        $linkIn = trim((string)($_POST['link'] ?? ''));
-        $acc = $linkIn !== '' ? parse_provider($linkIn) : null;
-        // Si no se pega enlace, se usan los campos sueltos (dirección, puerto, usuario y contraseña)
-        $fSrv = trim((string)($_POST['srv'] ?? '')); $fPort = preg_replace('/\D/', '', (string)($_POST['port'] ?? ''));
-        $fUser = trim((string)($_POST['user'] ?? '')); $fPass = trim((string)($_POST['pass'] ?? ''));
-        if (!$acc && $fSrv !== '' && $fUser !== '') {
-            if (!preg_match('~^https?://~i', $fSrv)) $fSrv = 'http://' . $fSrv;
-            $fSrv = rtrim(preg_replace('~:\d+/?$~', '', $fSrv), '/');
-            $acc = [$fSrv . ($fPort !== '' ? ':' . $fPort : ''), $fUser, $fPass];
-        }
-        $accChanged = false;
-        $cidIn = preg_replace('/[^a-z0-9]/', '', strtolower((string)($_POST['cid'] ?? '')));
-        $rnIn = trim((string)($_POST['renew'] ?? ''));
-        $rn = $rnIn === '' ? 0 : (int)strtotime(str_replace('/', '-', $rnIn) . ' 23:59');
-        $rnOk = ($_POST['renew_ok'] ?? '') === '1';
-        if ($mac !== '' && !preg_match('/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/', $mac)) $msg = '⚠️ La MAC no es válida (formato AA:BB:CC:DD:EE:FF) o déjala vacía.';
-        elseif ($linkIn !== '' && !$acc) $msg = '⚠️ No he sabido leer el enlace del proveedor. Pega el M3U con username= y password=.';
-        elseif (trim((string)($_POST['name'] ?? '')) === '') $msg = '⚠️ Pon quién lo usa o dónde está.';
-        elseif ($rnIn !== '' && $rn <= 0) $msg = '⚠️ La fecha de renovación no es válida (dd/mm/aaaa).';
-        else {
-            $msg = with_db($file, function (&$db) use ($app, $mac, $so, $acc, $cidIn, $rn, $rnOk, &$accChanged) {
-                $cid = $cidIn !== '' && isset($db['clients'][$cidIn]) ? $cidIn : ($mac !== '' ? strtolower(str_replace(':', '', $mac)) : 'c' . bin2hex(random_bytes(5)));
-                $c = $db['clients'][$cid] ?? ['added' => time()];
-                $c['app'] = $app;
-                $c['mac'] = $mac;
-                $c['name'] = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 60);
-                $c['device'] = mb_substr(trim(strip_tags((string)($_POST['device'] ?? ''))), 0, 60);
-                $c['soExp'] = $so;
-                $c['notes'] = mb_substr(trim(strip_tags((string)($_POST['notes'] ?? ''))), 0, 200);
-                unset($c['price']);
-                // La fecha de renovación solo cambia si la confirmaste dos veces
-                $rnNote = '';
-                if ($rn !== (int)($c['renew'] ?? 0)) {
-                    if ($rnOk) { if ($rn) $c['renew'] = $rn; else unset($c['renew']); log_event($db, '📅', 'Renovación de ' . ($c['name'] ?? '') . ': ' . ($rn ? date('d/m/Y', $rn) : 'la del proveedor')); }
-                    else $rnNote = ' ⚠️ La fecha de renovación no se ha cambiado porque no se confirmó.';
-                }
-                if ($acc && (strtolower($acc[0]) !== ($c['server'] ?? '') || $acc[1] !== ($c['user'] ?? '') || $acc[2] !== ($c['pass'] ?? ''))) {
-                    $c['server'] = strtolower($acc[0]); $c['user'] = $acc[1]; $c['pass'] = $acc[2]; unset($c['acc'], $c['accErr'], $c['accWhy'], $c['gone']); $accChanged = true;
-                }
-                $db['clients'][$cid] = $c;
-                log_event($db, '👤', 'Cliente guardado: ' . $c['name']);
-                return '✅ «' . h($c['name']) . '» guardado.' . $rnNote;
-            });
-            if ($accChanged) { @set_time_limit(180); check_clients($file); }
-        }
-    } elseif ($a === 'ccheck') {
-        @set_time_limit(180); check_clients($file);
-        $msg = '🔎 Listas comprobadas ahora.';
-    } elseif ($a === 'lname') {
-        // Nombre de una lista (la misma cuenta del proveedor puesta en varios aparatos)
-        $key = (string)($_POST['key'] ?? '');
-        $nm = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 60);
-        if (!preg_match('/^u:\S{1,80}$/u', $key)) $msg = '⚠️ Lista no válida.';
-        else $msg = with_db($file, function (&$db) use ($key, $nm) {
-            if ($nm === '') unset($db['lists'][$key]); else $db['lists'][$key]['name'] = $nm;
-            return $nm === '' ? '✅ La lista vuelve a su nombre automático.' : '✅ Ahora el usuario de esta lista es «' . h($nm) . '».';
-        });
-    } elseif ($a === 'money') {
-        $cost = (float)str_replace(',', '.', (string)($_POST['cost'] ?? '100'));
-        $mine = (float)str_replace(',', '.', (string)($_POST['mine'] ?? '80'));
-        $extra = (float)str_replace(',', '.', (string)($_POST['extra'] ?? '60'));
-        $dev = max(1, min(10, (int)($_POST['dev'] ?? 1)));
-        $msg = with_db($file, function (&$db) use ($cost, $mine, $extra, $dev) { $db['money'] = ['cost' => max(0, $cost), 'mine' => max(0, $mine), 'extra' => max(0, $extra), 'dev' => $dev]; return '✅ Importes guardados.'; });
-    } elseif ($a === 'ldel') {
-        // Quitar una lista entera: todos los aparatos guardados con esa cuenta del proveedor
-        $key = (string)($_POST['key'] ?? '');
-        if (!preg_match('/^u:\S{1,80}$/u', $key)) $msg = '⚠️ Lista no válida.';
-        else $msg = with_db($file, function (&$db) use ($key) {
-            $n = 0;
-            foreach ($db['clients'] ?? [] as $cid => $c) if (!empty($c['user']) && 'u:' . strtolower($c['user']) === $key) { unset($db['clients'][$cid]); $n++; }
-            unset($db['lists'][$key]);
-            log_event($db, '🗑', 'Lista quitada (' . $n . ' aparatos)');
-            return '🗑 Lista quitada (' . $n . ' aparatos).';
-        });
-    } elseif ($a === 'cdel') {
-        $msg = with_db($file, function (&$db) use ($dev) {
-            $n = $db['clients'][$dev]['name'] ?? '';
-            unset($db['clients'][$dev]);
-            return 'Cliente «' . h($n) . '» quitado del panel (no se toca nada en Smart One).';
-        });
+    if (false) {
     } elseif ($a === 'ntfytest') {
         push_admin('Prueba de Noir+', 'Si ves esto, los avisos al móvil funcionan. 👍', [['Abrir el panel', link_for('list')]], 3, ['white_check_mark']);
         $msg = '📱 Aviso de prueba enviado. Si tienes ntfy suscrito al canal, te tiene que haber llegado.';
@@ -1295,25 +936,9 @@ if (isset($_GET['a'])) {
         check_servers($file);
         $msg = $srv ? '🌐 Guardados ' . count($srv) . ' servidor(es). Los aparatos los recibirán al abrir la app.' : 'Lista de servidores vaciada.';
     } elseif ($a !== 'list' && $a !== 'clients') {
-        // Asignar cuenta: se saca servidor, usuario y contraseña del enlace pegado y se comprueba con el proveedor
-        $acc = null; $chk = null;
-        if ($a === 'assign') {
-            $acc = parse_provider((string)($_POST['link'] ?? ''));
-            if ($acc) $chk = check_account($acc[0], $acc[1], $acc[2]);
-        }
-        $msg = with_db($file, function (&$db) use ($a, $dev, $acc, $chk) {
+        $msg = with_db($file, function (&$db) use ($a, $dev) {
             if (!isset($db['devices'][$dev])) return 'Ese aparato ya no está en la lista.';
             $n = h($db['devices'][$dev]['name'] ?? 'Aparato');
-            if ($a === 'assign') {
-                if (!$acc) return '⚠️ No he sabido sacar el servidor, el usuario y la contraseña de lo que has pegado. Pega el enlace M3U que te da el proveedor (el que lleva username= y password=).';
-                $db['devices'][$dev]['offer'] = ['id' => bin2hex(random_bytes(6)), 'server' => $acc[0], 'user' => $acc[1], 'pass' => $acc[2], 'at' => time()];
-                $db['servers'] = $db['servers'] ?? [];
-                if (!in_array(strtolower($acc[0]), $db['servers'], true)) $db['servers'][] = strtolower($acc[0]);
-                unset($db['devices'][$dev]['offerResult']);
-                if (($db['devices'][$dev]['status'] ?? '') !== 'blocked') $db['devices'][$dev]['status'] = 'allowed';
-                return '📨 Cuenta enviada a «' . $n . '».<br><small>Servidor: <b>' . h($acc[0]) . '</b> · Usuario: <b>' . h($acc[1]) . '</b> · Contraseña: <b>' . h(mask($acc[2])) . '</b><br>'
-                    . ($chk['ok'] === false ? '⚠️ ' : ($chk['ok'] ? '✅ ' : '')) . $chk['text'] . '<br>El aparato te pedirá confirmar para activarla (en cuanto se abra o en unos segundos si ya está abierto).</small>';
-            }
             if ($a === 'label') {
                 $l = mb_substr(trim(strip_tags((string)($_POST['label'] ?? ''))), 0, 50);
                 if ($l === '') unset($db['devices'][$dev]['label']); else $db['devices'][$dev]['label'] = $l;
@@ -1322,10 +947,6 @@ if (isset($_GET['a'])) {
             if ($a === 'forget') {
                 unset($db['devices'][$dev]);
                 return '🗑 «' . $n . '» quitado de la lista.';
-            }
-            if ($a === 'unassign') {
-                unset($db['devices'][$dev]['offer']);
-                return 'Cuenta retirada de «' . $n . '» (si ya la había activado, sigue con ella).';
             }
             if ($a === 'admin' || $a === 'unadmin') {
                 $db['devices'][$dev]['admin'] = $a === 'admin';
@@ -1341,7 +962,7 @@ if (isset($_GET['a'])) {
     // Tras una acción se vuelve a la lista (así recargar la página no repite la acción)
     if ($a !== 'list' && $a !== 'clients') {
         with_db($file, function (&$db) use ($msg) { $db['flash'] = ['m' => $msg, 't' => time()]; });
-        header('Location: ' . link_for(in_array($a, ['cimport', 'ccheck', 'cdel', 'cadd', 'lname', 'ldel', 'money'], true) ? 'clients' : 'list'), true, 303);
+        header('Location: ' . link_for('list'), true, 303);
         exit;
     }
     $flash = with_db($file, function (&$db) {
@@ -1353,25 +974,17 @@ if (isset($_GET['a'])) {
         return ($f && time() - (int)$f['t'] < 60) ? (string)$f['m'] : '';
     });
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
-    {
-        // Cada vez que entras se comprueban las listas con el proveedor (como mucho una vez por minuto); la página se recarga sola al acabar
-        $go = !empty($db['clients']) && with_db($file, function (&$db) {
-            // Ya no se guardan precios ni importes
-            foreach ($db['clients'] ?? [] as $k => $_) unset($db['clients'][$k]['price']);
-            unset($db['money']);
-            if (time() - (int)($db['clientsAt'] ?? 0) < 60 || time() - (int)($db['clientsRun'] ?? 0) < 180) return false;
-            $db['clientsRun'] = time(); return true;
+    // Se borra lo que ya no se guarda: listas de otras apps con sus contraseñas y renovaciones, importes y cuentas enviadas
+    if (isset($db['clients']) || isset($db['lists']) || isset($db['money']) || isset($db['clientsAt'])
+        || array_filter($db['devices'] ?? [], fn($d) => isset($d['offer']) || isset($d['offerResult']))) {
+        with_db($file, function (&$db) {
+            unset($db['clients'], $db['lists'], $db['money'], $db['clientsAt'], $db['clientsRun']);
+            foreach ($db['devices'] ?? [] as $k => $_) unset($db['devices'][$k]['offer'], $db['devices'][$k]['offerResult'], $db['devices'][$k]['offerAt']);
+            foreach ($db['alerts'] ?? [] as $k => $_) if (strpos((string)$k, 'cexp:') === 0 || strpos((string)$k, 'soexp:') === 0) unset($db['alerts'][$k]);
         });
-        $running = $go || time() - (int)($db['clientsRun'] ?? 0) < 180;
-        render_panel($db, $flash, lists_html($db, $running), $a === 'clients' ? 'lst' : '');
-        if ($go) {
-            if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-            elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
-            ignore_user_abort(true); @set_time_limit(180);
-            check_clients($file);
-            with_db($file, function (&$db) { unset($db['clientsRun']); });
-        }
+        $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
     }
+    render_panel($db, $flash, lists_html($db), $a === 'clients' ? 'lst' : '');
     exit;
 }
 
@@ -1409,25 +1022,6 @@ if (isset($_GET['msgack'])) {
     exit('{"ok":true}');
 }
 
-// Respuesta del aparato a la cuenta enviada desde el panel: ?offer=ok|no&id=…
-if (isset($_GET['offer'])) {
-    $ok = $_GET['offer'] === 'ok';
-    $oid = (string)($_GET['id'] ?? '');
-    $res = with_db($file, function (&$db) use ($dev, $ok, $oid) {
-        $o = $db['devices'][$dev]['offer'] ?? null;
-        if (!$o || !hash_equals((string)$o['id'], $oid)) return null;
-        unset($db['devices'][$dev]['offer']);
-        $db['devices'][$dev]['offerResult'] = $ok ? 'ok' : 'no';
-        $db['devices'][$dev]['offerAt'] = time();
-        if ($ok) $db['devices'][$dev]['user'] = $o['user'];
-        log_event($db, $ok ? '🔑' : '✗', ($db['devices'][$dev]['name'] ?? 'Aparato') . ($ok ? ' activó la cuenta ' : ' rechazó la cuenta ') . $o['user']);
-        return [trim((string)($db['devices'][$dev]['label'] ?? '')) ?: ($db['devices'][$dev]['name'] ?? 'Aparato'), $o['user']];
-    });
-    if ($res) mail_admin('Noir+ · ' . ($ok ? 'Cuenta activada' : 'Cuenta rechazada') . ': ' . $res[0],
-        '<div style="font:15px sans-serif"><p>' . ($ok ? '✅ «' . h($res[0]) . '» ha activado la cuenta <b>' . h($res[1]) . '</b>.' : '✗ «' . h($res[0]) . '» ha rechazado la cuenta <b>' . h($res[1]) . '</b>.')
-        . '</p><p><a href="' . h(link_for('list')) . '">Abrir el panel</a></p></div>');
-    exit(json_encode(['ok' => (bool)$res]));
-}
 
 // Desarrollador (aparatos marcados como tal): ver la lista y dar o quitar permiso desde la propia app
 if (isset($_GET['api'])) {
@@ -1540,7 +1134,6 @@ if ($isNew) {
             . '<p><a href="' . h(link_for('list')) . '">Ver todos los aparatos</a></p></div>');
     }
 }
-$offer = $status === 'allowed' ? ($db['devices'][$dev]['offer'] ?? null) : null;
 $me = $db['devices'][$dev] ?? [];
 // Mensaje sin leer para este aparato (a todos, a su usuario o solo a él), de los últimos 7 días
 $msgOut = null;
@@ -1555,20 +1148,9 @@ echo json_encode(['status' => $status, 'admin' => $isAdmin, 'pending' => $pendin
         : ($status === 'allowed' && !empty($db['best']) ? ['preferred' => $db['best']] : []))
     + ($status === 'allowed' && !empty($me['cfg']) ? ['cfg' => $me['cfg']] : [])
     + ($status === 'allowed' && !empty($me['speedReq']) && time() - (int)$me['speedReq']['at'] < 1800 ? ['speed' => $me['speedReq']['id']] : [])
-    + ($msgOut ? ['msg' => $msgOut] : [])
-    + ($offer ? ['offer' => ['id' => $offer['id'], 'server' => $offer['server'], 'user' => $offer['user'], 'pass' => $offer['pass']]] : []),
+    + ($msgOut ? ['msg' => $msgOut] : []),
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-// Después de contestar a la app: cada 6 h se repasan las cuentas de los clientes de Smart One
-if (!empty($db['clients']) && time() - (int)($db['clientsAt'] ?? 0) > 6 * 3600) {
-    $goC = with_db($file, function (&$db) { if (time() - (int)($db['clientsAt'] ?? 0) <= 6 * 3600) return false; $db['clientsAt'] = time(); return true; });
-    if ($goC) {
-        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
-        elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
-        ignore_user_abort(true); @set_time_limit(180);
-        check_clients($file);
-    }
-}
 // Después de contestar a la app: si hace más de 10 minutos que no se comprueban los servidores, se comprueban ahora
 // (la app ya tiene su respuesta y no espera)
 if (!empty($db['servers']) && time() - (int)($db['healthAt'] ?? 0) > 600) {

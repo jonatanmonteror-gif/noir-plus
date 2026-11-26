@@ -57,3 +57,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Directo: el buscador de canales ahora busca en todos los canales a partir de 3 letras y se va filtrando mientras escribes.
 - Las actualizaciones y los catálogos se descargan ahora desde jonatanmontero.es en vez de GitHub.
 - El panel ya no recibe qué estás viendo.
+- Las listas ya no se pueden enviar desde el panel: cada persona añade la suya en la app.

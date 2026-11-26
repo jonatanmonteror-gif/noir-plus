@@ -193,7 +193,6 @@ fun App() {
                 mem.restore = false
             }
             // Cuenta enviada desde el panel de la web: se pide confirmación antes de activarla
-            com.noirplus.tv.data.DeviceGate.offer.value?.let { OfferDialog(it) }
             // Mensaje enviado desde el panel (no encima del reproductor: se enseña al salir de él)
             if (top !is Screen.Player) com.noirplus.tv.data.DeviceGate.message.value?.let { PanelMessageDialog(it) }
             // Panel: mientras la app está a la vista, avisa cada 4 minutos de que sigue en uso (y de si está reproduciendo)

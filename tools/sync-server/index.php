@@ -61,7 +61,7 @@ footer a{color:var(--sub);text-decoration:none;margin-left:16px}
 </style></head><body><div class="glow"></div><div class="wrap">
 
 <nav><a class="brand" href="#"><span class="logo">N+</span>Noir+</a>
-  <div class="links"><a href="#descargas">Descargas</a><a href="#instalar">Cómo instalar</a><a href="#privacidad">Privacidad</a></div></nav>
+  <div class="links"><a href="#descargas">Descargas</a><a href="#instalar">Cómo instalar</a><a href="#listas">Tus listas</a><a href="#privacidad">Privacidad</a></div></nav>
 
 <header class="hero">
   <span class="pill"><i></i>Última versión · Android <b id="hv">…</b> · Windows <b id="hw">…</b></span>
@@ -116,17 +116,25 @@ footer a{color:var(--sub);text-decoration:none;margin-left:16px}
   </div>
 </section>
 
+<section id="listas">
+  <p class="sec-t">Tus listas</p><h2>Las listas las pones tú</h2>
+  <div class="note"><span class="e">📺</span><div>
+    <p><b>Noir+ es solo un reproductor.</b> No incluye canales, películas ni series, y no proporciona, vende ni gestiona listas de reproducción.</p>
+    <p>Cada persona añade su propia lista al abrir la app por primera vez. Quien la añade es el único responsable de que esa lista sea legal y de tener derecho a ver lo que contiene.</p>
+  </div></div>
+</section>
+
 <section id="privacidad">
   <p class="sec-t">Privacidad</p><h2>Uso privado</h2>
   <div class="note"><span class="e">🔒</span><div>
     <p><b>Noir+ es de uso privado.</b> La primera vez que abras la app, tu aparato tiene que ser aprobado antes de poder usarla.</p>
-    <p>Para eso se guardan solo algunos datos técnicos de cada aparato: modelo y nombre, versión de la app y cuándo se conectó por última vez. <b>No se guarda qué ves.</b> Lo único que se recuerda es por dónde vas en una película o serie, para que puedas seguir en otro de tus aparatos.</p>
+    <p>Para eso se guardan solo algunos datos técnicos de cada aparato: modelo y nombre, versión de la app y cuándo se conectó por última vez. Para poder ayudarte si algo falla, también se ve el usuario de la lista que has puesto, el servidor y si tu cuenta está activa y hasta cuándo, <b>nunca la contraseña</b>. <b>No se guarda qué ves.</b> Lo único que se recuerda es por dónde vas en una película o serie, para que puedas seguir en otro de tus aparatos.</p>
     <p><b>La ubicación no es exacta.</b> Solo se usa una zona aproximada que sale de la dirección de internet de la conexión (normalmente un punto de la red de tu operador, no tu casa). Sirve, entre otras cosas, para evitar conexiones malintencionadas desde fuera del país.</p>
     <p>Estos datos solo se usan para dar acceso, proteger el servicio y resolver problemas. No se venden ni se ceden a nadie, y puedes pedir que se borren los de tu aparato cuando quieras.</p>
   </div></div>
 </section>
 
-<footer><span>© <?= $year ?> Noir+</span><span><a href="#descargas">Descargas</a><a href="#instalar">Cómo instalar</a><a href="#privacidad">Privacidad</a></span></footer>
+<footer><span>© <?= $year ?> Noir+</span><span><a href="#descargas">Descargas</a><a href="#listas">Tus listas</a><a href="#privacidad">Privacidad</a></span></footer>
 </div>
 <script>
 (function(){

@@ -215,10 +215,6 @@ object DeviceGate {
                         val id = m.optString("id")
                         if (id.isNotBlank() && shownMsgs.add(id)) message.value = Msg(id, m.optString("text"))
                     }
-                    offer.value = o.optJSONObject("offer")?.let { f ->
-                        Offer(f.optString("id"), f.optString("server"), f.optString("user"), f.optString("pass"))
-                            .takeIf { it.id.isNotBlank() && it.server.isNotBlank() && it.user.isNotBlank() }
-                    }
                     o.optString("status")
                 }
             }
