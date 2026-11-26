@@ -13,6 +13,8 @@
  */
 declare(strict_types=1);
 @include __DIR__ . '/config.php';
+// El permiso de lectura de GitHub va en su propio archivo (gh_token.php, cerrado al público): <?php define('GH_TOKEN', 'github_pat_…');
+@include __DIR__ . '/gh_token.php';
 
 const REPO = 'jonatanmonteror-gif/noir-plus';
 $dir = __DIR__ . '/data/dl';
