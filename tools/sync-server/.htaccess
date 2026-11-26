@@ -1,5 +1,6 @@
-# Noir+: solo se pueden usar sync.php, gate.php y dl.php (config.php y data/ quedan cerradas)
+# Noir+: solo se pueden usar index.php (descargas), sync.php, gate.php y dl.php (config.php y data/ quedan cerradas)
 Options -Indexes
-<FilesMatch "^(?!(sync|gate|dl)\.php$).*">
+DirectoryIndex index.php
+<FilesMatch "^(?!(index|sync|gate|dl)\.php$).*">
     Require all denied
 </FilesMatch>
