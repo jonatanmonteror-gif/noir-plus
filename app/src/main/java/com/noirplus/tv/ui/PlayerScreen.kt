@@ -47,6 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -135,6 +138,8 @@ fun PlayerScreen(req: PlayRequest) {
     var seekLabel by remember { mutableStateOf<String?>(null) }
     var seekTick by remember { mutableIntStateOf(0) }
     var panelOpen by remember { mutableStateOf(false) }
+    // Directo: lista de canales a la izquierda (se abre con ◀ sin dejar de ver el canal)
+    var listOpen by remember { mutableStateOf(false) }
     var panelSection by remember { mutableStateOf("all") }
     // Secciones desplegadas dentro de la ruedita (todas recogidas al abrir)
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -268,6 +273,14 @@ fun PlayerScreen(req: PlayRequest) {
             }
             return false
         }
+        // Con la lista de canales abierta, el mando la recorre; Atrás o ▶ la cierran
+        if (listOpen) {
+            if (ev.keyCode == KeyEvent.KEYCODE_BACK || ev.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (!down) listOpen = false
+                return true
+            }
+            return false
+        }
         if (ev.keyCode == KeyEvent.KEYCODE_MENU || ev.keyCode == KeyEvent.KEYCODE_CAPTIONS || ev.keyCode == KeyEvent.KEYCODE_SETTINGS ||
             ev.keyCode == KeyEvent.KEYCODE_INFO
         ) {
@@ -290,6 +303,11 @@ fun PlayerScreen(req: PlayRequest) {
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                     if (down && ev.repeatCount == 0) infoVisible = !infoVisible
+                    return true
+                }
+                // ◀ abre la lista de canales sin parar el que estás viendo
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (down && ev.repeatCount == 0 && channels.size > 1) { listOpen = true; infoVisible = false }
                     return true
                 }
             }
@@ -768,16 +786,72 @@ fun PlayerScreen(req: PlayRequest) {
                     )
                     if (dims.tv) {
                         Text(
-                            if (channels.size > 1) "▲ ▼  Cambiar de canal   ·   OK  Mostrar/ocultar   ·   Atrás  Salir" else "Atrás  Salir",
+                            if (channels.size > 1) "▲ ▼  Cambiar de canal   ·   ◀  Lista de canales   ·   OK  Mostrar/ocultar   ·   Atrás  Salir" else "Atrás  Salir",
                             color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
                         )
                     }
                 }
                 if (!dims.tv && channels.size > 1) {
                     Spacer(Modifier.weight(1f))
+                    ActionButton("☰  Canales") { listOpen = true; infoVisible = false }
+                    Spacer(Modifier.width(10.dp))
                     ActionButton("◀  Anterior") { index = (index - 1 + channels.size) % channels.size }
                     Spacer(Modifier.width(10.dp))
                     ActionButton("Siguiente  ▶") { index = (index + 1) % channels.size }
+                }
+            }
+        }
+
+        // Lista de canales a la izquierda: el canal sigue viéndose detrás
+        if (listOpen && cur.isLive && channels.size > 1) {
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val curFr = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                listState.scrollToItem((index - 3).coerceAtLeast(0))
+                delay(120)
+                runCatching { curFr.requestFocus() }
+            }
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { listOpen = false } })
+            Column(
+                Modifier.align(Alignment.CenterStart).fillMaxHeight().width(if (dims.tv) 400.dp else 320.dp)
+                    .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.94f), Color.Black.copy(alpha = 0.78f))))
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .padding(top = 26.dp, bottom = 14.dp),
+            ) {
+                Text("Canales", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 26.dp))
+                Text(if (dims.tv) "OK para ver  ·  ▶ o Atrás para cerrar" else "Toca un canal para verlo", color = Col.Sub, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 26.dp, top = 2.dp, bottom = 10.dp))
+                androidx.compose.foundation.lazy.LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    items(channels.size) { i ->
+                        val ch = channels[i]
+                        val sel = i == index
+                        var foc by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+                                .background(when { foc -> Color.White; sel -> Color.White.copy(alpha = 0.12f); else -> Color.Transparent })
+                                .then(if (sel) Modifier.focusRequester(curFr) else Modifier)
+                                .onFocusChanged { foc = it.isFocused }
+                                .clickable { index = i; listOpen = false }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${i + 1}", color = if (foc) Color.Black else Col.Sub, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                                modifier = Modifier.width(42.dp))
+                            Box(Modifier.size(width = 46.dp, height = 30.dp), contentAlignment = Alignment.Center) {
+                                if (ch.image != null) AsyncImage(model = ch.image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Text(ch.name, color = if (foc) Color.Black else Color.White, fontSize = 15.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f))
+                            if (sel) Text("● AHORA", color = if (foc) Color(0xFFC62828) else Color(0xFFFF5252), fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
                 }
             }
         }
