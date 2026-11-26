@@ -974,11 +974,10 @@ if (isset($_GET['a'])) {
         return ($f && time() - (int)$f['t'] < 60) ? (string)$f['m'] : '';
     });
     $db = json_decode(@file_get_contents($file) ?: '{}', true) ?: ['devices' => []];
-    // Se borra lo que ya no se guarda: listas de otras apps con sus contraseñas y renovaciones, importes y cuentas enviadas
-    if (isset($db['clients']) || isset($db['lists']) || isset($db['money']) || isset($db['clientsAt'])
-        || array_filter($db['devices'] ?? [], fn($d) => isset($d['offer']) || isset($d['offerResult']))) {
+    // Se borra lo que ya no se usa: importes y cuentas enviadas desde el panel
+    if (isset($db['money']) || isset($db['clientsRun']) || array_filter($db['devices'] ?? [], fn($d) => isset($d['offer']) || isset($d['offerResult']))) {
         with_db($file, function (&$db) {
-            unset($db['clients'], $db['lists'], $db['money'], $db['clientsAt'], $db['clientsRun']);
+            unset($db['money'], $db['clientsRun']);
             foreach ($db['devices'] ?? [] as $k => $_) unset($db['devices'][$k]['offer'], $db['devices'][$k]['offerResult'], $db['devices'][$k]['offerAt']);
             foreach ($db['alerts'] ?? [] as $k => $_) if (strpos((string)$k, 'cexp:') === 0 || strpos((string)$k, 'soexp:') === 0) unset($db['alerts'][$k]);
         });
