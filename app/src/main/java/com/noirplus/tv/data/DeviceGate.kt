@@ -190,8 +190,6 @@ object DeviceGate {
                     .header("X-Noir-Device-Kind", Sync.kind)
                     .header("X-Noir-User", enc(if (prefs.type == "m3u") "Lista M3U" else prefs.user))
                     .header("X-Noir-Version", com.noirplus.tv.BuildConfig.VERSION_NAME)
-                    .header("X-Noir-Playing", playing)
-                    .header("X-Noir-Title", enc(if (playing.isEmpty()) "" else title))
                     // Solo la dirección del servidor en uso (sin usuario ni contraseña), para verlo en el panel
                     .header("X-Noir-Server", enc(if (prefs.type == "xtream") runCatching { java.net.URI(normalizeServer(prefs.server)).let { u -> u.scheme + "://" + u.host + (if (u.port > 0) ":" + u.port else "") } }.getOrDefault("") else ""))
                     .header("X-Noir-Legacy", if (prefs.bool("gateLegacy", false)) "1" else "0")

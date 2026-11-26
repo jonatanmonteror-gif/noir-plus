@@ -56,3 +56,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Botón discreto abajo en el menú (y tecla F11) para pasar de pantalla completa a ventana y al revés. En el reproductor, F11 hace lo mismo que F.
 - Directo: el buscador de canales ahora busca en todos los canales a partir de 3 letras y se va filtrando mientras escribes.
 - Las actualizaciones y los catálogos se descargan ahora desde jonatanmontero.es en vez de GitHub.
+- El panel ya no recibe qué estás viendo.

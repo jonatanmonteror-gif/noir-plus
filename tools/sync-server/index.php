@@ -120,8 +120,9 @@ footer a{color:var(--sub);text-decoration:none;margin-left:16px}
   <p class="sec-t">Privacidad</p><h2>Uso privado</h2>
   <div class="note"><span class="e">🔒</span><div>
     <p><b>Noir+ es de uso privado.</b> La primera vez que abras la app, tu aparato tiene que ser aprobado antes de poder usarla.</p>
-    <p>Para eso se guardan algunos datos técnicos de cada aparato: modelo y nombre, versión de la app, país aproximado de la conexión, última conexión y qué se está reproduciendo. También se guarda por dónde vas en lo que ves, para seguir en otro aparato.</p>
-    <p>Estos datos solo se usan para dar acceso, resolver problemas y sincronizar tu progreso. No se venden ni se ceden a nadie, y puedes pedir que se borren los de tu aparato cuando quieras.</p>
+    <p>Para eso se guardan solo algunos datos técnicos de cada aparato: modelo y nombre, versión de la app y cuándo se conectó por última vez. <b>No se guarda qué ves.</b> Lo único que se recuerda es por dónde vas en una película o serie, para que puedas seguir en otro de tus aparatos.</p>
+    <p><b>La ubicación no es exacta.</b> Solo se usa una zona aproximada que sale de la dirección de internet de la conexión (normalmente un punto de la red de tu operador, no tu casa). Sirve, entre otras cosas, para evitar conexiones malintencionadas desde fuera del país.</p>
+    <p>Estos datos solo se usan para dar acceso, proteger el servicio y resolver problemas. No se venden ni se ceden a nadie, y puedes pedir que se borren los de tu aparato cuando quieras.</p>
   </div></div>
 </section>
 

@@ -710,7 +710,6 @@ textarea:focus,input:focus{border-color:var(--acc)}
     echo '<div class="kpis">'
         . '<div class="kpi" data-f="all"><span class="muted small">Aparatos</span><b>' . $nAll . '</b></div>'
         . '<div class="kpi ok" data-f="on"><span class="muted small">En uso ahora</span><b>' . $nOn . '</b></div>'
-        . '<div class="kpi blue" data-f="play"><span class="muted small">Reproduciendo</span><b>' . $nPlay . '</b></div>'
         . '<div class="kpi" data-f="allowed"><span class="muted small">Permitidos</span><b>' . $nAllowed . '</b></div>'
         . '<div class="kpi warn" data-f="pending"><span class="muted small">Esperando permiso</span><b>' . $nPending . '</b></div>'
         . '<div class="kpi bad" data-f="blocked"><span class="muted small">Bloqueados</span><b>' . $nBlocked . '</b></div>'
@@ -878,7 +877,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
     echo '</section><section class="pg on" data-pg="dev">';
     // Aparatos
     echo '<div class="tools"><input type="search" id="q" placeholder="Buscar por nombre, usuario, servidor, ciudad, IP…">'
-        . '<button class="chip on" data-f="all">Todos</button><button class="chip" data-f="on">En uso</button><button class="chip" data-f="play">Reproduciendo</button><button class="chip" data-f="pending">Esperando</button>'
+        . '<button class="chip on" data-f="all">Todos</button><button class="chip" data-f="on">En uso</button><button class="chip" data-f="pending">Esperando</button>'
         . '<button class="chip" data-f="allowed">Permitidos</button><button class="chip" data-f="blocked">Bloqueados</button><button class="chip" data-f="admin">Desarrollador</button></div>';
     echo '<div class="hdr"><span>Aparato</span><span>Estado</span><span>Servidor en uso</span><span>Cuenta</span><span>Ubicación</span><span>Ahora</span><span></span></div>';
     if (!$devs) echo '<div class="panel empty">Todavía no se ha conectado ningún aparato.</div>';
@@ -946,7 +945,6 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<button class="tab" data-t="acc">Servidor y cuenta</button><button class="tab" data-t="ctl">Control</button></div>';
 
         // ── Resumen
-        $wl = array_reverse($d['watchLog'] ?? []);
         $uOpts = '<option value="">— Sin usuario —</option>';
         foreach ($users as $uid => $u) $uOpts .= '<option value="' . h($uid) . '"' . ($uid === $owner ? ' selected' : '') . '>' . h($u['name']) . '</option>';
         echo '<div class="pane on" data-p="res"><div class="dgrid">'
@@ -957,16 +955,12 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '<span>Tipo</span><span>' . h($kindTxt) . '</span><span>Versión de la app</span><span>' . h($d['ver'] ?? '?') . '</span>'
             . '<span>ID</span><span class="mono small muted">' . h($id) . '</span></div></div>'
             . '<div class="box"><h3>Conexión</h3><div class="kv">'
-            . '<span>Ubicación</span><span>' . h(implode(', ', array_filter([$g['city'] ?? '', $g['regionName'] ?? '', $g['country'] ?? ''])) ?: '—') . '</span>'
+            . '<span>Zona aprox.</span><span>' . h(implode(', ', array_filter([$g['city'] ?? '', $g['regionName'] ?? '', $g['country'] ?? ''])) ?: '—') . '</span>'
             . '<span>Internet</span><span>' . h($g['isp'] ?? ($g['org'] ?? '—')) . (!empty($g['mobile']) ? ' · datos móviles' : '') . (!empty($g['hosting']) ? ' · <span style="color:var(--bad)">centro de datos</span>' : '') . '</span>'
             . '<span>IP</span><span class="mono">' . h($d['ip'] ?? '—') . '</span>'
             . '<span>Primera vez</span><span>' . date('d/m/Y H:i', (int)($d['first'] ?? 0)) . '</span>'
             . '<span>Última vez</span><span>' . date('d/m/Y H:i', (int)($d['seen'] ?? 0)) . ' · ' . ago((int)($d['seen'] ?? 0)) . '</span></div></div>'
-            . '<div class="box"><h3>Actividad</h3>'
-            . ($play !== '' ? '<p class="small" style="margin:0 0 10px;color:var(--blue)">▶ Viendo ahora: <b>' . h((string)($d['title'] ?? '')) . '</b> <span class="muted">(' . h($play) . ')</span></p>' : '')
-            . ($wl ? '<ul class="hist">' . implode('', array_map(fn($e) => '<li><span class="muted">' . date('d/m H:i', (int)$e[0]) . ' · ' . h($e[1]) . '</span><br>' . h($e[2]) . '</li>', array_slice($wl, 0, 8))) . '</ul>'
-                : '<p class="muted small" style="margin:0">Todavía no ha visto nada desde la última versión de la app.</p>')
-            . '</div></div></div>';
+            . '</div></div>';
 
         // ── Rendimiento
         $hist = $d['serverLog'] ?? [];
@@ -1044,7 +1038,7 @@ textarea:focus,input:focus{border-color:var(--acc)}
             . '</div></div>';
         echo '</div></div>';
     }
-    echo '<p class="muted small" style="margin-top:20px">«En uso» = la app está abierta en ese aparato (avisa cada 4 minutos). «Reproduciendo» dice qué está viendo (directo, película o serie, con su título). El servidor en uso y estos avisos llegan desde la última versión de cada app; los aparatos sin actualizar solo avisan al abrir la app.</p>';
+    echo '<p class="muted small" style="margin-top:20px">«En uso» = la app está abierta en ese aparato (avisa cada 4 minutos). La zona es aproximada: sale de la dirección de internet de la conexión, no de la ubicación real del aparato. El servidor en uso y estos avisos llegan desde la última versión de cada app; los aparatos sin actualizar solo avisan al abrir la app.</p>';
     echo '</section>';
     echo '<script>
 (function(){var f="all",q="";var devs=[].slice.call(document.querySelectorAll(".dev"));
@@ -1394,8 +1388,9 @@ $ver    = mb_substr($_SERVER['HTTP_X_NOIR_VERSION'] ?? '', 0, 20);
 $legacy = ($_SERVER['HTTP_X_NOIR_LEGACY'] ?? '') === '1';
 // Servidor que usa el aparato (solo la dirección, sin usuario ni contraseña)
 $srvIn = trim(rawurldecode($_SERVER['HTTP_X_NOIR_SERVER'] ?? ''));
-$playing = in_array($_SERVER['HTTP_X_NOIR_PLAYING'] ?? '', ['Directo', 'Película', 'Serie'], true) ? $_SERVER['HTTP_X_NOIR_PLAYING'] : '';
-$titleIn = $playing === '' ? '' : mb_substr(trim(strip_tags(rawurldecode($_SERVER['HTTP_X_NOIR_TITLE'] ?? ''))), 0, 90);
+// Lo que se está viendo no se guarda (aunque una app antigua lo envíe)
+$playing = '';
+$titleIn = '';
 $srvIn = preg_match('~^https?://[\w.-]+(:\d+)?$~i', $srvIn) ? strtolower($srvIn) : '';
 $ip     = $_SERVER['REMOTE_ADDR'] ?? '';
 // Calidad desde el último aviso: p=reproducciones;s=arranque medio ms;b=cortes;e=errores;x=último error
@@ -1474,13 +1469,7 @@ if (isset($_GET['api'])) {
     }
     $d['name'] = $name; $d['kind'] = $kind; $d['ver'] = $ver; $d['ip'] = $ip; $d['seen'] = time();
     if ($user !== '') $d['user'] = $user;
-    $d['playing'] = $playing;
-    // Qué está viendo (y un pequeño historial de lo último visto)
-    if ($titleIn !== '' && ($d['title'] ?? '') !== $titleIn) {
-        $d['watchLog'][] = [time(), $playing, $titleIn];
-        $d['watchLog'] = array_slice($d['watchLog'], -12);
-    }
-    $d['title'] = $titleIn;
+    unset($d['playing'], $d['title'], $d['watchLog']);
     if ($srvIn !== '' && ($d['server'] ?? '') !== $srvIn) {
         if (!empty($d['server'])) {
             $d['serverLog'][] = [time(), $d['server'], $srvIn]; $d['serverLog'] = array_slice($d['serverLog'], -8);
