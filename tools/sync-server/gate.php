@@ -395,7 +395,7 @@ function render_panel(array $db, string $msg, string $lists = '', string $tab = 
     $st = ['allowed' => ['Permitido', 'ok'], 'blocked' => ['Bloqueado', 'bad'], 'pending' => ['Esperando', 'warn']];
 
     echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        . '<meta name="robots" content="noindex"><title>Noir+ · Control</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("noirTheme")||"dark"}catch(e){}</script><style>
+        . '<meta name="robots" content="noindex"><meta name="noir-deploy" content="' . sign('deploy|') . '"><title>Noir+ · Control</title><script>try{document.documentElement.dataset.theme=localStorage.getItem("noirTheme")||"dark"}catch(e){}</script><style>
 :root{--bg:#08080a;--card:#121215;--card2:#18181c;--line:#26262c;--tx:#f2f2f4;--sub:#9a9aa3;--acc:#e0a43a;--ok:#3ecf8e;--warn:#f5b941;--bad:#ef5b5b;--blue:#5b9cf5;--in:#0c0c0f;--det:#0e0e11;--hov:#15151a;--badbg:#2a1212;--accbg:#2a2312;--bluebg:#11233a}
 [data-theme=light]{--bg:#f4f4f6;--card:#ffffff;--card2:#f0f0f3;--line:#e2e2e8;--tx:#16161a;--sub:#6b6b76;--acc:#c98a1d;--ok:#1f9d63;--warn:#c27c00;--bad:#d23a3a;--blue:#2f6fd6;--in:#ffffff;--det:#fafafb;--hov:#f6f6f8;--badbg:#fde8e8;--accbg:#fbf0dc;--bluebg:#e3edfb}
 body{transition:background .2s,color .2s}
