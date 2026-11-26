@@ -7,3 +7,8 @@
 # El renderizador de subtítulos con retardo delega en la interfaz Renderer de Media3
 -keep class com.noirplus.tv.ui.DelayedTextRenderer { *; }
 -keep class com.noirplus.tv.ui.NoirRenderersFactory { *; }
+
+# La app se arranca desde el manifiesto y lee JSON a mano (sin reflexión), así que
+# solo hace falta conservar lo que Media3 usa por nombre. El resto se puede ofuscar.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

@@ -43,8 +43,12 @@ android {
 
     buildTypes {
         release {
-            // Sin R8: prioridad a la estabilidad sobre el tamaño (~11 MB).
-            isMinifyEnabled = false
+            // R8: ofusca los nombres internos (más difícil de leer o copiar si alguien abre el APK).
+            // Solo se activa junto con la clave de firma nueva (que ya obliga a reinstalar),
+            // así nunca llega una versión ofuscada a los aparatos actuales por sorpresa.
+            isMinifyEnabled = useNewKey
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
         }
     }
