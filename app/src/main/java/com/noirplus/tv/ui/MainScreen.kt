@@ -125,8 +125,8 @@ private fun BigScreenMain() {
                 Modifier.focusRestorer(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Pestañas de texto (Buscar y Ajustes van a la derecha del todo, como iconos)
-                Tab.entries.filter { it != Tab.SEARCH && it != Tab.SETTINGS && it != Tab.RATINGS }.forEach { t ->
+                // Orden de las pestañas de texto (Buscar y Ajustes van a la derecha del todo, como iconos)
+                listOf(Tab.HOME, Tab.MYLIST, Tab.SERIES, Tab.MOVIES, Tab.UPCOMING, Tab.LIVE, Tab.GUIDE).forEach { t ->
                     TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onClick = { tab = t }, onFocused = { onTab(t) })
                 }
             }
