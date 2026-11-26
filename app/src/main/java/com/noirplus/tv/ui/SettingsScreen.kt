@@ -288,6 +288,14 @@ fun SettingsContent() {
                 ChoiceRow("Siguiente episodio automático", listOf("Sí", "No"), if (prefs.autoNext) 0 else 1, "an") { prefs.autoNext = it == 0 }
                 ChoiceRow("Formato de canales", listOf("HLS", "TS"), if (prefs.liveFormat == "ts") 1 else 0, "lf",
                     note = "Si un canal no arranca, prueba el otro.") { prefs.liveFormat = if (it == 1) "ts" else "m3u8" }
+                run {
+                    val apps = listOf("auto", "youtube", "smarttube", "newpipe")
+                    ChoiceRow("App para tráilers", listOf("Automático", "YouTube", "SmartTube", "NewPipe"),
+                        apps.indexOf(prefs.trailerApp).coerceAtLeast(0), "tapp",
+                        note = "SmartTube y NewPipe abren el tráiler sin anuncios. En «Automático» se usa la que esté instalada (primero las sin anuncios).") {
+                        prefs.trailerApp = apps[it]
+                    }
+                }
                 LinkRow("Borrar «Continuar viendo»", key = "set-clearh") { prefs.clearHistory() }
             }
             },

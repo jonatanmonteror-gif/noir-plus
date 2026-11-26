@@ -595,17 +595,37 @@ private fun rememberTrailer(item: Item, tmdbId: () -> String?): () -> Unit {
     }
 }
 
+// Paquetes conocidos para abrir tráilers. SmartTube y NewPipe no tienen anuncios.
+private val SMARTTUBE = listOf("com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv")
+private val NEWPIPE = listOf("org.schabi.newpipe", "org.schabi.newpipelegacy")
+private val YOUTUBE = listOf("com.google.android.youtube.tv", "com.google.android.youtube")
+
 internal fun openTrailer(ctx: android.content.Context, url: String?, title: String) {
     ResumePoint.save()
+    val pm = ctx.packageManager
+    fun installed(pkg: String) = runCatching { pm.getPackageInfo(pkg, 0); true }.getOrDefault(false)
     fun start(i: android.content.Intent): Boolean = runCatching {
         ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true
     }.getOrDefault(false)
-    if (url != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))) return
-    val q = "$title tráiler español"
-    for (pkg in listOf("com.google.android.youtube.tv", "com.google.android.youtube")) {
-        if (start(android.content.Intent(android.content.Intent.ACTION_SEARCH).setPackage(pkg).putExtra("query", q))) return
+    // Abre el vídeo DIRECTO (sin pasar por el buscador) en un paquete concreto:
+    // así al dar «atrás» se vuelve a Noir+ de una sola vez.
+    fun openIn(pkg: String): Boolean = url != null && installed(pkg) &&
+        start(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(pkg))
+
+    val order = when (com.noirplus.tv.data.Prefs(ctx).trailerApp) {
+        "smarttube" -> SMARTTUBE + NEWPIPE + YOUTUBE
+        "newpipe"   -> NEWPIPE + SMARTTUBE + YOUTUBE
+        "youtube"   -> YOUTUBE + SMARTTUBE + NEWPIPE
+        else        -> SMARTTUBE + NEWPIPE + YOUTUBE   // auto: primero las que no tienen anuncios
     }
+    for (pkg in order) if (openIn(pkg)) return
+
+    // No hay ninguna de la lista instalada: abre el vídeo con la app que el sistema elija.
+    if (url != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))) return
+
+    // Último recurso: búsqueda en el navegador.
+    val q = "$title tráiler español"
     if (start(android.content.Intent(android.content.Intent.ACTION_VIEW,
             android.net.Uri.parse("https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(q, "UTF-8"))))) return
-    android.widget.Toast.makeText(ctx, "No hay ninguna app de YouTube instalada", android.widget.Toast.LENGTH_SHORT).show()
+    android.widget.Toast.makeText(ctx, "No se pudo abrir el tráiler", android.widget.Toast.LENGTH_SHORT).show()
 }

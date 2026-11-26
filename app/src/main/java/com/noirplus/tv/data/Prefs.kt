@@ -118,6 +118,11 @@ class Prefs(ctx: Context) {
         get() = s("liveFormat").ifEmpty { "m3u8" }
         set(v) { sp.edit().putString("liveFormat", v).apply(); bump() }
 
+    /** App para abrir los tráilers: "auto" (prioriza sin anuncios), "youtube", "smarttube", "newpipe". */
+    var trailerApp: String
+        get() = s("trailerApp").ifEmpty { "auto" }
+        set(v) { sp.edit().putString("trailerApp", v).apply(); bump() }
+
     fun hasAccount() = type.isNotEmpty()
 
     /** Ya se ha metido el código de acceso en este aparato (los que tenían cuenta cuentan como dentro). */
