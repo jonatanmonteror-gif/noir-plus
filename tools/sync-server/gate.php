@@ -493,44 +493,6 @@ function lists_html(array $db, bool $running = false): string {
         . '<div class="kpi"><span class="muted small">Caducadas</span><b style="color:var(--bad)">' . count(array_filter($exps, fn($x) => $x <= time())) . '</b></div>'
         . '<div class="kpi"><span class="muted small">Próxima renovación</span><b style="font-size:18px">' . ($exps ? date('d/m/Y', min(array_filter($exps, fn($x) => $x > time()) ?: $exps)) : '—') . '</b></div></div>';
 
-    // Ganancias: de cada lista con precio, el proveedor se lleva su parte y el resto es tu comisión; con eso se paga tu propia lista
-    $cost = (float)($db['money']['cost'] ?? 100);
-    $mine0 = (float)($db['money']['mine'] ?? 80);           // tu lista con 1 aparato
-    $extra = (float)($db['money']['extra'] ?? 60);          // cada aparato de más en tu lista
-    $mDev = max(1, (int)($db['money']['dev'] ?? 1));        // aparatos de tu lista
-    $mine = $mine0 + ($mDev - 1) * $extra;
-    $eur = fn($x) => str_replace('.', ',', (string)round($x, 2)) . ' €';
-    $paid = array_filter($G, fn($g) => ($g['price'] ?? 0) > 0);
-    $tot = array_sum(array_map(fn($g) => $g['price'], $paid));
-    $com = array_sum(array_map(fn($g) => max(0, $g['price'] - $cost), $paid));
-    // Cada lista se renueva una vez al año: va al trimestre de su mes de renovación, empezando por el actual
-    $q0 = intdiv((int)date('n') - 1, 3);
-    $mn = ['ene–mar', 'abr–jun', 'jul–sep', 'oct–dic'];
-    $Q = [];
-    for ($i = 0; $i < 4; $i++) { $qq = ($q0 + $i) % 4; $Q[$i] = ['lbl' => ($qq + 1) . 'T · ' . $mn[$qq], 'n' => 0, 'tot' => 0, 'com' => 0, 'who' => []]; }
-    foreach ($paid as $g) {
-        $r = $g['ren'] > time() ? $g['ren'] : time();          // caducadas o sin fecha: tocan ahora
-        $qi = (intdiv((int)date('n', $r) - 1, 3) - $q0 + 4) % 4;
-        $Q[$qi]['n']++; $Q[$qi]['tot'] += $g['price']; $Q[$qi]['com'] += max(0, $g['price'] - $cost); $Q[$qi]['who'][] = $g['name'];
-    }
-    $pct = $mine > 0 ? min(100, round($com / $mine * 100)) : 100;
-    echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2>💶 Ganancias del año</h2>'
-        . '<details style="position:relative"><summary class="muted small" style="cursor:pointer">⚙️ Ajustar importes</summary><form method="post" action="' . h(link_for('money')) . '" style="position:absolute;right:0;top:24px;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;width:250px">'
-        . '<label class="small muted">Coste por lista (€)<input name="cost" value="' . h($cost) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
-        . '<label class="small muted">Lo que cuesta tu lista (€)<input name="mine" value="' . h($mine0) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
-        . '<label class="small muted">Cada dispositivo de más (€)<input name="extra" value="' . h($extra) . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label>'
-        . '<label class="small muted">Dispositivos en tu lista<input name="dev" type="number" min="1" max="10" value="' . $mDev . '" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--tx)"></label><button class="btn pri">Guardar</button></form></details></div>'
-        . '<div class="kpis" style="margin:12px 0 10px"><div class="kpi"><span class="muted small">Listas que pagan</span><b>' . count($paid) . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Te queda</span><b style="color:var(--ok)">' . $eur($com) . '</b></div>'
-        . '<div class="kpi"><span class="muted small">Tu lista (' . $eur($mine) . ($mDev > 1 ? ' · ' . $mDev . ' dispositivos' : '') . ')</span><b style="color:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '">' . ($com >= $mine ? 'Cubierta · sobran ' . $eur($com - $mine) : 'Faltan ' . $eur($mine - $com)) . '</b>'
-        . '<div style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:' . $pct . '%;background:' . ($com >= $mine ? 'var(--ok)' : 'var(--warn)') . '"></div></div></div></div>'
-        . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">';
-    foreach ($Q as $i => $q)
-        echo '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="display:flex;justify-content:space-between"><b>' . $q['lbl'] . ($i === 0 ? ' <span class="muted small">(ahora)</span>' : '') . '</b><b style="color:var(--ok)">+' . $eur($q['com']) . '</b></div>'
-            . '<div class="muted small">' . ($q['n'] ? $q['n'] . ($q['n'] === 1 ? ' renovación' : ' renovaciones') : 'Sin renovaciones') . '</div>'
-            . ($q['who'] ? '<div class="small" style="margin-top:4px">' . h(implode(', ', $q['who'])) . '</div>' : '') . '</div>';
-    echo '</div><p class="muted small" style="margin:8px 0 0">Las listas sin precio o a 0 € no cuentan. Las caducadas o sin fecha cuentan en el trimestre actual.</p></div>';
-
     echo '<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'
         . '<div class="chips"><button class="lchip on" data-app="all">Todas <b>' . count($G) . '</b></button>';
     foreach ($apps as $k => [$lbl, $c]) if ($cnt($k)) echo '<button class="lchip" data-app="' . $k . '"><i style="background:' . $c . '"></i>' . $lbl . ' <b>' . $cnt($k) . '</b></button>';
