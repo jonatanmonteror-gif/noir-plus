@@ -811,6 +811,15 @@ fun PlayerScreen(req: PlayRequest) {
                 delay(120)
                 runCatching { curFr.requestFocus() }
             }
+            // Qué están dando ahora en cada canal (guía de programación)
+            LaunchedEffect(Unit) { runCatching { com.noirplus.tv.data.Epg.ensure() } }
+            val epgV = com.noirplus.tv.data.Epg.version.intValue
+            var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(Unit) { while (true) { delay(30_000); nowMs = System.currentTimeMillis() } }
+            val guide = remember(epgV) { HashMap<String, com.noirplus.tv.data.Epg.Chan?>() }
+            fun progOf(ch: com.noirplus.tv.data.Item) = guide.getOrPut(ch.key) {
+                com.noirplus.tv.data.LiveIndex.current?.channelOf(ch.key)?.let { com.noirplus.tv.data.Epg.of(it) }
+            }?.at(nowMs)
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { listOpen = false } })
             Column(
                 Modifier.align(Alignment.CenterStart).fillMaxHeight().width(if (dims.tv) 400.dp else 320.dp)
@@ -845,9 +854,19 @@ fun PlayerScreen(req: PlayRequest) {
                                 if (ch.image != null) AsyncImage(model = ch.image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                             }
                             Spacer(Modifier.width(12.dp))
-                            Text(ch.name, color = if (foc) Color.Black else Color.White, fontSize = 15.sp,
-                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f))
+                            val prog = progOf(ch)
+                            Column(Modifier.weight(1f)) {
+                                Text(ch.name, color = if (foc) Color.Black else Color.White, fontSize = 15.sp,
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (prog != null) {
+                                    Text(prog.title, color = if (foc) Color.Black.copy(alpha = 0.7f) else Col.Sub, fontSize = 12.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(50))
+                                        .background((if (foc) Color.Black else Color.White).copy(alpha = 0.18f))) {
+                                        Box(Modifier.fillMaxHeight().fillMaxWidth(prog.progress(nowMs)).background(if (foc) Color.Black else Color(0xFFE8B04F)))
+                                    }
+                                }
+                            }
                             if (sel) Text("● AHORA", color = if (foc) Color(0xFFC62828) else Color(0xFFFF5252), fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                         }
