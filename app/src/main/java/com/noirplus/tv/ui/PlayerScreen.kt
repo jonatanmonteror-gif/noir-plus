@@ -117,6 +117,10 @@ fun PlayerScreen(req: PlayRequest) {
     var cur by remember { mutableStateOf(req) }
     val channels = req.channels
     var index by remember { mutableIntStateOf(req.channelIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))) }
+    // Último canal visto, para el salto rápido con ▶ (el botón "canal anterior" de toda la vida)
+    var prevIndex by remember { mutableIntStateOf(-1) }
+    // Canal con el foco dentro de la lista lateral (para añadir/quitar de favoritos con ◀)
+    var listFocus by remember { mutableIntStateOf(index) }
     val channel = channels.getOrNull(index)
     var url by remember { mutableStateOf(req.url) }
     var triedAlt by remember { mutableStateOf(false) }
@@ -127,6 +131,8 @@ fun PlayerScreen(req: PlayRequest) {
     val qualities = remember(curKey) { if (cur.isLive) com.noirplus.tv.data.LiveIndex.alternatives(curKey) else emptyList() }
     var qIdx by remember(curKey) { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Directo: se está reintentando un canal que se ha cortado (aviso discreto "Reconectando…")
+    var reconnecting by remember { mutableStateOf(false) }
     var infoVisible by remember { mutableStateOf(true) }
     var controlsVisible by remember { mutableStateOf(false) }
     // Avance rápido con el mando: 10 s, y si se vuelve a pulsar seguido 20, 50 y 100 s
@@ -273,10 +279,14 @@ fun PlayerScreen(req: PlayRequest) {
             }
             return false
         }
-        // Con la lista de canales abierta, el mando la recorre; Atrás o ▶ la cierran
+        // Con la lista de canales abierta, el mando la recorre; Atrás o ▶ la cierran; ◀ marca favorito
         if (listOpen) {
             if (ev.keyCode == KeyEvent.KEYCODE_BACK || ev.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
                 if (!down) listOpen = false
+                return true
+            }
+            if (ev.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                if (down && ev.repeatCount == 0) channels.getOrNull(listFocus)?.let { prefs.toggleFavorite(it) }
                 return true
             }
             return false
@@ -308,6 +318,13 @@ fun PlayerScreen(req: PlayRequest) {
                 // ◀ abre la lista de canales sin parar el que estás viendo
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     if (down && ev.repeatCount == 0 && channels.size > 1) { listOpen = true; infoVisible = false }
+                    return true
+                }
+                // ▶ salta al último canal visto (como el botón "canal anterior" de la tele)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (down && ev.repeatCount == 0 && prevIndex in channels.indices && prevIndex != index) {
+                        index = prevIndex; infoVisible = true
+                    }
                     return true
                 }
             }
@@ -415,7 +432,9 @@ fun PlayerScreen(req: PlayRequest) {
     }
 
     // Cambio de canal (zapping)
+    val lastIdxHolder = remember { intArrayOf(req.channelIndex) }
     LaunchedEffect(index) {
+        if (index != lastIdxHolder[0]) { prevIndex = lastIdxHolder[0]; lastIdxHolder[0] = index }
         if (cur.isLive && channel != null && src != null) {
             val u = src.streamUrl(channel)
             if (u.isNotEmpty() && u != url) {
@@ -428,6 +447,7 @@ fun PlayerScreen(req: PlayRequest) {
 
     LaunchedEffect(url) {
         error = null
+        reconnecting = false
         cues = emptyList()
         // Idioma de audio y subtítulos que elegiste la última vez en esta serie
         if (!cur.isLive) cur.parent?.let { prefs.seriesTracks(it) }?.let { (a, t) ->
@@ -521,28 +541,43 @@ fun PlayerScreen(req: PlayRequest) {
             override fun onPlayerError(e: PlaybackException) {
                 com.noirplus.tv.data.ErrorLog.note("Reproducción", e, "Código: ${e.errorCodeName}")
                 com.noirplus.tv.data.DeviceGate.Qos.error(e.errorCodeName)
+                // Cortes de red pasajeros (wifi, timeout, fallo puntual): se reintenta sin tocar el stream.
+                val transient = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                    e.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+                    e.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+                    e.errorCode == PlaybackException.ERROR_CODE_UNSPECIFIED
                 when {
                     e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
                         exo.seekToDefaultPosition()
                         exo.prepare()
                     }
+                    // Corte pasajero: hasta 3 reintentos silenciosos, con una espera que va creciendo.
+                    cur.isLive && transient && retries < 3 -> {
+                        retries += 1
+                        reconnecting = true
+                        scope.launch { kotlinx.coroutines.delay(1200L * retries); exo.prepare(); exo.playWhenReady = true }
+                    }
                     // Si el canal falla en HLS probamos en TS (y al revés).
                     cur.isLive && !triedAlt && (url.endsWith(".m3u8") || url.endsWith(".ts")) -> {
                         triedAlt = true
+                        reconnecting = true
                         url = if (url.endsWith(".m3u8")) url.removeSuffix(".m3u8") + ".ts" else url.removeSuffix(".ts") + ".m3u8"
                     }
                     // Después, la siguiente calidad del mismo canal
                     cur.isLive && src != null && qIdx + 1 < qualities.size -> {
                         qIdx += 1
                         triedAlt = false
+                        reconnecting = true
                         url = src.streamUrl(qualities[qIdx])
                     }
-                    // El servidor ha dicho que no (lleno, cuenta, conexiones): un reintento a los 3 s
-                    httpCode(e) != null && retries < 1 -> {
+                    // El servidor ha dicho que no (lleno, cuenta, conexiones): dos reintentos a los 3 s.
+                    httpCode(e) != null && retries < 2 -> {
                         retries += 1
+                        reconnecting = true
                         scope.launch { kotlinx.coroutines.delay(3000); exo.prepare(); exo.playWhenReady = true }
                     }
-                    else -> error = playError(e)
+                    else -> { reconnecting = false; error = playError(e) }
                 }
             }
 
@@ -561,7 +596,7 @@ fun PlayerScreen(req: PlayRequest) {
 
             override fun onPlaybackStateChanged(state: Int) {
                 // Calidad para el panel: cuánto tarda en arrancar y cuántas veces se para a cargar
-                if (state == Player.STATE_READY) com.noirplus.tv.data.DeviceGate.Qos.ready()
+                if (state == Player.STATE_READY) { com.noirplus.tv.data.DeviceGate.Qos.ready(); reconnecting = false }
                 if (state == Player.STATE_BUFFERING && exo.playWhenReady) com.noirplus.tv.data.DeviceGate.Qos.stall()
                 if (state == Player.STATE_ENDED && !cur.isLive) {
                     prefs.removeProgress(cur.key)
@@ -786,7 +821,7 @@ fun PlayerScreen(req: PlayRequest) {
                     )
                     if (dims.tv) {
                         Text(
-                            if (channels.size > 1) "▲ ▼  Cambiar de canal   ·   ◀  Lista de canales   ·   OK  Mostrar/ocultar   ·   Atrás  Salir" else "Atrás  Salir",
+                            if (channels.size > 1) "▲ ▼  Cambiar de canal   ·   ◀  Lista de canales   ·   ▶  Último canal   ·   OK  Mostrar/ocultar   ·   Atrás  Salir" else "Atrás  Salir",
                             color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
                         )
                     }
@@ -827,8 +862,9 @@ fun PlayerScreen(req: PlayRequest) {
                     .pointerInput(Unit) { detectTapGestures { } }
                     .padding(top = 26.dp, bottom = 14.dp),
             ) {
+                val favTick = prefs.changes.intValue
                 Text("Canales", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 26.dp))
-                Text(if (dims.tv) "OK para ver  ·  ▶ o Atrás para cerrar" else "Toca un canal para verlo", color = Col.Sub, fontSize = 12.sp,
+                Text(if (dims.tv) "OK para ver  ·  ◀ favorito  ·  ▶ o Atrás para cerrar" else "Toca un canal para verlo", color = Col.Sub, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 26.dp, top = 2.dp, bottom = 10.dp))
                 androidx.compose.foundation.lazy.LazyColumn(
                     state = listState,
@@ -838,12 +874,13 @@ fun PlayerScreen(req: PlayRequest) {
                     items(channels.size) { i ->
                         val ch = channels[i]
                         val sel = i == index
+                        val isFav = remember(favTick, ch.key) { prefs.isFavorite(ch.key) }
                         var foc by remember { mutableStateOf(false) }
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
                                 .background(when { foc -> Color.White; sel -> Color.White.copy(alpha = 0.12f); else -> Color.Transparent })
                                 .then(if (sel) Modifier.focusRequester(curFr) else Modifier)
-                                .onFocusChanged { foc = it.isFocused }
+                                .onFocusChanged { if (it.isFocused) listFocus = i; foc = it.isFocused }
                                 .clickable { index = i; listOpen = false }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -867,6 +904,8 @@ fun PlayerScreen(req: PlayRequest) {
                                     }
                                 }
                             }
+                            if (isFav) Text("★", color = if (foc) Color(0xFF8A6D00) else Color(0xFFE8B04F), fontSize = 14.sp,
+                                modifier = Modifier.padding(start = 8.dp))
                             if (sel) Text("● AHORA", color = if (foc) Color(0xFFC62828) else Color(0xFFFF5252), fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                         }
@@ -1010,6 +1049,21 @@ fun PlayerScreen(req: PlayRequest) {
                         if (src != null && i != qIdx) { qIdx = i; triedAlt = false; url = src.streamUrl(qualities[i]) }
                     }
                 }
+            }
+        }
+
+        // Aviso discreto mientras se reintenta un canal cortado (sin tapar la imagen).
+        if (reconnecting && error == null) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 22.dp)
+                    .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color(0xFFE8B04F))
+                Spacer(Modifier.width(10.dp))
+                Text("Reconectando…", color = Color.White, fontSize = 13.sp)
             }
         }
 
