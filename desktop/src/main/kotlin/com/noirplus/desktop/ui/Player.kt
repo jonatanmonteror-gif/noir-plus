@@ -175,6 +175,12 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     var length by remember { mutableLongStateOf(0L) }
     var buffering by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Directo: se está reintentando un canal cortado (aviso discreto "Reconectando…")
+    var reconnecting by remember { mutableStateOf(false) }
+    var triedAlt by remember { mutableStateOf(false) }
+    var retries by remember { mutableIntStateOf(0) }
+    // Último canal visto, para el salto rápido (canal anterior)
+    var prevIndex by remember { mutableIntStateOf(-1) }
     var ended by remember { mutableStateOf(false) }
     var volume by remember { mutableIntStateOf(Store.volume) }
     var lastMove by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -219,15 +225,36 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         load(nr)
     }
 
-    fun zap(delta: Int) {
+    fun zapTo(i: Int) {
         val r = req
         if (!r.isLive || r.channels.isEmpty()) return
-        val i = (r.channelIndex + delta).mod(r.channels.size)
-        val ch = r.channels[i]
-        val nr = r.copy(url = Repo.source?.streamUrl(ch) ?: return, title = ch.name, key = ch.key, image = ch.image, channelIndex = i)
+        val target = i.mod(r.channels.size)
+        if (target == r.channelIndex) return
+        prevIndex = r.channelIndex
+        val ch = r.channels[target]
+        val url = Repo.source?.streamUrl(ch) ?: return
+        // Cambio de canal a mano: empieza de cero la recuperación de errores
+        triedAlt = false; retries = 0; reconnecting = false
+        val nr = r.copy(url = url, title = ch.name, key = ch.key, image = ch.image, channelIndex = target)
         req = nr
         load(nr)
         toast = ch.name
+    }
+
+    fun zap(delta: Int) {
+        val r = req
+        if (!r.isLive || r.channels.isEmpty()) return
+        zapTo(r.channelIndex + delta)
+    }
+
+    // Salta al último canal visto (como el botón "canal anterior" de la tele)
+    fun lastChannel() { if (prevIndex in req.channels.indices) zapTo(prevIndex) }
+
+    // Añade/quita el canal que se está viendo de Favoritos
+    fun toggleFavChannel() {
+        val ch = req.channels.getOrNull(req.channelIndex) ?: return
+        Store.toggleFavorite(ch)
+        toast = if (Store.isFavorite(ch)) "★ Añadido a Favoritos" else "Quitado de Favoritos"
     }
 
     DisposableEffect(Unit) {
@@ -250,7 +277,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         var firstPlay = true
         video.mp.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
             override fun playing(mediaPlayer: MediaPlayer) {
-                buffering = false; playing = true
+                buffering = false; playing = true; reconnecting = false
                 com.noirplus.desktop.data.DeviceGate.Qos.ready()
                 // Idioma de audio y subtítulos que elegiste la última vez en esta serie
                 val r = req
@@ -291,17 +318,36 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             override fun finished(mediaPlayer: MediaPlayer) { ended = true }
             override fun error(mediaPlayer: MediaPlayer) {
                 com.noirplus.desktop.data.DeviceGate.Qos.error(if (req.isLive) "VLC directo" else "VLC")
-                // Directo: si el canal tiene otras calidades, se prueba la siguiente antes de dar error
+                // Directo: recuperar un canal caído sin dar error de golpe.
                 if (req.isLive) {
+                    val src = Repo.source
+                    // 1) Siguiente calidad del mismo canal
                     val alts = LiveIndex.alternatives(req.key)
-                    val pos = alts.indexOfFirst { Repo.source?.streamUrl(it) == req.url }
-                    val next = alts.getOrNull(pos + 1)
-                    val u = next?.let { Repo.source?.streamUrl(it) }
+                    val pos = alts.indexOfFirst { src?.streamUrl(it) == req.url }
+                    val u = alts.getOrNull(pos + 1)?.let { src?.streamUrl(it) }
                     if (u != null && pos >= 0) {
+                        reconnecting = true
                         scope.launch { val nr = req.copy(url = u); req = nr; load(nr) }
                         return
                     }
+                    // 2) Cambiar de formato HLS<->TS una vez
+                    val cur = req.url
+                    if (!triedAlt && (cur.endsWith(".m3u8") || cur.endsWith(".ts"))) {
+                        triedAlt = true
+                        reconnecting = true
+                        val swapped = if (cur.endsWith(".m3u8")) cur.removeSuffix(".m3u8") + ".ts" else cur.removeSuffix(".ts") + ".m3u8"
+                        scope.launch { val nr = req.copy(url = swapped); req = nr; load(nr) }
+                        return
+                    }
+                    // 3) Corte pasajero: hasta 3 reintentos silenciosos con espera creciente
+                    if (retries < 3) {
+                        retries += 1
+                        reconnecting = true
+                        scope.launch { delay(1200L * retries); load(req) }
+                        return
+                    }
                 }
+                reconnecting = false
                 error = if (req.isLive) "No se pudo abrir el canal. Prueba a cambiar el formato de directo en Ajustes."
                 else "No se pudo reproducir este contenido."
             }
@@ -409,6 +455,8 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             Key.DirectionLeft -> { if (req.isLive) zap(-1) else seekBy(-10_000); true }
             Key.PageUp -> { zap(-1); true }
             Key.PageDown -> { zap(1); true }
+            Key.L -> { if (req.isLive) lastChannel(); true }
+            Key.B -> { if (req.isLive) toggleFavChannel(); true }
             Key.DirectionUp -> { setVol(volume + 5); true }
             Key.DirectionDown -> { setVol(volume - 5); true }
             Key.F, Key.F11 -> { toggleFull(); true }
@@ -448,12 +496,24 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                     }
                 })
         }
-        if (buffering && error == null) Loading()
+        if (buffering && error == null && !reconnecting) Loading()
+        if (reconnecting && error == null) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 22.dp)
+                    .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(14.dp), color = Color(0xFFE8B04F), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Reconectando…", color = Color.White, fontSize = 13.sp)
+            }
+        }
         error?.let {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(it, color = Col.Text, fontSize = 16.sp)
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NButton("Reintentar", primary = true) { load(req) }
+                    NButton("Reintentar", primary = true) { triedAlt = false; retries = 0; reconnecting = false; load(req) }
                     NButton("Volver") { exit() }
                 }
             }
@@ -493,7 +553,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                     }
                     Column(Modifier.padding(start = 16.dp)) {
                         Text(req.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (req.isLive) Text("EN DIRECTO  ·  ← → cambiar de canal", color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        if (req.isLive) Text("EN DIRECTO  ·  ← → cambiar de canal  ·  L último canal  ·  B favorito", color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
                 // Abajo: barra de tiempo y botones
@@ -530,6 +590,18 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                         Spacer(Modifier.width(10.dp))
                         if (!req.isLive) RoundIcon(Icons.Filled.Forward10, "+10 s") { seekBy(10_000) }
                         else RoundIcon(Icons.Filled.SkipNext, "Canal siguiente") { zap(1) }
+                        if (req.isLive) {
+                            val favTick = Store.changes.intValue
+                            val curCh = req.channels.getOrNull(req.channelIndex)
+                            val isFav = remember(favTick, req.key) { curCh != null && Store.isFavorite(curCh) }
+                            Spacer(Modifier.width(10.dp))
+                            RoundIcon(if (isFav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                if (isFav) "Quitar de Favoritos (B)" else "Añadir a Favoritos (B)") { toggleFavChannel() }
+                            if (prevIndex in req.channels.indices) {
+                                Spacer(Modifier.width(10.dp))
+                                RoundIcon(Icons.Filled.History, "Último canal (L)") { lastChannel() }
+                            }
+                        }
                         if (hasNext()) { Spacer(Modifier.width(10.dp)); RoundIcon(Icons.Filled.SkipNext, "Siguiente episodio") { playNext() } }
                         Spacer(Modifier.weight(1f))
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = Col.Sub, modifier = Modifier.size(20.dp))
