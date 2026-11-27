@@ -370,6 +370,10 @@ function lists_html(array $db): string {
     return (string)ob_get_clean();
 }
 
+/** Caducidad efectiva de una lista llevada a mano: la fecha puesta a mano o, si no, la del proveedor. */
+function client_renew(array $c): int { return !empty($c['renew']) ? (int)$c['renew'] : (int)($c['acc']['exp'] ?? 0); }
+function client_app_label(string $a): string { return ['smartone' => 'Smart One', 'buffon' => 'Buffon', 'noirplus' => 'Noir+', 'otra' => 'Otra'][$a] ?? 'Otra'; }
+
 function render_panel(array $db, string $msg, string $lists = '', string $tab = ''): void {
     $devs = $db['devices'] ?? [];
     $servers = $db['servers'] ?? [];
@@ -598,6 +602,42 @@ textarea:focus,input:focus{border-color:var(--acc)}
     }
     if ($accs) echo '</table></div>';
     echo '<p class="muted small" style="margin:8px 0 0">«Conexiones a la vez»: las que se están usando ahora mismo / las contratadas; debajo, cuántos aparatos tienen esa cuenta (en naranja si son más que las contratadas: conviene vigilarla). «Viendo ahora»: las que el proveedor dice que están en uso en este momento. Se actualiza cada 30 minutos. Ordenadas por la que caduca antes.</p></div>';
+
+    // Otras listas (Smart One, Buffon y demás): las que llevas a mano, solo para controlar su caducidad
+    $cls = $db['clients'] ?? [];
+    uasort($cls, fn($x, $y) => ((int)(client_renew($x) ?: PHP_INT_MAX)) <=> ((int)(client_renew($y) ?: PHP_INT_MAX)));
+    $cin = 'style="width:100%;font-family:inherit;font-size:14px;margin-top:3px"';
+    echo '<div class="panel" id="cform"><h2>Otras listas (' . count($cls) . ')</h2>'
+        . '<p class="muted small" style="margin:-4px 0 12px">Las de Smart One, Buffon y demás, que no usan Noir+. Las apuntas tú a mano, solo para controlar cuándo caducan. Aquí no se toca nada de esas apps.</p>';
+    if ($cls) {
+        echo '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:560px">'
+            . '<tr class="muted" style="text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.5px"><th style="padding:6px 8px">Nombre</th><th style="padding:6px 8px">App</th><th style="padding:6px 8px">Caduca</th><th style="padding:6px 8px">Nota</th><th style="padding:6px 8px"></th></tr>';
+        foreach ($cls as $cid => $c) {
+            $rn = client_renew($c); $days = $rn ? (int)ceil(($rn - time()) / 86400) : null;
+            $col = $days !== null && $days <= 7 ? 'var(--bad)' : ($days !== null && $days <= 30 ? 'var(--warn)' : 'var(--ok)');
+            $rnTxt = $rn ? '<span style="color:' . $col . '">' . date('d/m/Y', $rn) . '</span> <span class="muted">(' . ($days < 0 ? 'caducada' : ($days === 0 ? 'hoy' : $days . ' días')) . ')</span>' : '<span class="muted">Sin fecha</span>';
+            $ed = htmlspecialchars(json_encode(['cid' => $cid, 'name' => $c['name'] ?? '', 'app' => $c['app'] ?? 'otra', 'notes' => $c['notes'] ?? '', 'renew' => $rn ? date('d/m/Y', $rn) : '']), ENT_QUOTES);
+            echo '<tr style="border-top:1px solid var(--line)"><td style="padding:8px">' . h($c['name'] ?? '—') . '</td>'
+                . '<td style="padding:8px">' . h(client_app_label($c['app'] ?? 'otra')) . '</td>'
+                . '<td style="padding:8px">' . $rnTxt . '</td>'
+                . '<td style="padding:8px" class="small muted">' . h($c['notes'] ?? '') . '</td>'
+                . '<td style="padding:8px;white-space:nowrap"><a class="muted small" href="#cform" onclick=\'editC(' . $ed . ')\'>editar</a> · '
+                . '<a class="muted small" href="' . h(link_for('cdel', (string)$cid)) . '" onclick="return confirm(\'¿Quitar esta lista del panel? No se toca nada en Smart One ni en la otra app.\')">quitar</a></td></tr>';
+        }
+        echo '</table></div>';
+    } else echo '<p class="muted small">Todavía no has apuntado ninguna. Añádela abajo.</p>';
+    echo '<form method="post" action="' . h(link_for('cadd')) . '" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px">'
+        . '<input type="hidden" name="cid"><input type="hidden" name="renew_ok">'
+        . '<label class="small muted">Nombre (quién la usa)<input name="name" maxlength="60" required placeholder="p. ej. Pepe" ' . $cin . '></label>'
+        . '<label class="small muted">App<select name="app" ' . $cin . '><option value="smartone">Smart One</option><option value="buffon">Buffon</option><option value="noirplus">Noir+</option><option value="otra">Otra</option></select></label>'
+        . '<label class="small muted">Caduca el<input name="renew" placeholder="dd/mm/aaaa · vacío = sin fecha" ' . $cin . '></label>'
+        . '<label class="small muted">Nota (opcional)<input name="notes" maxlength="200" ' . $cin . '></label>'
+        . '<div style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><button class="btn pri">Guardar lista</button><button type="button" class="btn" onclick="cReset()">Nueva / limpiar</button></div>'
+        . '</form>';
+    echo '<script>var RN0="";'
+        . 'function editC(c){var F=document.querySelector("#cform form");F.reset();F.elements.cid.value=c.cid||"";F.elements.name.value=c.name||"";F.elements.app.value=c.app||"otra";F.elements.notes.value=c.notes||"";F.elements.renew.value=c.renew||"";RN0=c.renew||"";document.getElementById("cform").scrollIntoView({behavior:"smooth"})}'
+        . 'function cReset(){var F=document.querySelector("#cform form");F.reset();F.elements.cid.value="";RN0=""}'
+        . 'document.querySelector("#cform form").addEventListener("submit",function(e){var F=this,v=F.elements.renew.value.trim();F.elements.renew_ok.value="";if(v===RN0)return;var who=F.elements.name.value||"esta lista",txt=v===""?"quitar la fecha de caducidad":"poner la caducidad el "+v+(RN0?" (antes "+RN0+")":"");if(!confirm("¿Seguro que quieres "+txt+" de "+who+"?")||!confirm("Segunda confirmación: vas a cambiar la fecha de caducidad de "+who+". ¿Confirmas?")){e.preventDefault();return}F.elements.renew_ok.value="1"})</script></div>';
 
     echo '</section><section class="pg" data-pg="msg">';
     // Avisos al móvil (ntfy)
@@ -834,7 +874,7 @@ if (isset($_GET['a'])) {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     $a = $_GET['a']; $dev = $_GET['d'] ?? '';
-    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'clients'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
+    if (!in_array($a, ['allow', 'block', 'list', 'admin', 'unadmin', 'label', 'servers', 'forget', 'user_add', 'user_del', 'owner', 'check', 'probe', 'cfg', 'speed', 'msg', 'msgdel', 'srvset', 'ntfytest', 'clients', 'cadd', 'cdel'], true) || !hash_equals(sign("$a|$dev"), $_GET['k'] ?? '')) { http_response_code(403); exit('Enlace no válido'); }
     $msg = '';
     if (false) {
     } elseif ($a === 'ntfytest') {
@@ -920,6 +960,39 @@ if (isset($_GET['a'])) {
             foreach ($db['devices'] as &$d) if (($d['owner'] ?? '') === $dev) unset($d['owner']);
             unset($d);
             return 'Usuario «' . h($n) . '» borrado (sus aparatos quedan sin usuario, no se bloquean).';
+        });
+    } elseif ($a === 'cadd') {
+        // Alta o edición de una lista llevada a mano (Smart One, Buffon…): nombre, app, caducidad y nota
+        $app = in_array($_POST['app'] ?? '', ['smartone', 'buffon', 'noirplus', 'otra'], true) ? $_POST['app'] : 'otra';
+        $name = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 60);
+        $notes = mb_substr(trim(strip_tags((string)($_POST['notes'] ?? ''))), 0, 200);
+        $cidIn = preg_replace('/[^a-z0-9]/', '', strtolower((string)($_POST['cid'] ?? '')));
+        $rnIn = trim((string)($_POST['renew'] ?? ''));
+        $rn = $rnIn === '' ? 0 : (int)strtotime(str_replace('/', '-', $rnIn) . ' 23:59');
+        $rnOk = ($_POST['renew_ok'] ?? '') === '1';
+        if ($name === '') $msg = '⚠️ Pon quién la usa o dónde está.';
+        elseif ($rnIn !== '' && $rn <= 0) $msg = '⚠️ La fecha de caducidad no es válida (dd/mm/aaaa).';
+        else {
+            $msg = with_db($file, function (&$db) use ($app, $name, $notes, $cidIn, $rn, $rnOk) {
+                $cid = $cidIn !== '' && isset($db['clients'][$cidIn]) ? $cidIn : 'c' . bin2hex(random_bytes(5));
+                $c = $db['clients'][$cid] ?? ['added' => time()];
+                $c['app'] = $app; $c['name'] = $name; $c['notes'] = $notes;
+                // La fecha de caducidad solo cambia si se confirmó dos veces
+                $rnNote = '';
+                if ($rn !== (int)($c['renew'] ?? 0)) {
+                    if ($rnOk) { if ($rn) $c['renew'] = $rn; else unset($c['renew']); log_event($db, '📅', 'Caducidad de ' . $name . ': ' . ($rn ? date('d/m/Y', $rn) : 'sin fecha')); }
+                    else $rnNote = ' ⚠️ La fecha de caducidad no se cambió porque no se confirmó.';
+                }
+                $db['clients'][$cid] = $c;
+                log_event($db, '📋', 'Lista guardada a mano: ' . $name);
+                return '✅ «' . h($name) . '» guardada.' . $rnNote;
+            });
+        }
+    } elseif ($a === 'cdel') {
+        $msg = with_db($file, function (&$db) use ($dev) {
+            $n = $db['clients'][$dev]['name'] ?? '';
+            unset($db['clients'][$dev]);
+            return 'Lista «' . h($n) . '» quitada del panel (no se toca nada en la otra app).';
         });
     } elseif ($a === 'owner') {
         $uid = (string)($_POST['owner'] ?? '');
