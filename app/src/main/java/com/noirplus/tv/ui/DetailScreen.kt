@@ -595,33 +595,42 @@ private fun rememberTrailer(item: Item, tmdbId: () -> String?): () -> Unit {
     }
 }
 
-// Paquetes conocidos para abrir tráilers. SmartTube y NewPipe no tienen anuncios.
+// Paquetes conocidos para abrir tráilers. SmartTube, NewPipe y sus variantes no tienen anuncios.
 private val SMARTTUBE = listOf("com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv")
-private val NEWPIPE = listOf("org.schabi.newpipe", "org.schabi.newpipelegacy")
+private val NEWPIPE = listOf("org.schabi.newpipe", "org.schabi.newpipelegacy", "org.polymorphicshade.tubular", "org.polymorphicshade.newpipe", "com.github.libretube")
 private val YOUTUBE = listOf("com.google.android.youtube.tv", "com.google.android.youtube")
 
 internal fun openTrailer(ctx: android.content.Context, url: String?, title: String) {
     ResumePoint.save()
     val pm = ctx.packageManager
-    fun installed(pkg: String) = runCatching { pm.getPackageInfo(pkg, 0); true }.getOrDefault(false)
     fun start(i: android.content.Intent): Boolean = runCatching {
         ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true
     }.getOrDefault(false)
-    // Abre el vídeo DIRECTO (sin pasar por el buscador) en un paquete concreto:
-    // así al dar «atrás» se vuelve a Noir+ de una sola vez.
-    fun openIn(pkg: String): Boolean = url != null && installed(pkg) &&
-        start(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(pkg))
 
-    val order = when (com.noirplus.tv.data.Prefs(ctx).trailerApp) {
-        "smarttube" -> SMARTTUBE + NEWPIPE + YOUTUBE
-        "newpipe"   -> NEWPIPE + SMARTTUBE + YOUTUBE
-        "youtube"   -> YOUTUBE + SMARTTUBE + NEWPIPE
-        else        -> SMARTTUBE + NEWPIPE + YOUTUBE   // auto: primero las que no tienen anuncios
+    if (url != null) {
+        val uri = android.net.Uri.parse(url)
+        val view = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+        // Apps instaladas que SABEN abrir enlaces de YouTube; así detectamos NewPipe aunque sea
+        // una variante/fork, en vez de fiarnos solo del nombre del paquete.
+        val handlers = runCatching { pm.queryIntentActivities(view, 0) }.getOrDefault(emptyList()).mapNotNull { it.activityInfo }
+        fun pick(pkgs: List<String>) = pkgs.firstNotNullOfOrNull { p -> handlers.firstOrNull { it.packageName == p } }
+        // Lanza el vídeo DIRECTO en una app concreta (sin buscador), para que «atrás» vuelva a Noir+ de una vez.
+        fun launch(ai: android.content.pm.ActivityInfo?): Boolean =
+            ai != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).setClassName(ai.packageName, ai.name))
+
+        val adFree = SMARTTUBE + NEWPIPE
+        val chosen = when (com.noirplus.tv.data.Prefs(ctx).trailerApp) {
+            "smarttube" -> pick(SMARTTUBE) ?: pick(NEWPIPE)
+            "newpipe"   -> pick(NEWPIPE) ?: pick(SMARTTUBE)
+            "youtube"   -> pick(YOUTUBE)
+            else        -> pick(adFree)   // auto: cualquier app sin anuncios instalada
+        }
+        if (launch(chosen)) return
+        // La app elegida no está: intenta cualquiera sin anuncios antes de rendirse a YouTube.
+        if (launch(pick(adFree))) return
+        // Nada sin anuncios instalado: abre el vídeo con la app por defecto del sistema.
+        if (start(view)) return
     }
-    for (pkg in order) if (openIn(pkg)) return
-
-    // No hay ninguna de la lista instalada: abre el vídeo con la app que el sistema elija.
-    if (url != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))) return
 
     // Último recurso: búsqueda en el navegador.
     val q = "$title tráiler español"
