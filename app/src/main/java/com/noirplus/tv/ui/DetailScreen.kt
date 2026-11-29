@@ -599,6 +599,9 @@ private fun rememberTrailer(item: Item, tmdbId: () -> String?): () -> Unit {
 private val SMARTTUBE = listOf("com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv.beta", "com.liskovsoft.smarttubetv")
 private val NEWPIPE = listOf("org.schabi.newpipe", "org.schabi.newpipelegacy", "org.polymorphicshade.tubular", "org.polymorphicshade.newpipe", "com.github.libretube")
 private val YOUTUBE = listOf("com.google.android.youtube.tv", "com.google.android.youtube")
+// Palabras clave para reconocer también variantes/forks cuyo nombre de paquete no esté en la lista.
+private val SMARTTUBE_KW = listOf("smarttube", "videomanager")
+private val NEWPIPE_KW = listOf("newpipe", "tubular", "libretube", "skytube")
 
 internal fun openTrailer(ctx: android.content.Context, url: String?, title: String) {
     ResumePoint.save()
@@ -614,19 +617,23 @@ internal fun openTrailer(ctx: android.content.Context, url: String?, title: Stri
         val uri = android.net.Uri.parse(u)
         val view = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
         val handlers = runCatching { pm.queryIntentActivities(view, 0) }.getOrDefault(emptyList()).mapNotNull { it.activityInfo }
-        fun pick(pkgs: List<String>) = pkgs.firstNotNullOfOrNull { p -> handlers.firstOrNull { it.packageName == p } }
+        // Busca por nombre exacto de paquete y, si no, por palabra clave (reconoce forks).
+        fun pick(pkgs: List<String>, kw: List<String> = emptyList()) =
+            pkgs.firstNotNullOfOrNull { p -> handlers.firstOrNull { it.packageName == p } }
+                ?: handlers.firstOrNull { ai -> kw.any { ai.packageName.contains(it, ignoreCase = true) } }
         fun launch(ai: android.content.pm.ActivityInfo?): Boolean =
             ai != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).setClassName(ai.packageName, ai.name))
-        val adFree = SMARTTUBE + NEWPIPE
+        val smartTube = pick(SMARTTUBE, SMARTTUBE_KW)
+        val newPipe = pick(NEWPIPE, NEWPIPE_KW)
         val chosen = when (pref) {
-            "smarttube" -> pick(SMARTTUBE) ?: pick(NEWPIPE)
-            "newpipe"   -> pick(NEWPIPE) ?: pick(SMARTTUBE)
+            "smarttube" -> smartTube ?: newPipe
+            "newpipe"   -> newPipe ?: smartTube
             "youtube"   -> pick(YOUTUBE)
-            else        -> pick(adFree)   // auto: cualquier app sin anuncios instalada
+            else        -> smartTube ?: newPipe   // auto: cualquier app sin anuncios instalada
         }
         if (launch(chosen)) return true
         // La app elegida no está: intenta cualquiera sin anuncios antes de rendirse a la de por defecto.
-        if (pref != "youtube" && launch(pick(adFree))) return true
+        if (pref != "youtube" && launch(smartTube ?: newPipe)) return true
         // Nada sin anuncios: abre con la app por defecto del sistema.
         return start(view)
     }
