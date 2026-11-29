@@ -398,8 +398,9 @@ object Tmdb {
         val vids = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
             .filter { it.optString("site") == "YouTube" && it.optString("key").isNotBlank() }
         fun score(o: JSONObject): Int =
-            // Preferimos español, luego inglés, luego el resto
-            (when (o.optString("iso_639_1")) { "es" -> 0; "en" -> 4; else -> 8 }) +
+            // El idioma manda: si hay cualquier tráiler en español, se usa ese; el inglés solo
+            // aparece cuando NO hay ninguno en español; el resto, en último lugar.
+            (when (o.optString("iso_639_1")) { "es" -> 0; "en" -> 100; else -> 200 }) +
                 when (o.optString("type")) { "Trailer" -> 0; "Teaser" -> 2; else -> 3 } +
                 (if (o.optBoolean("official")) 0 else 1)
         val best = vids.minByOrNull { score(it) } ?: return null
