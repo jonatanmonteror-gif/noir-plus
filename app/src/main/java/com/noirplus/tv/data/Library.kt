@@ -63,7 +63,8 @@ object Library {
                     val y = spec.toIntOrNull() ?: 0; { it == y }
                 }
                 if (kind != Kind.LIVE && Tmdb.configured()) runCatching { Tmdb.allCatalogs(kind) }
-                Tmdb.byRelease(visibleAll(kind).filter { pred(it.year?.toIntOrNull() ?: 0) })
+                // Solo las que tienen carátula, para que Estrenos no salga con huecos
+                Tmdb.byRelease(visibleAll(kind).filter { pred(it.year?.toIntOrNull() ?: 0) && !it.image.isNullOrBlank() })
             }
             catId.startsWith(NEW) -> {
                 // "__new:desde-hasta" en días (p. ej. 1-7 = de ayer a hace una semana)

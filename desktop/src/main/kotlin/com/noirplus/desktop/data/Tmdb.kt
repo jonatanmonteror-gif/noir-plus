@@ -286,7 +286,8 @@ object Library {
                     val y = spec.toIntOrNull() ?: 0; { it == y }
                 }
                 Tmdb.allCatalogs(kind)
-                Tmdb.byRelease(src.all(kind).filter { pred(it.year?.toIntOrNull() ?: 0) })
+                // Solo las que tienen carátula, para que la rejilla de Estrenos no salga con huecos
+                Tmdb.byRelease(src.all(kind).filter { pred(it.year?.toIntOrNull() ?: 0) && !it.image.isNullOrBlank() })
             }
             catId.startsWith(NEW) -> {
                 val r = catId.removePrefix(NEW).split('-').map { it.toLongOrNull() ?: 0 }
