@@ -603,38 +603,37 @@ private val YOUTUBE = listOf("com.google.android.youtube.tv", "com.google.androi
 internal fun openTrailer(ctx: android.content.Context, url: String?, title: String) {
     ResumePoint.save()
     val pm = ctx.packageManager
+    val pref = com.noirplus.tv.data.Prefs(ctx).trailerApp
     fun start(i: android.content.Intent): Boolean = runCatching {
         ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true
     }.getOrDefault(false)
 
-    if (url != null) {
-        val uri = android.net.Uri.parse(url)
+    // Abre una URL de YouTube (un vídeo o una búsqueda) en la app elegida (sin anuncios si se puede).
+    // Detecta quién maneja de verdad esos enlaces, así reconoce NewPipe aunque sea una variante/fork.
+    fun openUrl(u: String): Boolean {
+        val uri = android.net.Uri.parse(u)
         val view = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
-        // Apps instaladas que SABEN abrir enlaces de YouTube; así detectamos NewPipe aunque sea
-        // una variante/fork, en vez de fiarnos solo del nombre del paquete.
         val handlers = runCatching { pm.queryIntentActivities(view, 0) }.getOrDefault(emptyList()).mapNotNull { it.activityInfo }
         fun pick(pkgs: List<String>) = pkgs.firstNotNullOfOrNull { p -> handlers.firstOrNull { it.packageName == p } }
-        // Lanza el vídeo DIRECTO en una app concreta (sin buscador), para que «atrás» vuelva a Noir+ de una vez.
         fun launch(ai: android.content.pm.ActivityInfo?): Boolean =
             ai != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).setClassName(ai.packageName, ai.name))
-
         val adFree = SMARTTUBE + NEWPIPE
-        val chosen = when (com.noirplus.tv.data.Prefs(ctx).trailerApp) {
+        val chosen = when (pref) {
             "smarttube" -> pick(SMARTTUBE) ?: pick(NEWPIPE)
             "newpipe"   -> pick(NEWPIPE) ?: pick(SMARTTUBE)
             "youtube"   -> pick(YOUTUBE)
             else        -> pick(adFree)   // auto: cualquier app sin anuncios instalada
         }
-        if (launch(chosen)) return
-        // La app elegida no está: intenta cualquiera sin anuncios antes de rendirse a YouTube.
-        if (launch(pick(adFree))) return
-        // Nada sin anuncios instalado: abre el vídeo con la app por defecto del sistema.
-        if (start(view)) return
+        if (launch(chosen)) return true
+        // La app elegida no está: intenta cualquiera sin anuncios antes de rendirse a la de por defecto.
+        if (pref != "youtube" && launch(pick(adFree))) return true
+        // Nada sin anuncios: abre con la app por defecto del sistema.
+        return start(view)
     }
 
-    // Último recurso: búsqueda en el navegador.
-    val q = "$title tráiler español"
-    if (start(android.content.Intent(android.content.Intent.ACTION_VIEW,
-            android.net.Uri.parse("https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(q, "UTF-8"))))) return
+    // 1) El vídeo directo. 2) Si no hay tráiler, una búsqueda en YouTube, TAMBIÉN en la app elegida.
+    if (url != null && openUrl(url)) return
+    val q = java.net.URLEncoder.encode("$title tráiler", "UTF-8")
+    if (openUrl("https://www.youtube.com/results?search_query=$q")) return
     android.widget.Toast.makeText(ctx, "No se pudo abrir el tráiler", android.widget.Toast.LENGTH_SHORT).show()
 }
