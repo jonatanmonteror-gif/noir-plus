@@ -392,12 +392,15 @@ object Tmdb {
     }
 
     suspend fun trailerById(type: String, id: String): String? {
-        val arr = get("/$type/$id/videos", "include_video_language=es")?.optJSONArray("results") ?: return null
+        // Pedimos vídeos en español, inglés y sin idioma: así también salen tráilers de pelis
+        // extranjeras (p. ej. estrenos que aún solo tienen el tráiler en inglés).
+        val arr = get("/$type/$id/videos", "include_video_language=es,en,null")?.optJSONArray("results") ?: return null
         val vids = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-            .filter { it.optString("site") == "YouTube" && it.optString("iso_639_1") == "es" && it.optString("key").isNotBlank() }
+            .filter { it.optString("site") == "YouTube" && it.optString("key").isNotBlank() }
         fun score(o: JSONObject): Int =
-            (if (o.optString("iso_3166_1") == "ES") 0 else 10) +
-                when (o.optString("type")) { "Trailer" -> 0; "Teaser" -> 3; else -> 6 } +
+            // Preferimos español, luego inglés, luego el resto
+            (when (o.optString("iso_639_1")) { "es" -> 0; "en" -> 4; else -> 8 }) +
+                when (o.optString("type")) { "Trailer" -> 0; "Teaser" -> 2; else -> 3 } +
                 (if (o.optBoolean("official")) 0 else 1)
         val best = vids.minByOrNull { score(it) } ?: return null
         return "https://www.youtube.com/watch?v=" + best.optString("key")

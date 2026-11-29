@@ -628,19 +628,20 @@ internal fun openTrailer(ctx: android.content.Context, url: String?, title: Stri
         else        -> smartTube ?: newPipe   // auto: cualquier app sin anuncios instalada
     } ?: if (pref != "youtube") (smartTube ?: newPipe) else null
 
-    // Abre una URL (vídeo o búsqueda) FORZÁNDOLA en la app elegida; la búsqueda también entra así,
-    // aunque la app no se ofrezca por sí sola para enlaces de búsqueda.
-    fun open(target: String): Boolean {
+    // Fuerza el VÍDEO en la app elegida (NewPipe abre vídeos directos perfectamente).
+    fun openVideo(target: String): Boolean {
         val uri = android.net.Uri.parse(target)
         if (chosen != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
                 .setClassName(chosen.packageName, chosen.name))) return true
-        // Nada que forzar (o falló): abre con la app por defecto del sistema.
         return start(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
     }
 
-    // 1) El vídeo directo. 2) Si no hay tráiler, una búsqueda, TAMBIÉN en la app elegida.
-    if (url != null && open(url)) return
+    // 1) El vídeo directo (lo normal). 2) Solo si la peli no tiene NINGÚN vídeo en TMDB, una búsqueda.
+    if (url != null && openVideo(url)) return
+    // La búsqueda no se fuerza en NewPipe: no sabe abrir enlaces de búsqueda (daría "no se pudo analizar").
+    // Se abre con la app que el sistema use para buscar (YouTube/navegador). Caso poco frecuente.
     val q = java.net.URLEncoder.encode("$title tráiler", "UTF-8")
-    if (open("https://www.youtube.com/results?search_query=$q")) return
+    if (start(android.content.Intent(android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://www.youtube.com/results?search_query=$q")))) return
     android.widget.Toast.makeText(ctx, "No se pudo abrir el tráiler", android.widget.Toast.LENGTH_SHORT).show()
 }
