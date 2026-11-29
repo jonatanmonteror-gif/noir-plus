@@ -55,7 +55,15 @@ import com.noirplus.tv.data.Updater
 import kotlinx.coroutines.launch
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+private fun Section(title: String, flat: Boolean = false, content: @Composable () -> Unit) {
+    // En modo "directo" no hay desplegable: el contenido se ve tal cual (para categorías de una sola sección).
+    if (flat) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Col.Surface).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) { content() }
+        return
+    }
     // Recogida por defecto: se despliega al pulsar el título.
     var open by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
     val rot by androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, label = "chev")
@@ -197,7 +205,7 @@ fun SettingsContent() {
         // En el móvil sigue siendo una lista que se desliza.
         val groups: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
             "Perfiles" to {
-            Section("Perfiles") {
+            Section("Perfiles", flat = !d.compact) {
                 Column {
                     if (prefs.isKids) {
                         LinkRow("Cambiar de perfil", prefs.profile.name, key = "prof-switch") { ProfileGate.open.value = true }
@@ -215,7 +223,7 @@ fun SettingsContent() {
             }
             },
             if (!prefs.isKids) "Cuenta" to {
-            if (!prefs.isKids) Section("Cuenta") {
+            if (!prefs.isKids) Section("Cuenta", flat = !d.compact) {
                 Column {
                     Text(if (prefs.type == "xtream") "Xtream Codes · ${prefs.user}" else "Lista M3U", color = Col.Text, fontSize = 14.sp,
                         fontWeight = FontWeight.Medium)
@@ -300,7 +308,7 @@ fun SettingsContent() {
             }
             },
             "Imagen" to {
-            Section("Aspecto") {
+            Section("Aspecto", flat = !d.compact) {
                 ChoiceRow("Valoraciones", listOf("Mostrar", "Ocultar"), if (prefs.ratingsEnabled) 0 else 1, "rt",
                     note = "Pestaña de valoraciones y opción «Valorar» en las fichas.") { prefs.ratingsEnabled = it == 0 }
                 val sortOpts = listOf(SortMode.RECENT, SortMode.RATING, SortMode.DEFAULT)
@@ -335,7 +343,7 @@ fun SettingsContent() {
                     }
                 }
             }
-            Section("Plataformas") {
+            Section("Plataformas", flat = !d.compact) {
                 Note("Cada película y serie muestra en qué plataforma está en España. Datos de TMDB (themoviedb.org) y JustWatch. Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.")
             }
             },
