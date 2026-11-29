@@ -271,7 +271,7 @@ fun BrowseScreen(kind: Kind) {
             }
             item(key = "modes") {
                 Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
+                    listOf("plat" to "Plataformas", "rel" to "Estrenos", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
                         Chip(l, mode == k) { mode = k }
                     }
                 }
@@ -283,6 +283,14 @@ fun BrowseScreen(kind: Kind) {
                 }
                 "genre" -> items(Tmdb.genreNames(kind).entries.toList(), key = { "g:${it.key}" }) { g ->
                     CategoryRow(kind, Category(Library.GENRE + g.key, g.value))
+                }
+                "rel" -> {
+                    // Estrenos por fecha de estreno (lo más reciente primero), por años
+                    val y = java.time.Year.now().value
+                    item(key = "r0") { CategoryRow(kind, Category(Library.REL + "$y", "Estrenos $y")) }
+                    item(key = "r1") { CategoryRow(kind, Category(Library.REL + "${y - 1}", "Estrenos ${y - 1}")) }
+                    item(key = "r2") { CategoryRow(kind, Category(Library.REL + "${y - 2}", "Estrenos ${y - 2}")) }
+                    item(key = "r3") { CategoryRow(kind, Category(Library.REL + "<${y - 3}", "Anteriores")) }
                 }
                 "new" -> items(listOf("0-1" to "Últimas 24 horas", "1-7" to "Esta semana", "7-30" to "Este mes", "30-90" to "Últimos 3 meses"),
                     key = { "n:${it.first}" }) { (r, l) -> CategoryRow(kind, Category(Library.NEW + r, l)) }

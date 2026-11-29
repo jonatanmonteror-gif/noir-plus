@@ -257,6 +257,8 @@ object Library {
     const val ALL = "__all"
     /** Lo último subido al servidor: "__new:desde-hasta" en días. */
     const val NEW = "__new:"
+    /** Estrenos por año de estreno: "__rel:2026" un año, "__rel:<2023" ese año y anteriores. */
+    const val REL = "__rel:"
 
     fun isVirtual(id: String) = id.startsWith("__")
     fun isPlatform(id: String) = id.startsWith(PLAT) || id == NO_PLAT
@@ -274,6 +276,17 @@ object Library {
                     .filter { p -> higher.none { it.match(p) != null } }
                     .mapNotNull { p -> c.match(p)?.let { _ -> p to Tmdb.releaseDate(p.item) } }
                     .distinctBy { it.first.key }.sortedByDescending { it.second }.map { it.first.item }.toList()
+            }
+            catId.startsWith(REL) -> {
+                // Estrenos por año de estreno (ordenados por fecha de estreno, lo más reciente primero)
+                val spec = catId.removePrefix(REL)
+                val pred: (Int) -> Boolean = if (spec.startsWith("<")) {
+                    val m = spec.drop(1).toIntOrNull() ?: 0; { it in 1..m }
+                } else {
+                    val y = spec.toIntOrNull() ?: 0; { it == y }
+                }
+                Tmdb.allCatalogs(kind)
+                Tmdb.byRelease(src.all(kind).filter { pred(it.year?.toIntOrNull() ?: 0) })
             }
             catId.startsWith(NEW) -> {
                 val r = catId.removePrefix(NEW).split('-').map { it.toLongOrNull() ?: 0 }
