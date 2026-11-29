@@ -611,36 +611,36 @@ internal fun openTrailer(ctx: android.content.Context, url: String?, title: Stri
         ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true
     }.getOrDefault(false)
 
-    // Abre una URL de YouTube (un vídeo o una búsqueda) en la app elegida (sin anuncios si se puede).
-    // Detecta quién maneja de verdad esos enlaces, así reconoce NewPipe aunque sea una variante/fork.
-    fun openUrl(u: String): Boolean {
-        val uri = android.net.Uri.parse(u)
-        val view = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
-        val handlers = runCatching { pm.queryIntentActivities(view, 0) }.getOrDefault(emptyList()).mapNotNull { it.activityInfo }
-        // Busca por nombre exacto de paquete y, si no, por palabra clave (reconoce forks).
-        fun pick(pkgs: List<String>, kw: List<String> = emptyList()) =
-            pkgs.firstNotNullOfOrNull { p -> handlers.firstOrNull { it.packageName == p } }
-                ?: handlers.firstOrNull { ai -> kw.any { ai.packageName.contains(it, ignoreCase = true) } }
-        fun launch(ai: android.content.pm.ActivityInfo?): Boolean =
-            ai != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).setClassName(ai.packageName, ai.name))
-        val smartTube = pick(SMARTTUBE, SMARTTUBE_KW)
-        val newPipe = pick(NEWPIPE, NEWPIPE_KW)
-        val chosen = when (pref) {
-            "smarttube" -> smartTube ?: newPipe
-            "newpipe"   -> newPipe ?: smartTube
-            "youtube"   -> pick(YOUTUBE)
-            else        -> smartTube ?: newPipe   // auto: cualquier app sin anuncios instalada
-        }
-        if (launch(chosen)) return true
-        // La app elegida no está: intenta cualquiera sin anuncios antes de rendirse a la de por defecto.
-        if (pref != "youtube" && launch(smartTube ?: newPipe)) return true
-        // Nada sin anuncios: abre con la app por defecto del sistema.
-        return start(view)
+    // Detecta la app elegida con un enlace de VÍDEO de YouTube (NewPipe se registra para vídeos,
+    // no para búsquedas), y así reconoce NewPipe aunque sea una variante/fork.
+    val probe = android.content.Intent(android.content.Intent.ACTION_VIEW,
+        android.net.Uri.parse(url ?: "https://www.youtube.com/watch?v=aaaaaaaaaaa"))
+    val handlers = runCatching { pm.queryIntentActivities(probe, 0) }.getOrDefault(emptyList()).mapNotNull { it.activityInfo }
+    fun pick(pkgs: List<String>, kw: List<String> = emptyList()) =
+        pkgs.firstNotNullOfOrNull { p -> handlers.firstOrNull { it.packageName == p } }
+            ?: handlers.firstOrNull { ai -> kw.any { ai.packageName.contains(it, ignoreCase = true) } }
+    val smartTube = pick(SMARTTUBE, SMARTTUBE_KW)
+    val newPipe = pick(NEWPIPE, NEWPIPE_KW)
+    val chosen = when (pref) {
+        "smarttube" -> smartTube ?: newPipe
+        "newpipe"   -> newPipe ?: smartTube
+        "youtube"   -> pick(YOUTUBE)
+        else        -> smartTube ?: newPipe   // auto: cualquier app sin anuncios instalada
+    } ?: if (pref != "youtube") (smartTube ?: newPipe) else null
+
+    // Abre una URL (vídeo o búsqueda) FORZÁNDOLA en la app elegida; la búsqueda también entra así,
+    // aunque la app no se ofrezca por sí sola para enlaces de búsqueda.
+    fun open(target: String): Boolean {
+        val uri = android.net.Uri.parse(target)
+        if (chosen != null && start(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .setClassName(chosen.packageName, chosen.name))) return true
+        // Nada que forzar (o falló): abre con la app por defecto del sistema.
+        return start(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
     }
 
-    // 1) El vídeo directo. 2) Si no hay tráiler, una búsqueda en YouTube, TAMBIÉN en la app elegida.
-    if (url != null && openUrl(url)) return
+    // 1) El vídeo directo. 2) Si no hay tráiler, una búsqueda, TAMBIÉN en la app elegida.
+    if (url != null && open(url)) return
     val q = java.net.URLEncoder.encode("$title tráiler", "UTF-8")
-    if (openUrl("https://www.youtube.com/results?search_query=$q")) return
+    if (open("https://www.youtube.com/results?search_query=$q")) return
     android.widget.Toast.makeText(ctx, "No se pudo abrir el tráiler", android.widget.Toast.LENGTH_SHORT).show()
 }
