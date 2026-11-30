@@ -189,6 +189,8 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     var format by remember { mutableIntStateOf(0) } // 0 ajustar, 1 rellenar, 2 estirar
     var toast by remember { mutableStateOf<String?>(null) }
     var countdown by remember { mutableStateOf<Int?>(null) }
+    // Selector de capítulos abierto (series)
+    var epListOpen by remember { mutableStateOf(false) }
 
     fun saveProgress(notify: Boolean = false) {
         val r = req
@@ -255,6 +257,26 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         val ch = req.channels.getOrNull(req.channelIndex) ?: return
         Store.toggleFavorite(ch)
         toast = if (Store.isFavorite(ch)) "★ Añadido a Favoritos" else "Quitado de Favoritos"
+    }
+
+    // Salta a un capítulo concreto; si ya lo habías empezado, sigue donde lo dejaste
+    fun playEpisode(i: Int) {
+        val r = req
+        val ep = r.episodes.getOrNull(i) ?: return
+        epListOpen = false
+        if (i == r.episodeIndex && askAt == 0L) return
+        saveProgress()
+        val src = Repo.source ?: return
+        val p = Store.progress("EP:${ep.id}")
+        val saved = if (p != null && p.position in 5_000..(p.duration - 5_000).coerceAtLeast(5_000L)) p.position else 0L
+        val nr = r.copy(url = src.episodeUrl(ep), title = "${r.seriesName ?: ""} · T${ep.season} E${ep.number}",
+            key = "EP:${ep.id}", image = ep.image ?: r.image, startMs = saved, episodeIndex = i, askResume = false)
+        req = nr
+        askAt = 0L
+        resumeAt = saved
+        pendingSeek = if (saved > 5_000) saved else 0L
+        load(nr)
+        toast = "T${ep.season} E${ep.number}"
     }
 
     DisposableEffect(Unit) {
@@ -362,6 +384,21 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         }
     }
 
+    // Si entras directo a un capítulo (p. ej. desde «Continuar viendo») sin la lista de episodios, se carga sola
+    LaunchedEffect(req.key) {
+        val r = req
+        if (r.episodes.isNotEmpty() || r.isLive || r.parent == null || !r.key.startsWith("EP:")) return@LaunchedEffect
+        val src = Repo.source ?: return@LaunchedEffect
+        val loaded = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val serie = runCatching { src.all(com.noirplus.desktop.data.Kind.SERIES) }.getOrNull()?.firstOrNull { it.key == r.parent }
+            serie?.let { s -> runCatching { src.seriesDetails(s) }.getOrNull()?.let { s.name to it.seasons.values.flatten() } }
+        } ?: return@LaunchedEffect
+        val (sName, list) = loaded
+        if (list.isNotEmpty() && req.key == r.key && req.episodes.isEmpty()) {
+            req = req.copy(episodes = list, episodeIndex = list.indexOfFirst { "EP:${it.id}" == r.key }, seriesName = req.seriesName ?: sName)
+        }
+    }
+
     // Subtítulos en el centro o arriba: al conocer la altura del vídeo, se colocan bien (una sola vez)
     val vh = video.height.value
     LaunchedEffect(vh) {
@@ -440,9 +477,14 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     KeyHandler { e ->
         if (e.type != KeyEventType.KeyDown) return@KeyHandler false
         if (mini) return@KeyHandler false // minimizado: el teclado es para navegar por la app
+        if (epListOpen) {
+            if (e.key == Key.Escape || e.key == Key.Backspace || e.key == Key.E) epListOpen = false
+            return@KeyHandler true
+        }
         if (askAt > 0) {
             when (e.key) {
                 Key.Enter, Key.NumPadEnter, Key.Spacebar -> answer(false)
+                Key.E -> if (req.episodes.isNotEmpty()) epListOpen = true
                 Key.Escape, Key.Backspace -> exit()
                 else -> {}
             }
@@ -465,6 +507,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             Key.S -> { menu = if (menu == "subopts") null else "subopts"; true }
             Key.O -> { menu = if (menu == "all") null else "all"; true }
             Key.N -> { if (hasNext()) playNext(); true }
+            Key.E -> { if (req.episodes.isNotEmpty()) epListOpen = true; true }
             Key.Escape, Key.Backspace -> {
                 when {
                     menu != null -> menu = null
@@ -603,6 +646,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                             }
                         }
                         if (hasNext()) { Spacer(Modifier.width(10.dp)); RoundIcon(Icons.Filled.SkipNext, "Siguiente episodio") { playNext() } }
+                        if (req.episodes.isNotEmpty()) { Spacer(Modifier.width(10.dp)); RoundIcon(Icons.Filled.FormatListNumbered, "Capítulos (E)") { epListOpen = true } }
                         Spacer(Modifier.weight(1f))
                         Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = Col.Sub, modifier = Modifier.size(20.dp))
                         Slider(volume.toFloat(), { setVol(it.toInt()) }, valueRange = 0f..150f, modifier = Modifier.width(140.dp).padding(horizontal = 8.dp),
@@ -657,6 +701,52 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NButton("▶  Continuar desde ${fmtTime(askAt)}", primary = true) { answer(false) }
                     NButton("Desde el principio") { answer(true) }
+                    if (req.episodes.isNotEmpty()) NButton("Otros capítulos") { epListOpen = true }
+                }
+            }
+        }
+        if (epListOpen && req.episodes.isNotEmpty()) {
+            val gold = Color(0xFFE8B04F)
+            val changes = Store.changes.intValue
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { epListOpen = false })
+                Column(
+                    Modifier.width(470.dp).fillMaxHeight().background(Col.Surface2).padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 22.dp),
+                ) {
+                    Text("Capítulos", color = Col.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    req.seriesName?.let {
+                        Text(it, color = Col.Sub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        req.episodes.forEachIndexed { i, ep ->
+                            val cur = i == req.episodeIndex
+                            val prog = remember(changes, ep.id) { Store.progress("EP:${ep.id}") }
+                            val frac = prog?.takeIf { it.duration > 0 }?.fraction ?: 0f
+                            val hs = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            val hov by hs.collectIsHoveredAsState()
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(if (cur) Color.White.copy(alpha = 0.14f) else if (hov) Color.White.copy(alpha = 0.07f) else Color.Transparent)
+                                    .hoverable(hs).clickable { playEpisode(i) }.pointerHoverIcon(PointerIcon.Hand)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("T${ep.season} E${ep.number}", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp))
+                                    Text(ep.title.ifBlank { "Episodio ${ep.number}" }, color = Col.Text, fontSize = 14.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    if (cur) Text("● Viendo", color = gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                                    else if (frac >= 0.95f) Text("Visto", color = Col.Sub, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp))
+                                }
+                                if (frac in 0.02f..0.95f) {
+                                    Box(Modifier.fillMaxWidth().padding(top = 7.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))) {
+                                        Box(Modifier.fillMaxWidth(frac).height(3.dp).clip(RoundedCornerShape(50)).background(gold))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
