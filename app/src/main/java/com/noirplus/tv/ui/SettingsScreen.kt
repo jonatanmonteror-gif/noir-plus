@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -634,7 +635,8 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(
-            Modifier.width(440.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1F)).padding(24.dp),
+            Modifier.width(440.dp).heightIn(max = 520.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1F))
+                .verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(if (cur == null) "Nuevo usuario" else "Editar usuario", color = Col.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

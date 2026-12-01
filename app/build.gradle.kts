@@ -15,8 +15,9 @@ android {
         minSdk = 21
         targetSdk = 35
         versionCode = buildNumber
-        // Versión a la vista: 2.0.0 desde la compilación 105 (2.0.1, 2.0.2…); el número interno sigue siendo versionCode
-        versionName = "2.0." + (buildNumber - 105).coerceAtLeast(0)
+        // Versión a la vista desde la compilación 105. El "patch" pasa a "minor" al llegar a 100:
+        // 2.0.99 -> 2.1.0 -> ... -> 2.1.99 -> 2.2.0. El número interno sigue siendo versionCode.
+        versionName = (buildNumber - 105).coerceAtLeast(0).let { "2.${it / 100}.${it % 100}" }
     }
 
     // Firma:

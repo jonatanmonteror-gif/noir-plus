@@ -8,8 +8,8 @@ plugins {
 
 // Versión: 1.0.<número de compilación de GitHub>
 val appVersion = "2.0." + (System.getenv("RUN_NUMBER") ?: "0")
-// Versión a la vista: 2.0.0 desde la compilación 58 (2.0.1, 2.0.2…); appVersion sigue siendo el número interno
-val displayVersion = "2.0." + ((System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 58) - 58).coerceAtLeast(0)
+// Versión a la vista desde la compilación 58. El "patch" pasa a "minor" al llegar a 100: 2.0.99 -> 2.1.0.
+val displayVersion = ((System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 58) - 58).coerceAtLeast(0).let { "2.${it / 100}.${it % 100}" }
 version = appVersion
 
 dependencies {

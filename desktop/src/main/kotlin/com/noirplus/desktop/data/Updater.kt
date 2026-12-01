@@ -29,7 +29,10 @@ object Updater {
     fun display(v: String): String {
         val n = v.substringAfterLast('.').toIntOrNull() ?: return v
         val head = v.substringBeforeLast('.', "")
-        return if (head.endsWith("2.0") && n >= 58) head + "." + (n - 58) else v
+        if (!head.endsWith("2.0") || n < 58) return v
+        // El "patch" pasa a "minor" al llegar a 100: 2.0.99 -> 2.1.0
+        val p = n - 58
+        return "2.${p / 100}.${p % 100}"
     }
 
     /** Historial de novedades de Windows (descarga directa de la versión fija "windows"). */

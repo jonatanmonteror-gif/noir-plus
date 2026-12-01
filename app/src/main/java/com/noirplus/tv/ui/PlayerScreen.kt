@@ -1098,7 +1098,9 @@ private fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(20_000)
-    val renderers = NoirRenderersFactory(ctx).setEnableDecoderFallback(true)
+    // setEnableAudioTrackPlaybackParams: en Android TV (API 23+) la velocidad la aplica la pista de
+    // audio del hardware; en algunas teles es la única forma de que el cambio de velocidad surta efecto.
+    val renderers = NoirRenderersFactory(ctx).setEnableDecoderFallback(true).setEnableAudioTrackPlaybackParams(true)
     val bandwidth = DefaultBandwidthMeter.Builder(ctx).setInitialBitrateEstimate(12_000_000L).build()
     // Reserva de vídeo: la normal o la que se haya puesto desde el panel para este aparato
     val lvl = runCatching { com.noirplus.tv.data.Repo.prefs.bufferLevel }.getOrDefault("normal")

@@ -29,8 +29,8 @@ val TvDims = Dims(tv = true, compact = false, edge = 48.dp, poster = 132.dp, wid
 val PhoneDims = Dims(tv = false, compact = true, edge = 16.dp, poster = 104.dp, wide = 190.dp, heroH = 300.dp, gap = 10.dp, bottomPad = 112.dp)
 val TabletDims = Dims(tv = false, compact = false, edge = 28.dp, poster = 118.dp, wide = 220.dp, heroH = 230.dp, gap = 12.dp, bottomPad = 48.dp)
 
-/** En TV todo se dibuja al 85 % (un 15 % más pequeño). */
-const val TV_SCALE = 0.85f
+/** En TV todo se dibuja al 80,75 % (0.85 × 0.95): la tele se veía demasiado grande. */
+const val TV_SCALE = 0.8075f
 
 val LocalDims = staticCompositionLocalOf { TvDims }
 
