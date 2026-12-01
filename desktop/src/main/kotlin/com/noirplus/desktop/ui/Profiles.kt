@@ -192,7 +192,8 @@ fun ProfilesSettings() {
                 }
             }
             if (!exists) {
-                val bases = remember(Store.changes.intValue) { Store.profiles().filter { p -> Store.withProfile(p.id) { Store.hasAccount } } }
+                // Solo perfiles con lista PROPIA (usuario/contraseña reales); no se puede basar en uno que ya comparte otra.
+                val bases = remember(Store.changes.intValue) { Store.profiles().filter { p -> p.listFrom == -1 && Store.withProfile(p.id) { Store.hasAccount } } }
                 Text("Lista", color = Col.Sub, fontSize = 12.sp)
                 Seg(listOf("Lista nueva" to "-1") + bases.map { it.name to it.id.toString() }, { listFrom.toString() }) { listFrom = it.toInt() }
                 Text(if (listFrom == -1) "Se añadirá una lista nueva (con el QR)." else "Compartirá la lista del perfil elegido, con su propio «Continuar viendo» y Mi lista.",

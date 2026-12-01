@@ -663,7 +663,8 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().focusRequester(nameFr), colors = fieldColors(),
                 )
                 if (cur == null) {
-                    val bases = remember(prefs.changes.intValue) { prefs.profiles().filter { p -> prefs.withProfile(p.id) { prefs.hasAccount() } } }
+                    // Solo perfiles con lista PROPIA (usuario/contraseña reales); no se puede basar en uno que ya comparte otra.
+                    val bases = remember(prefs.changes.intValue) { prefs.profiles().filter { p -> p.listFrom == -1 && prefs.withProfile(p.id) { prefs.hasAccount() } } }
                     Text("Lista", color = Col.Sub, fontSize = 12.sp)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Toggle("Lista nueva", listFrom == -1) { listFrom = -1 }

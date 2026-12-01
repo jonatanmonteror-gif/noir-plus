@@ -150,7 +150,7 @@ fun WhoIsWatching(onDone: () -> Unit) {
     fun pick(p: Prefs.Profile) {
         if (needsPinToSwitch(p)) pinFor = p else { switchProfile(p.id); onDone() }
     }
-    val size = if (d.compact) 104 else 128
+    val size = if (d.compact) 94 else 114
     // Ventana propia: así el mando de la tele no se escapa a lo de detrás
     androidx.compose.ui.window.Dialog(
         onDismissRequest = { if (pinFor != null) pinFor = null else onDone() },
@@ -164,14 +164,14 @@ fun WhoIsWatching(onDone: () -> Unit) {
             ))
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        Box(Modifier.align(Alignment.TopCenter).padding(top = if (d.compact) 56.dp else 40.dp)) { Logo(34) }
+        Box(Modifier.align(Alignment.TopCenter).padding(top = if (d.compact) 56.dp else 40.dp)) { Logo(28) }
         Column(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("¿Quién está viendo?", color = Col.Text, fontFamily = InterDisplay, fontSize = if (d.compact) 26.sp else 32.sp,
+            Text("¿Quién está viendo?", color = Col.Text, fontFamily = InterDisplay, fontSize = if (d.compact) 22.sp else 24.sp,
                 fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(if (d.compact) 36.dp else 48.dp))
+            Spacer(Modifier.height(if (d.compact) 26.dp else 32.dp))
             androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(if (d.compact) 22.dp else 36.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (d.compact) 18.dp else 28.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
                 maxItemsInEachRow = if (d.compact) 2 else 6,
             ) {
                 list.forEachIndexed { i, p ->
@@ -184,7 +184,7 @@ fun WhoIsWatching(onDone: () -> Unit) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                             ProfileAvatar(p, size, focused = focused && d.tv, current = current)
                             Spacer(Modifier.height(10.dp))
-                            Text(p.name, color = if (focused || current) Color.White else Col.Text.copy(alpha = 0.75f), fontSize = 15.sp,
+                            Text(p.name, color = if (focused || current) Color.White else Col.Text.copy(alpha = 0.75f), fontSize = 14.sp,
                                 fontWeight = if (focused || current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                             val hasList = remember(p.id, prefs.changes.intValue) { prefs.withProfile(p.id) { prefs.hasAccount() } }
@@ -194,8 +194,8 @@ fun WhoIsWatching(onDone: () -> Unit) {
                 }
             }
         }
-        Text("Cada perfil tiene su propia lista · se crean y editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 12.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (d.compact) 40.dp else 32.dp, start = 24.dp, end = 24.dp))
+        Text("Cada perfil tiene su propia lista · se crean y editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 11.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (d.compact) 34.dp else 26.dp, start = 24.dp, end = 24.dp))
     }
     pinFor?.let { target ->
         PinDialog("PIN para salir del perfil infantil", onCancel = { pinFor = null }) { pin ->
