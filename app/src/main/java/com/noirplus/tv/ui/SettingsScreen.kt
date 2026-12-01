@@ -205,11 +205,11 @@ fun SettingsContent() {
         // Dos columnas en la tele: categorías a la izquierda, sus opciones a la derecha.
         // En el móvil sigue siendo una lista que se desliza.
         val groups: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
-            "Usuarios" to {
-            Section("Usuarios", flat = !d.compact) {
+            "Perfiles" to {
+            Section("Perfiles", flat = !d.compact) {
                 Column {
                     if (prefs.isKids) {
-                        LinkRow("Cambiar de usuario", prefs.profile.name, key = "prof-switch") { ProfileGate.open.value = true }
+                        LinkRow("Cambiar de perfil", prefs.profile.name, key = "prof-switch") { ProfileGate.open.value = true }
                     } else {
                         prefs.profiles().forEach { p ->
                             val hasList = prefs.withProfile(p.id) { prefs.hasAccount() }
@@ -218,11 +218,11 @@ fun SettingsContent() {
                                 "Principal".takeIf { p.id == 0 },
                             ).joinToString(" · "), key = "prof-${p.id}") { profDialog = p.id }
                         }
-                        if (prefs.profileId == 0 && prefs.profiles().size < 6) LinkRow("Añadir usuario", key = "prof-add") { profDialog = -1 }
+                        if (prefs.profileId == 0 && prefs.profiles().size < 6) LinkRow("Añadir perfil", key = "prof-add") { profDialog = -1 }
                         if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { ProfileGate.open.value = true }
                     }
                 }
-                Note("Cada usuario tiene su propia lista (p. ej. una para ti y otra para tu padre) y su propio «Continuar viendo», Mi lista y valoraciones. Al abrir la app eliges con cuál entras. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Los usuarios se sincronizan con tus otros aparatos; la lista de cada uno se añade en cada aparato.")
+                Note("Cada perfil tiene su propia lista (p. ej. una para ti y otra para tu padre) y su propio «Continuar viendo», Mi lista y valoraciones. Al abrir la app eliges con cuál entras. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Los perfiles se sincronizan con tus otros aparatos; la lista de cada uno se añade en cada aparato.")
             }
             },
             if (!prefs.isKids) "Cuenta" to {
@@ -627,15 +627,16 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     var kids by remember { mutableStateOf(cur?.kids ?: false) }
     var avatar by remember { mutableStateOf(cur?.avatar ?: "") }
     var confirmDel by remember { mutableStateOf(false) }
+    var listFrom by remember { mutableStateOf(-1) }  // -1 = lista nueva; id de otro perfil = compartir su lista
     val nameFr = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); runCatching { nameFr.requestFocus() } }
     fun save() {
         if (cur == null) {
-            // Perfil nuevo: se crea, se entra en él y se abre el alta con QR para meter su lista.
-            prefs.addProfile(name, kids, avatar)
+            // Perfil nuevo: se crea y se entra en él. Lista nueva -> alta con QR; comparte la de otro -> a Inicio.
+            val newId = prefs.addProfile(name, kids, avatar, listFrom)
             onClose()
-            switchProfile(prefs.profiles().maxOf { it.id })
-            nav.reset(Screen.Setup)
+            switchProfile(newId)
+            nav.reset(if (listFrom >= 0) Screen.Main else Screen.Setup)
         } else {
             prefs.updateProfile(id, name, kids); if (avatar != cur.avatar) prefs.setAvatar(id, avatar)
             if (id == prefs.profileId) Memo.clear()
@@ -648,7 +649,7 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 .verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(if (cur == null) "Nuevo usuario" else "Editar usuario", color = Col.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (cur == null) "Nuevo perfil" else "Editar perfil", color = Col.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = name, onValueChange = { name = it.take(20) }, singleLine = true,
                 placeholder = { Text("Nombre (OK para escribir)", color = Col.Sub) },
@@ -669,8 +670,18 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                     }
                 }
             }
+            if (cur == null) {
+                val bases = remember(prefs.changes.intValue) { prefs.profiles().filter { p -> prefs.withProfile(p.id) { prefs.hasAccount() } } }
+                Text("Lista", color = Col.Sub, fontSize = 13.sp)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Toggle("Lista nueva", listFrom == -1) { listFrom = -1 }
+                    bases.forEach { b -> Toggle("Usar la de ${b.name}", listFrom == b.id) { listFrom = b.id } }
+                }
+                Text(if (listFrom == -1) "Se añadirá una lista nueva (con el QR)." else "Compartirá la lista del perfil elegido, con su propio «Continuar viendo» y Mi lista.",
+                    color = Col.Sub, fontSize = 12.sp)
+            }
             if (id != 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Usuario infantil", color = Col.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("Perfil infantil", color = Col.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Toggle("Sí", kids) { kids = true }
                 Spacer(Modifier.width(8.dp))
                 Toggle("No", !kids) { kids = false }
@@ -678,7 +689,7 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
             if (kids && id != 0) Text("Sin Adultos, sin carpetas con PIN y sin +18.", color = Col.Sub, fontSize = 12.sp)
             if (cur != null) {
                 val hasList = prefs.withProfile(id) { prefs.hasAccount() }
-                Text(if (hasList) "Lista: configurada en este aparato." else "Este usuario aún no tiene lista en este aparato.",
+                Text(if (hasList) "Lista: configurada en este aparato." else "Este perfil aún no tiene lista en este aparato.",
                     color = if (hasList) Col.Sub else Color(0xFFE8B04F), fontSize = 13.sp)
             }
             if (confirmDel) {
@@ -695,13 +706,13 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 if (cur != null && (id != prefs.profileId || id != 0)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (id != prefs.profileId) {
                         val hasList = prefs.withProfile(id) { prefs.hasAccount() }
-                        DialogButton(if (hasList) "Entrar como este usuario" else "Añadir su lista", modifier = Modifier.weight(1f)) {
+                        DialogButton(if (hasList) "Entrar como este perfil" else "Añadir su lista", modifier = Modifier.weight(1f)) {
                             switchProfile(id); onClose()
                             // Si el usuario aún no tiene lista, lleva a la pantalla de alta para meter sus datos.
                             nav.reset(if (prefs.hasAccount()) Screen.Main else Screen.Setup)
                         }
                     }
-                    if (id != 0 && prefs.profileId == 0) DialogButton("Borrar usuario", modifier = Modifier.weight(1f)) { confirmDel = true }
+                    if (id != 0 && prefs.profileId == 0) DialogButton("Borrar perfil", modifier = Modifier.weight(1f)) { confirmDel = true }
                 }
             }
         }

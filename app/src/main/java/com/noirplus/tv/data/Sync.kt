@@ -87,7 +87,7 @@ object Sync {
                 fun add(k: String, v: Any) { m[k] = Pair(JSONObject().put("v", v), null) }
                 // Perfiles: uno por clave, para que crear uno en la tele y otro en el móvil no se pisen
                 prefs.profiles().forEach { p ->
-                    m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) prefs.name else p.name).put("kids", p.kids).put("avatar", p.avatar), null)
+                    m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) prefs.name else p.name).put("kids", p.kids).put("avatar", p.avatar).put("listFrom", p.listFrom), null)
                 }
                 if (section("settings")) {
                     if (prefs.has("defaultSort")) add("sort", prefs.str("defaultSort"))
@@ -119,7 +119,7 @@ object Sync {
                         }
                         prefs.replaceProfiles(profs.mapNotNull { (k, o) ->
                             val id = k.removePrefix("prof:").toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
-                            Prefs.Profile(id, o.optString("name").ifBlank { "Perfil" }, o.optBoolean("kids"), o.optString("avatar"))
+                            Prefs.Profile(id, o.optString("name").ifBlank { "Perfil" }, o.optBoolean("kids"), o.optString("avatar"), o.optInt("listFrom", -1))
                         })
                     }
                     val raw = JSONObject()

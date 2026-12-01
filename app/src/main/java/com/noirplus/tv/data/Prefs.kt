@@ -103,12 +103,12 @@ class Prefs(ctx: Context) {
         get() = if (sp.contains("ratingsVisible")) sp.getBoolean("ratingsVisible", true) else !isTv
         set(v) { sp.edit().putBoolean("ratingsVisible", v).apply(); bump() }
 
-    // Credenciales por usuario: cada perfil tiene su propia lista (el principal usa las claves de siempre)
-    val type: String get() = s(pk("type"))
-    val server: String get() = s(pk("server"))
-    val user: String get() = s(pk("user"))
-    val pass: String get() = s(pk("pass"))
-    val m3u: String get() = s(pk("m3u"))
+    // Credenciales por perfil: cada perfil tiene su propia lista, salvo que comparta la de otro (ck).
+    val type: String get() = s(ck("type"))
+    val server: String get() = s(ck("server"))
+    val user: String get() = s(ck("user"))
+    val pass: String get() = s(ck("pass"))
+    val m3u: String get() = s(ck("m3u"))
 
     /** Reserva de vídeo del reproductor (la pone el panel): "normal", "grande" o "max". */
     var bufferLevel: String
@@ -152,17 +152,18 @@ class Prefs(ctx: Context) {
 
     // ---------- Perfiles (cada uno con su «Continuar viendo», Mi lista y valoraciones) ----------
     /** [avatar]: nombre de la imagen de perfil (vacío = la inicial). */
-    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "")
+    // listFrom = id del perfil cuya lista usa este perfil (comparte credenciales). -1 = lista propia.
+    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "", val listFrom: Int = -1)
 
     private fun extraProfiles(): List<Profile> = runCatching {
         val a = JSONArray(sp.getString("profiles", "[]") ?: "[]")
-        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar")) } }
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar"), it.optInt("listFrom", -1)) } }
             .filter { it.id > 0 }
     }.getOrDefault(emptyList())
 
     private fun writeProfiles(list: List<Profile>) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar)) }
+        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar).put("listFrom", it.listFrom)) }
         sp.edit().putString("profiles", a.toString()).apply(); bump()
     }
 
@@ -190,6 +191,16 @@ class Prefs(ctx: Context) {
     /** Clave de los datos propios de cada perfil (el principal usa las de siempre, sin migrar nada). */
     private fun pk(k: String): String = (pkOverride ?: profileId).let { if (it == 0) k else "p${it}_$k" }
 
+    /** Perfil cuya LISTA (credenciales) usa el perfil actual: el suyo propio, o el de otro si comparte lista. */
+    private fun credId(): Int {
+        val id = pkOverride ?: profileId
+        if (id == 0) return 0
+        val lf = extraProfiles().firstOrNull { it.id == id }?.listFrom ?: -1
+        return if (lf >= 0) lf else id
+    }
+    /** Clave de las CREDENCIALES/lista (se comparten si el perfil usa la lista de otro). */
+    private fun ck(k: String): String = credId().let { if (it == 0) k else "p${it}_$k" }
+
     /** Para la sincronización: leer o escribir los datos de otro perfil sin cambiar el que está en uso. */
     private var pkOverride: Int? = null
     fun <T> withProfile(id: Int, block: () -> T): T {
@@ -207,12 +218,12 @@ class Prefs(ctx: Context) {
         writeProfiles(keep)
     }
 
-    fun addProfile(name: String, kids: Boolean, avatar: String = ""): Int {
+    fun addProfile(name: String, kids: Boolean, avatar: String = "", listFrom: Int = -1): Int {
         val list = extraProfiles()
         // Número al azar: así dos aparatos que crean perfiles a la vez no chocan al sincronizar
         var id: Int
         do { id = kotlin.random.Random.nextInt(1000, 1_000_000_000) } while (list.any { it.id == id })
-        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil" }.take(20), kids, avatar))
+        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil" }.take(20), kids, avatar, listFrom))
         Sync.request()
         return id
     }
@@ -361,11 +372,11 @@ class Prefs(ctx: Context) {
     }
 
     /** Servidor con el que se identifica la cuenta para sincronizar (el de entrada, aunque luego se cambie de servidor). */
-    val syncServer: String get() = s(pk("syncServer")).ifBlank { server }
+    val syncServer: String get() = s(ck("syncServer")).ifBlank { server }
 
     /** Otros servidores del proveedor (vienen del panel): si el actual deja de ir, se prueban por orden. */
     var servers: List<String>
-        get() = s(pk("servers")).split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        get() = s(ck("servers")).split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         set(v) { sp.edit().putString(pk("servers"), v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")).apply() }
 
     /** Cambia al servidor [server] sin tocar la cuenta ni la sincronización. */

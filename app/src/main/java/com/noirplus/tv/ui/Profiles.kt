@@ -67,7 +67,7 @@ fun switchProfile(id: Int) {
     if (p.profileId == id) return
     p.profileId = id
     Memo.clear()
-    // Cada usuario tiene su propia lista: se reconstruye la fuente con la de este usuario
+    // Cada perfil tiene su propia lista: se reconstruye la fuente con la de este usuario
     Repo.rebuild()
 }
 
@@ -194,7 +194,7 @@ fun WhoIsWatching(onDone: () -> Unit) {
                 }
             }
         }
-        Text("Cada usuario tiene su propia lista · se crean y editan en Ajustes → Usuarios", color = Col.Sub, fontSize = 12.sp, textAlign = TextAlign.Center,
+        Text("Cada perfil tiene su propia lista · se crean y editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 12.sp, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (d.compact) 40.dp else 32.dp, start = 24.dp, end = 24.dp))
     }
     pinFor?.let { target ->
