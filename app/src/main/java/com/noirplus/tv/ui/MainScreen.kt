@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -99,6 +100,10 @@ private fun BigScreenMain() {
         if (d.tv) delay(180)
         shown = tab
     }
+    // Si se desactiva «Programación» estando en esa pestaña, se vuelve a Inicio.
+    LaunchedEffect(Repo.prefs.changes.intValue) {
+        if (tab == Tab.GUIDE && !Repo.prefs.guideEnabled) tab = Tab.HOME
+    }
     LaunchedEffect(Unit) {
         if (!d.tv) return@LaunchedEffect
         delay(if (mem.restore) 700 else 120)
@@ -126,13 +131,21 @@ private fun BigScreenMain() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 // Orden de las pestañas de texto (Buscar y Ajustes van a la derecha del todo, como iconos)
-                listOf(Tab.HOME, Tab.LIVE, Tab.MYLIST, Tab.SERIES, Tab.MOVIES, Tab.UPCOMING, Tab.GUIDE).forEach { t ->
+                // «Programación» solo si está activada en Ajustes (de serie, desactivada).
+                val guideOn = Repo.prefs.run { changes.intValue; guideEnabled }
+                listOfNotNull(Tab.HOME, Tab.LIVE, Tab.MYLIST, Tab.SERIES, Tab.MOVIES, Tab.UPCOMING, Tab.GUIDE.takeIf { guideOn }).forEach { t ->
                     TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onClick = { tab = t }, onFocused = { onTab(t) })
                 }
             }
             Spacer(Modifier.weight(1f))
-            // A la derecha del todo: primero la lupa (Buscar), luego la rueda (Ajustes)
+            // A la derecha del todo: cambiar de perfil (si hay varios), la lupa (Buscar) y la rueda (Ajustes)
+            val multiProfile = Repo.prefs.run { changes.intValue; profiles().size > 1 }
+            val profileFr = remember { FocusRequester() }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (multiProfile) {
+                    TabIcon(Icons.Filled.Person, "Cambiar de perfil", selected = false, requester = profileFr,
+                        onClick = { ProfileGate.open.value = true }, onFocused = {})
+                }
                 TabIcon(Icons.Filled.Search, "Buscar", selected = tab == Tab.SEARCH, requester = requesters.getValue(Tab.SEARCH),
                     onClick = { tab = Tab.SEARCH }, onFocused = { onTab(Tab.SEARCH) })
                 TabIcon(Icons.Filled.Settings, "Ajustes", selected = tab == Tab.SETTINGS, requester = requesters.getValue(Tab.SETTINGS),
@@ -235,7 +248,8 @@ private fun PhoneMain() {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = d.edge, end = d.edge, top = 12.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(22.dp),
                 ) {
-                    Filter.entries.forEach { f -> FilterTab(f.label, selected = f == filter) { filterName = f.name } }
+                    val guideOn = Repo.prefs.run { changes.intValue; guideEnabled }
+                    Filter.entries.filter { it != Filter.GUIDE || guideOn }.forEach { f -> FilterTab(f.label, selected = f == filter) { filterName = f.name } }
                 }
             } else {
                 Text(

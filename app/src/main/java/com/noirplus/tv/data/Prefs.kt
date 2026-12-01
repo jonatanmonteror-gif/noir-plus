@@ -286,6 +286,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("autoNext", true)
         set(v) { sp.edit().putBoolean("autoNext", v).apply(); bump() }
 
+    /** Pestaña «Programación» (guía de TV): desactivada de serie, se activa desde Ajustes. */
+    var guideEnabled: Boolean
+        get() = sp.getBoolean("guideEnabled", false)
+        set(v) { sp.edit().putBoolean("guideEnabled", v).apply(); bump() }
+
     /** Columnas en las cuadrículas del móvil (2 o 3). */
     /** Orden con el que se abren las carpetas ("Ver todo", "Todas"). Por defecto, lo más reciente primero. */
     var defaultSort: com.noirplus.tv.ui.SortMode

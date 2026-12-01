@@ -1103,10 +1103,14 @@ private fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(20_000)
-    // setEnableAudioTrackPlaybackParams: en Android TV (API 23+) la velocidad la aplica la pista de
-    // audio del hardware; en algunas teles es la única forma de que el cambio de velocidad surta efecto.
-    val renderers = NoirRenderersFactory(ctx).setEnableDecoderFallback(true).setEnableAudioTrackPlaybackParams(true)
-    val bandwidth = DefaultBandwidthMeter.Builder(ctx).setInitialBitrateEstimate(12_000_000L).build()
+    // setEnableAudioTrackPlaybackParams aplica la velocidad por la pista de audio del hardware. En la tele
+    // (Fire TV y similares) esa ruta da problemas de audio/arranque y la velocidad ya está desactivada,
+    // así que solo se activa en móvil/tablet, donde sí se usa el cambio de velocidad.
+    val onTv = isTvDevice(ctx)
+    val renderers = NoirRenderersFactory(ctx).setEnableDecoderFallback(true).setEnableAudioTrackPlaybackParams(!onTv)
+    // En la tele (Fire Stick) arrancar suponiendo una conexión muy alta elige una versión que el aparato
+    // no mueve bien: se parte de una estimación más prudente para que enganche antes y corte menos.
+    val bandwidth = DefaultBandwidthMeter.Builder(ctx).setInitialBitrateEstimate(if (onTv) 6_000_000L else 12_000_000L).build()
     // Reserva de vídeo: la normal o la que se haya puesto desde el panel para este aparato
     val lvl = runCatching { com.noirplus.tv.data.Repo.prefs.bufferLevel }.getOrDefault("normal")
     val load = DefaultLoadControl.Builder()

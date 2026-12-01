@@ -218,7 +218,7 @@ fun SettingsContent() {
                                 "Principal".takeIf { p.id == 0 },
                             ).joinToString(" · "), key = "prof-${p.id}") { profDialog = p.id }
                         }
-                        if (prefs.profileId == 0 && prefs.profiles().size < 6) LinkRow("Añadir perfil", key = "prof-add") { profDialog = -1 }
+                        if (prefs.profileId == 0 && prefs.profiles().size < 4) LinkRow("Añadir perfil", key = "prof-add") { profDialog = -1 }
                         if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { ProfileGate.open.value = true }
                     }
                 }
@@ -296,6 +296,8 @@ fun SettingsContent() {
                 ChoiceRow("Fondo", listOf("Sombra", "Caja semitransparente"), prefs.subBg, "sb") { prefs.subBg = it }
             }
             Section("Episodios y canales") {
+                ChoiceRow("Pestaña «Programación»", listOf("Sí", "No"), if (prefs.guideEnabled) 0 else 1, "gde",
+                    note = "La guía de TV. Desactivada de serie; actívala si la quieres ver.") { prefs.guideEnabled = it == 0 }
                 ChoiceRow("Siguiente episodio automático", listOf("Sí", "No"), if (prefs.autoNext) 0 else 1, "an") { prefs.autoNext = it == 0 }
                 ChoiceRow("Formato de canales", listOf("HLS", "TS"), if (prefs.liveFormat == "ts") 1 else 0, "lf",
                     note = "Si un canal no arranca, prueba el otro.") { prefs.liveFormat = if (it == 1) "ts" else "m3u8" }
