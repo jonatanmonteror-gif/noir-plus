@@ -576,5 +576,39 @@
       "total_tokens": 1512,
       "cost": 0.03594
     }
+  },
+  {
+    "timestamp": "2026-12-01T16:29:13.054510+00:00",
+    "model": "google/gemini-nano-banana-2.1",
+    "provider": "openrouter",
+    "mode": "direct",
+    "aspect_ratio": "1:1",
+    "image_size": "1K",
+    "output_file": "/tmp/avfix/alien.png",
+    "size_bytes": 690984,
+    "elapsed_seconds": 8.1,
+    "token_usage": {
+      "prompt_tokens": 110,
+      "completion_tokens": 1493,
+      "total_tokens": 1603,
+      "cost": 0.0365625
+    }
+  },
+  {
+    "timestamp": "2026-12-01T16:30:16.739189+00:00",
+    "model": "google/gemini-nano-banana-2.1",
+    "provider": "openrouter",
+    "mode": "direct",
+    "aspect_ratio": "1:1",
+    "image_size": "1K",
+    "output_file": "/tmp/avfix/monstruo.png",
+    "size_bytes": 1019769,
+    "elapsed_seconds": 8.4,
+    "token_usage": {
+      "prompt_tokens": 107,
+      "completion_tokens": 1459,
+      "total_tokens": 1566,
+      "cost": 0.036303
+    }
   }
 ]
