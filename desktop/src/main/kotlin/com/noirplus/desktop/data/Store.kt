@@ -261,9 +261,10 @@ object Store {
 
     /** La lista de perfiles tal cual llega de otro aparato (la sincronización). */
     fun replaceProfiles(list: List<Profile>) {
-        val keep = list.filter { it.id > 0 }
-        extraProfiles().filter { p -> keep.none { it.id == p.id } }.forEach { p -> o.remove("p${p.id}_favs"); o.remove("p${p.id}_history") }
-        writeProfiles(keep)
+        // La sincronización NO borra perfiles locales que no traiga (evita perder un perfil al cambiar de cuenta/perfil).
+        val incoming = list.filter { it.id > 0 }
+        val localOnly = extraProfiles().filter { p -> incoming.none { it.id == p.id } }
+        writeProfiles(incoming + localOnly)
     }
 
     fun addProfile(name: String, kids: Boolean, avatar: String = "", listFrom: Int = -1): Int {

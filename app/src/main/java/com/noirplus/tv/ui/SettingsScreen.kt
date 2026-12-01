@@ -644,75 +644,86 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
         }
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
-        Column(
-            Modifier.width(440.dp).heightIn(max = 520.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1F))
-                .verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        Row(
+            Modifier.width(660.dp).heightIn(max = 470.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1F)).padding(22.dp),
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            Text(if (cur == null) "Nuevo perfil" else "Editar perfil", color = Col.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(
-                value = name, onValueChange = { name = it.take(20) }, singleLine = true,
-                placeholder = { Text("Nombre (OK para escribir)", color = Col.Sub) },
-                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words,
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { }),
-                modifier = Modifier.fillMaxWidth().focusRequester(nameFr), colors = fieldColors(),
-            )
-            Text("Imagen", color = Col.Sub, fontSize = 13.sp)
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            // Columna izquierda: nombre, lista, infantil y acciones.
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                (listOf("") + AVATARS.map { it.first }).forEach { a ->
-                    Focusable(Modifier, shape = RoundedCornerShape(14.dp), focusScale = 1.08f, onClick = { avatar = a }) { focused ->
-                        AvatarTile(a, name.ifBlank { cur?.name ?: "?" }, if (cur?.id != null) cur.id else 7, 52,
-                            Modifier.border(if (focused || a == avatar) 3.dp else 0.dp,
-                                if (focused) Color.White else if (a == avatar) Color(0xFF4F9DE8) else Color.Transparent, RoundedCornerShape(12.dp)))
+                Text(if (cur == null) "Nuevo perfil" else "Editar perfil", color = Col.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it.take(20) }, singleLine = true,
+                    placeholder = { Text("Nombre (OK para escribir)", color = Col.Sub) },
+                    keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(nameFr), colors = fieldColors(),
+                )
+                if (cur == null) {
+                    val bases = remember(prefs.changes.intValue) { prefs.profiles().filter { p -> prefs.withProfile(p.id) { prefs.hasAccount() } } }
+                    Text("Lista", color = Col.Sub, fontSize = 12.sp)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Toggle("Lista nueva", listFrom == -1) { listFrom = -1 }
+                        bases.forEach { b -> Toggle("Usar la de ${b.name}", listFrom == b.id) { listFrom = b.id } }
+                    }
+                    Text(if (listFrom == -1) "Se añadirá una lista nueva (con el QR)." else "Comparte la lista del perfil elegido, con su propio «Continuar viendo» y Mi lista.",
+                        color = Col.Sub, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+                if (id != 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Perfil infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Toggle("Sí", kids) { kids = true }
+                    Spacer(Modifier.width(8.dp))
+                    Toggle("No", !kids) { kids = false }
+                }
+                if (kids && id != 0) Text("Sin Adultos, sin carpetas con PIN y sin +18.", color = Col.Sub, fontSize = 11.sp)
+                if (cur != null) {
+                    val hasList = prefs.withProfile(id) { prefs.hasAccount() }
+                    Text(if (hasList) "Lista: configurada en este aparato." else "Este perfil aún no tiene lista en este aparato.",
+                        color = if (hasList) Col.Sub else Color(0xFFE8B04F), fontSize = 12.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                if (confirmDel) {
+                    Text("Se borrarán su lista, su «Continuar viendo», Mi lista y valoraciones en este aparato. No se puede deshacer.", color = Col.Sub, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DialogButton("Borrar", primary = true, modifier = Modifier.weight(1f)) { prefs.deleteProfile(id); Memo.clear(); Repo.rebuild(); onClose() }
+                        DialogButton("Cancelar", modifier = Modifier.weight(1f)) { confirmDel = false }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DialogButton("Guardar", modifier = Modifier.weight(1f)) { save() }
+                        DialogButton("Cancelar", modifier = Modifier.weight(1f)) { onClose() }
+                    }
+                    if (cur != null && (id != prefs.profileId || id != 0)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (id != prefs.profileId) {
+                            val hasList = prefs.withProfile(id) { prefs.hasAccount() }
+                            DialogButton(if (hasList) "Entrar como este perfil" else "Añadir su lista", modifier = Modifier.weight(1f)) {
+                                switchProfile(id); onClose()
+                                nav.reset(if (prefs.hasAccount()) Screen.Main else Screen.Setup)
+                            }
+                        }
+                        if (id != 0 && prefs.profileId == 0) DialogButton("Borrar perfil", modifier = Modifier.weight(1f)) { confirmDel = true }
                     }
                 }
             }
-            if (cur == null) {
-                val bases = remember(prefs.changes.intValue) { prefs.profiles().filter { p -> prefs.withProfile(p.id) { prefs.hasAccount() } } }
-                Text("Lista", color = Col.Sub, fontSize = 13.sp)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Toggle("Lista nueva", listFrom == -1) { listFrom = -1 }
-                    bases.forEach { b -> Toggle("Usar la de ${b.name}", listFrom == b.id) { listFrom = b.id } }
-                }
-                Text(if (listFrom == -1) "Se añadirá una lista nueva (con el QR)." else "Compartirá la lista del perfil elegido, con su propio «Continuar viendo» y Mi lista.",
-                    color = Col.Sub, fontSize = 12.sp)
-            }
-            if (id != 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Perfil infantil", color = Col.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Toggle("Sí", kids) { kids = true }
-                Spacer(Modifier.width(8.dp))
-                Toggle("No", !kids) { kids = false }
-            }
-            if (kids && id != 0) Text("Sin Adultos, sin carpetas con PIN y sin +18.", color = Col.Sub, fontSize = 12.sp)
-            if (cur != null) {
-                val hasList = prefs.withProfile(id) { prefs.hasAccount() }
-                Text(if (hasList) "Lista: configurada en este aparato." else "Este perfil aún no tiene lista en este aparato.",
-                    color = if (hasList) Col.Sub else Color(0xFFE8B04F), fontSize = 13.sp)
-            }
-            if (confirmDel) {
-                Text("Se borrarán su lista, su «Continuar viendo», Mi lista y valoraciones en este aparato. No se puede deshacer.", color = Col.Sub, fontSize = 13.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialogButton("Borrar", primary = true, modifier = Modifier.weight(1f)) { prefs.deleteProfile(id); Memo.clear(); Repo.rebuild(); onClose() }
-                    DialogButton("Cancelar", modifier = Modifier.weight(1f)) { confirmDel = false }
-                }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialogButton("Guardar", modifier = Modifier.weight(1f)) { save() }
-                    DialogButton("Cancelar", modifier = Modifier.weight(1f)) { onClose() }
-                }
-                if (cur != null && (id != prefs.profileId || id != 0)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (id != prefs.profileId) {
-                        val hasList = prefs.withProfile(id) { prefs.hasAccount() }
-                        DialogButton(if (hasList) "Entrar como este perfil" else "Añadir su lista", modifier = Modifier.weight(1f)) {
-                            switchProfile(id); onClose()
-                            // Si el usuario aún no tiene lista, lleva a la pantalla de alta para meter sus datos.
-                            nav.reset(if (prefs.hasAccount()) Screen.Main else Screen.Setup)
+            // Columna derecha: elección de imagen (las cajas que ya gustan).
+            Column(
+                Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Imagen", color = Col.Sub, fontSize = 12.sp)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    (listOf("") + AVATARS.map { it.first }).forEach { a ->
+                        Focusable(Modifier, shape = RoundedCornerShape(14.dp), focusScale = 1.08f, onClick = { avatar = a }) { focused ->
+                            AvatarTile(a, name.ifBlank { cur?.name ?: "?" }, if (cur?.id != null) cur.id else 7, 52,
+                                Modifier.border(if (focused || a == avatar) 3.dp else 0.dp,
+                                    if (focused) Color.White else if (a == avatar) Color(0xFF4F9DE8) else Color.Transparent, RoundedCornerShape(12.dp)))
                         }
                     }
-                    if (id != 0 && prefs.profileId == 0) DialogButton("Borrar perfil", modifier = Modifier.weight(1f)) { confirmDel = true }
                 }
             }
         }

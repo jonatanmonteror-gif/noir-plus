@@ -67,7 +67,11 @@ import kotlinx.coroutines.withContext
 suspend fun connectAccount(name: String, mode: String, server: String, user: String, pass: String, m3u: String): String? {
     val prefs = Repo.prefs
     return try {
-        if (name.isNotBlank()) prefs.name = name
+        // El nombre se aplica al perfil en uso: el principal usa prefs.name; un perfil secundario se renombra.
+        if (name.isNotBlank()) {
+            if (prefs.profileId == 0) prefs.name = name
+            else prefs.updateProfile(prefs.profileId, name, prefs.profile.kids)
+        }
         if (mode == "xtream") {
             require(server.isNotBlank() && user.isNotBlank() && pass.isNotBlank()) { "Rellena servidor, usuario y contraseña" }
             val ok = xtreamLoginAuto(server, user.trim(), pass.trim())
@@ -112,7 +116,8 @@ fun SetupScreen() {
     val nav = LocalNav.current
     val d = LocalDims.current
     val scope = rememberCoroutineScope()
-    var name by rememberSaveable { mutableStateOf(prefs.name) }
+    // El principal usa su nombre (vacío en el primer arranque); un perfil secundario, el nombre con el que se creó.
+    var name by rememberSaveable { mutableStateOf(if (prefs.profileId == 0) prefs.name else prefs.profile.name) }
     var mode by rememberSaveable { mutableStateOf(if (prefs.type == "m3u") "m3u" else "xtream") }
     var server by rememberSaveable { mutableStateOf(prefs.server) }
     var user by rememberSaveable { mutableStateOf(prefs.user) }
