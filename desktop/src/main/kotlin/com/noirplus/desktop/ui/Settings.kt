@@ -54,7 +54,7 @@ fun SettingsScreen() {
         }
 
         if (com.noirplus.desktop.data.DeviceGate.admin.value) Card("Desarrollador · Aparatos") { DevicesAdmin() }
-        Card("Perfiles") { ProfilesSettings() }
+        Card("Usuarios") { ProfilesSettings() }
         Card("Cuenta") {
             Row2("Tipo", if (Store.type == "xtream") "Xtream Codes" else "Lista M3U")
             // La dirección del servidor solo la ven los aparatos de desarrollador
@@ -254,10 +254,10 @@ fun Seg(options: List<Pair<String, String>>, selectedOf: () -> String, onSelect:
 
 /** Pestañas de Ajustes y qué recuadros van en cada una (se recuerda la última abierta). */
 object SettingsTabs {
-    val all = listOf("Cuenta", "Perfiles", "Reproductor", "Contenido", "Sincronización", "Desarrollador")
+    val all = listOf("Cuenta", "Usuarios", "Reproductor", "Contenido", "Sincronización", "Desarrollador")
     val current = mutableStateOf("Cuenta")
     fun groupOf(title: String): String = when (title) {
-        "Perfiles" -> "Perfiles"
+        "Usuarios" -> "Usuarios"
         "Sincronización" -> "Sincronización"
         "Reproducción", "Subtítulos", "Pantalla" -> "Reproductor"
         "Valoraciones", "Al abrir Películas y Series", "Próximos estrenos", "Plataformas" -> "Contenido"

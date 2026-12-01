@@ -59,13 +59,15 @@ object Store {
     }
 
     private fun s(k: String) = o.optString(k, "")
+    // Credenciales por usuario: cada perfil tiene su propia lista (el principal usa las claves de siempre)
+    private fun sp(k: String) = o.optString(pk(k), "")
 
-    // ---------- Cuenta ----------
-    val type: String get() = s("type")
-    val server: String get() = s("server")
-    val user: String get() = s("user")
-    val pass: String get() = s("pass")
-    val m3u: String get() = s("m3u")
+    // ---------- Cuenta (por usuario) ----------
+    val type: String get() = sp("type")
+    val server: String get() = sp("server")
+    val user: String get() = sp("user")
+    val pass: String get() = sp("pass")
+    val m3u: String get() = sp("m3u")
     val hasAccount: Boolean get() = type == "xtream" || (type == "m3u" && m3u.isNotBlank())
     /** Ya se metió el código de acceso en este PC (si ya había cuenta, cuenta como dentro). */
     var accessOk: Boolean
@@ -74,28 +76,28 @@ object Store {
 
     fun saveXtream(server: String, user: String, pass: String) {
         // La sincronización va con el servidor con el que se entró: si luego se cambia solo de servidor, no se pierde nada
-        val keepSync = user == this.user && type == "xtream" && s("syncServer").isNotBlank()
-        o.put("type", "xtream").put("server", server).put("user", user).put("pass", pass)
-        if (!keepSync) o.put("syncServer", server)
+        val keepSync = user == this.user && type == "xtream" && sp("syncServer").isNotBlank()
+        o.put(pk("type"), "xtream").put(pk("server"), server).put(pk("user"), user).put(pk("pass"), pass)
+        if (!keepSync) o.put(pk("syncServer"), server)
         save()
     }
 
     /** Servidor con el que se identifica la cuenta para sincronizar (el de entrada, aunque luego se cambie de servidor). */
-    val syncServer: String get() = s("syncServer").ifBlank { server }
+    val syncServer: String get() = sp("syncServer").ifBlank { server }
 
     /** Otros servidores del proveedor (vienen del panel): si el actual deja de ir, se prueban por orden. */
     var servers: List<String>
-        get() = s("servers").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-        set(v) { o.put("servers", v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")); save() }
+        get() = sp("servers").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) { o.put(pk("servers"), v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")); save() }
 
     /** Cambia al servidor [server] sin tocar la cuenta ni la sincronización. */
     fun switchServer(server: String) {
-        if (s("syncServer").isBlank()) o.put("syncServer", this.server)
-        o.put("server", server); save()
+        if (sp("syncServer").isBlank()) o.put(pk("syncServer"), this.server)
+        o.put(pk("server"), server); save()
     }
-    fun saveM3u(url: String) { o.put("type", "m3u").put("m3u", url); save() }
+    fun saveM3u(url: String) { o.put(pk("type"), "m3u").put(pk("m3u"), url); save() }
     fun logout() {
-        listOf("type", "server", "syncServer", "user", "pass", "m3u", "favs", "history", "syncState").forEach { o.remove(it) }; save()
+        listOf("type", "server", "syncServer", "user", "pass", "m3u", "servers", "favs", "history", "syncState").forEach { o.remove(pk(it)) }; save()
     }
 
     var name: String
@@ -271,7 +273,8 @@ object Store {
     fun deleteProfile(id: Int) {
         if (id == 0) return
         if (profileId == id) o.put("profile", 0)
-        o.remove("p${id}_favs"); o.remove("p${id}_history")
+        // Se borra también la lista propia del usuario y sus datos
+        listOf("favs", "history", "type", "server", "syncServer", "user", "pass", "m3u", "servers", "syncState").forEach { o.remove("p${id}_$it") }
         writeProfiles(extraProfiles().filter { it.id != id })
         Sync.request()
     }

@@ -43,6 +43,8 @@ fun avatarColor(id: Int): Color = AVATAR[id.mod(AVATAR.size)]
 fun switchProfile(id: Int) {
     if (Store.profileId == id) return
     Store.profileId = id
+    // Cada usuario tiene su propia lista: se reconstruye la fuente con la de este usuario
+    Repo.rebuild()
     Repo.dataVersion.intValue++
 }
 
@@ -118,11 +120,13 @@ fun WhoIsWatching(onDone: () -> Unit) {
                         Text(p.name, color = if (hovered || current) Color.White else Col.Text.copy(alpha = 0.75f), fontSize = 16.sp,
                             fontWeight = if (hovered || current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        val hasList = remember(p.id) { Store.withProfile(p.id) { Store.hasAccount } }
+                        if (!hasList) Text("Añadir lista", color = Color(0xFFE8B04F), fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                     }
                 }
             }
         }
-        Text("Los perfiles se crean y se editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 13.sp,
+        Text("Cada usuario tiene su propia lista · se crean y editan en Ajustes → Usuarios", color = Col.Sub, fontSize = 13.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp))
     }
 }
@@ -140,7 +144,7 @@ fun ProfilesSettings() {
         val p = Store.profiles().firstOrNull { it.id == id }
         editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; avatar = p?.avatar ?: ""; confirmDel = false
     }
-    Text("Cada perfil tiene su propio «Continuar viendo» y Mi lista. El infantil no ve la temática Adultos ni las carpetas +18. Los perfiles se sincronizan con tus otros aparatos.",
+    Text("Cada usuario tiene su propia lista (p. ej. una para ti y otra para tu padre) y su propio «Continuar viendo» y Mi lista. Al abrir la app eliges con cuál entras. El infantil no ve la temática Adultos ni las carpetas +18. Los usuarios se sincronizan con tus otros aparatos; la lista de cada uno se añade en cada aparato.",
         color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Store.profiles().forEach { p ->
@@ -152,7 +156,9 @@ fun ProfilesSettings() {
             ) {
                 ProfileAvatar(p, 76, hovered || editing == p.id, p.id == Store.profileId)
                 Text(p.name, color = Col.Text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                Text(if (p.id == Store.profileId) "En uso" else if (p.id == 0) "Principal" else "", color = Col.Sub, fontSize = 11.sp)
+                val hasList = remember(p.id, Store.changes.intValue) { Store.withProfile(p.id) { Store.hasAccount } }
+                Text(when { p.id == Store.profileId -> "En uso"; !hasList -> "Sin lista"; p.id == 0 -> "Principal"; else -> "" },
+                    color = if (!hasList && p.id != Store.profileId) Color(0xFFE8B04F) else Col.Sub, fontSize = 11.sp)
             }
         }
         if (Store.profiles().size < 6) {
@@ -169,7 +175,7 @@ fun ProfilesSettings() {
     editing?.let { id ->
         val exists = id >= 0
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Col.Surface2).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (exists) "Editar perfil" else "Nuevo perfil", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (exists) "Editar usuario" else "Nuevo usuario", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Field("Nombre", name) { name = it.take(20) }
             Text("Imagen", color = Col.Sub, fontSize = 12.sp)
             Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -180,13 +186,18 @@ fun ProfilesSettings() {
                 }
             }
             if (id != 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Perfil infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("Usuario infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Seg(listOf("Sí" to "1", "No" to "0"), { if (kids) "1" else "0" }) { kids = it == "1" }
             }
+            if (exists) {
+                val hasList = remember(id, Store.changes.intValue) { Store.withProfile(id) { Store.hasAccount } }
+                Text(if (hasList) "Lista: configurada en este aparato." else "Este usuario aún no tiene lista en este aparato.",
+                    color = if (hasList) Col.Sub else Color(0xFFE8B04F), fontSize = 12.sp)
+            }
             if (confirmDel) {
-                Text("Se borrarán su «Continuar viendo» y Mi lista. No se puede deshacer.", color = Col.Sub, fontSize = 13.sp)
+                Text("Se borrarán su lista, su «Continuar viendo» y Mi lista en este aparato. No se puede deshacer.", color = Col.Sub, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NButton("Borrar", primary = true) { Store.deleteProfile(id); Repo.dataVersion.intValue++; editing = null }
+                    NButton("Borrar", primary = true) { Store.deleteProfile(id); Repo.rebuild(); editing = null }
                     NButton("Cancelar") { confirmDel = false }
                 }
             } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -195,8 +206,11 @@ fun ProfilesSettings() {
                     if (id == Store.profileId) Repo.dataVersion.intValue++
                     editing = null
                 }
-                if (exists && id != Store.profileId) NButton("Usar este perfil") { switchProfile(id); editing = null }
-                if (exists && id != 0) NButton("Borrar perfil") { confirmDel = true }
+                if (exists && id != Store.profileId) {
+                    val hasList = remember(id, Store.changes.intValue) { Store.withProfile(id) { Store.hasAccount } }
+                    NButton(if (hasList) "Entrar como este usuario" else "Añadir su lista", primary = !hasList) { switchProfile(id); editing = null }
+                }
+                if (exists && id != 0) NButton("Borrar usuario") { confirmDel = true }
                 NButton("Cancelar") { editing = null }
             }
         }
