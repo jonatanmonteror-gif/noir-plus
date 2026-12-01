@@ -111,6 +111,9 @@ fun PlayerScreen(req: PlayRequest) {
     val src = Repo.source
     val prefs = Repo.prefs
     val dims = LocalDims.current
+    // En la tele: audio y subtítulos van en la flecha arriba, y la velocidad se desactiva (nunca funciona en TV).
+    // Así, dentro de la ruedita quedan solo opciones de subtítulos y formato de imagen (y la calidad si hay varias).
+    val wheelKeys = if (dims.tv) listOf("subopts", "format") else QuickKeys
     val nav = LocalNav.current
 
     // Lo que se está reproduciendo ahora (cambia con el siguiente episodio)
@@ -647,13 +650,13 @@ fun PlayerScreen(req: PlayRequest) {
                         // Audio y subtítulos van juntos en un solo botón y un solo panel
                         if (prefs.quick("audio") || prefs.quick("cc")) add(com.noirplus.tv.R.drawable.ic_cc, "Audio y subtítulos") { openPanel("av") }
                         if (prefs.quick("subopts")) add(com.noirplus.tv.R.drawable.ic_subtitle_tune, "Opciones de subtítulos") { openPanel("subopts") }
-                        if (prefs.quick("speed")) add(com.noirplus.tv.R.drawable.ic_speed, "Velocidad") { openPanel("speed") }
+                        if (!dims.tv && prefs.quick("speed")) add(com.noirplus.tv.R.drawable.ic_speed, "Velocidad") { openPanel("speed") }
                         if (prefs.quick("format")) add(com.noirplus.tv.R.drawable.ic_aspect, "Formato de imagen") {
                             resize = (resize + 1) % ResizeModes.size
                             formatToast++
                         }
                         // La ruedita solo aparece si queda algo dentro (lo que es botón no se repite en ella)
-                        if (QuickKeys.any { !prefs.quick(it) }) add(com.noirplus.tv.R.drawable.ic_gear, "Opciones") { openPanel("all") }
+                        if (wheelKeys.any { !prefs.quick(it) } || qualities.size > 1) add(com.noirplus.tv.R.drawable.ic_gear, "Opciones") { openPanel("all") }
                     }
                     // En la tele la barra de progreso no se puede seleccionar con el mando (se avanza con izquierda/derecha)
                     if (dims.tv) findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.apply { isFocusable = false; isFocusableInTouchMode = false }
@@ -1003,13 +1006,15 @@ fun PlayerScreen(req: PlayRequest) {
                             modifier = Modifier.padding(top = if (key == "cc") 6.dp else 0.dp))
                         return true
                     }
+                    // En la tele, audio y subtítulos solo en la flecha arriba: no se repiten dentro de la ruedita.
+                    if (all && dims.tv && (key == "audio" || key == "cc")) return false
                     if (!all) return sec == key
                     if (prefs.quick(key)) return false
                     val open = expanded[key] == true
                     PanelHeader(label, open, fr()) { expanded[key] = !open }
                     return open
                 }
-                if (all && QuickKeys.all { prefs.quick(it) }) {
+                if (all && qualities.size <= 1 && wheelKeys.all { prefs.quick(it) }) {
                     Text("Todo está como botón en pantalla. Puedes cambiarlo en Ajustes → Reproductor.", color = Col.Sub, fontSize = 12.sp)
                 }
                 if (section("audio", "Audio")) {
@@ -1033,7 +1038,7 @@ fun PlayerScreen(req: PlayRequest) {
                     Text("Fondo", color = Col.Sub, fontSize = 12.sp)
                     Segmented(listOf("Sombra", "Caja"), prefs.subBg, "pb") { prefs.subBg = it }
                 }
-                if (section("speed", "Velocidad")) {
+                if (!dims.tv && section("speed", "Velocidad")) {
                     MiniStepper(String.format(java.util.Locale("es", "ES"), "%.1f×", speed), "sp",
                         { speed = ((speed * 10f).roundToInt() - 1).coerceAtLeast(5) / 10f },
                         { speed = ((speed * 10f).roundToInt() + 1).coerceAtMost(20) / 10f }, focus = fr())

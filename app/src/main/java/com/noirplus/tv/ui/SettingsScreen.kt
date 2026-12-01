@@ -279,7 +279,7 @@ fun SettingsContent() {
                 QuickToggle("Audio (idioma)", "audio")
                 QuickToggle("Subtítulos (elegir pista)", "cc")
                 QuickToggle("Opciones de subtítulos", "subopts")
-                QuickToggle("Velocidad", "speed")
+                if (!d.tv) QuickToggle("Velocidad", "speed")  // en la tele la velocidad no funciona: desactivada
                 QuickToggle("Formato de imagen", "format")
             }
             Section("Subtítulos") {

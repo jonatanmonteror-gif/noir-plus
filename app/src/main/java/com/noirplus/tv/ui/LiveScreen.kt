@@ -190,7 +190,7 @@ fun LiveContent() {
         // En Movistar+: cambiar esta versión por otra del mismo canal (HD, FHD, 4K…) si una falla
         val entry = if (selected == MPLUS) entryOf[ch.key] else null
         val swaps = entry?.variants?.filter { it.key != ch.key }?.map { v ->
-            "Cambiar por «${v.name}»" to { prefs.setMplusPick(entry.dial, v.key) }
+            "Cambiar por «${v.name}»" to { runCatching { prefs.setMplusPick(entry.dial, v.key) }; Unit }
         } ?: emptyList()
         menu(
             ch.item.menuTarget().copy(

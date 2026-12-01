@@ -384,6 +384,10 @@ private fun CrashNotice() {
     var open by remember { mutableStateOf(crash != null) }
     if (!open || crash == null) return
     fun close() { Repo.prefs.lastCrashSeen = crash.first; open = false }
+    val firstFr = remember { FocusRequester() }
+    // En la tele hay que poner el foco en un botón al abrir, si no el mando no llega a Compartir/Copiar/Cerrar.
+    LaunchedEffect(Unit) { delay(150); runCatching { firstFr.requestFocus() } }
+    BackHandler { close() }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
         Column(
             Modifier.padding(20.dp).widthIn(max = 520.dp).clip(RoundedCornerShape(16.dp)).background(Col.Surface2).padding(20.dp),
@@ -395,7 +399,7 @@ private fun CrashNotice() {
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 modifier = Modifier.heightIn(max = 220.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton("Compartir", primary = true, key = "crash-share") {
+                ActionButton("Compartir", primary = true, key = "crash-share", focusRequester = firstFr) {
                     val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(android.content.Intent.EXTRA_SUBJECT, "Noir+ · error")
                         .putExtra(android.content.Intent.EXTRA_TEXT, crash.second)
