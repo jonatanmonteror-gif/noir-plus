@@ -211,7 +211,7 @@ fun LiveContent() {
                 }, mod)
             asList -> key(selected, country, searching, "list") {
                 LazyColumn(
-                    mod.focusRequester(gridFr).focusRestorer(),
+                    mod.focusRequester(gridFr),
                     contentPadding = PaddingValues(start = if (d.compact) d.edge else 0.dp, top = 6.dp, end = d.edge, bottom = d.bottomPad),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -228,7 +228,7 @@ fun LiveContent() {
             else -> key(selected, country, searching, "grid") {
                 LazyVerticalGrid(
                     columns = if (d.compact) GridCells.Adaptive(104.dp) else GridCells.Adaptive(150.dp),
-                    modifier = mod.focusRequester(gridFr).focusRestorer(),
+                    modifier = mod.focusRequester(gridFr),
                     contentPadding = PaddingValues(
                         start = if (d.compact) d.edge else 0.dp, top = 6.dp, end = d.edge, bottom = d.bottomPad
                     ),

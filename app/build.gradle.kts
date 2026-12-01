@@ -63,7 +63,9 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
+    // 2024.12.01 (foundation 1.7.6): corrige el crash de focusRestorer + listas Lazy
+    // ("Release should only be called once") al cambiar el elemento enfocado de una lista.
+    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

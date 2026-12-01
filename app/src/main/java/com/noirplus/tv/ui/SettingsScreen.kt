@@ -631,7 +631,13 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     var confirmDel by remember { mutableStateOf(false) }
     var listFrom by remember { mutableStateOf(-1) }  // -1 = lista nueva; id de otro perfil = compartir su lista
     val nameFr = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); runCatching { nameFr.requestFocus() } }
+    val initFr = remember { androidx.compose.ui.focus.FocusRequester() }
+    // Al CREAR un perfil nuevo sí ponemos el foco en el nombre (para escribirlo); al EDITAR uno
+    // existente NO, para que no salte el teclado solo. Ahí el foco va al botón Guardar.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(250)
+        runCatching { (if (cur == null) nameFr else initFr).requestFocus() }
+    }
     fun save() {
         if (cur == null) {
             // Perfil nuevo: se crea y se entra en él. Lista nueva -> alta con QR; comparte la de otro -> a Inicio.
@@ -675,11 +681,9 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                     Text(if (listFrom == -1) "Se añadirá una lista nueva (con el QR)." else "Comparte la lista del perfil elegido, con su propio «Continuar viendo» y Mi lista.",
                         color = Col.Sub, fontSize = 11.sp, lineHeight = 15.sp)
                 }
-                if (id != 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Perfil infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Toggle("Sí", kids) { kids = true }
-                    Spacer(Modifier.width(8.dp))
-                    Toggle("No", !kids) { kids = false }
+                if (id != 0) {
+                    Text("Perfil infantil", color = Col.Sub, fontSize = 12.sp)
+                    Toggle(if (kids) "Sí, es infantil" else "No, perfil normal", kids) { kids = !kids }
                 }
                 if (kids && id != 0) Text("Sin Adultos, sin carpetas con PIN y sin +18.", color = Col.Sub, fontSize = 11.sp)
                 if (cur != null) {
@@ -696,7 +700,7 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DialogButton("Guardar", modifier = Modifier.weight(1f)) { save() }
+                        DialogButton("Guardar", modifier = Modifier.weight(1f), focusRequester = initFr) { save() }
                         DialogButton("Cancelar", modifier = Modifier.weight(1f)) { onClose() }
                     }
                     if (cur != null && (id != prefs.profileId || id != 0)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

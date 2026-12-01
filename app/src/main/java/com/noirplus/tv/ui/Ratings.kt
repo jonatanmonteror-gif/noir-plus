@@ -255,8 +255,8 @@ fun MyRatingLine(key: String, onRate: () -> Unit, modifier: Modifier = Modifier)
 
 /** Botón de diálogo que se reparte el ancho con sus vecinos (el texto nunca se corta). */
 @Composable
-fun DialogButton(text: String, primary: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Focusable(modifier, shape = RoundedCornerShape(50), focusScale = 1.04f, onClick = onClick) { focused ->
+fun DialogButton(text: String, primary: Boolean = false, modifier: Modifier = Modifier, focusRequester: androidx.compose.ui.focus.FocusRequester? = null, onClick: () -> Unit) {
+    Focusable(modifier, shape = RoundedCornerShape(50), focusScale = 1.04f, focusRequester = focusRequester, onClick = onClick) { focused ->
         Text(
             text,
             Modifier.fillMaxWidth().background(
