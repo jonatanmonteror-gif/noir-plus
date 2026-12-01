@@ -1,0 +1,70 @@
+[
+  {
+    "timestamp": "2026-12-01T16:05:19.754863+00:00",
+    "model": "google/gemini-nano-banana-2.1",
+    "provider": "openrouter",
+    "mode": "direct",
+    "aspect_ratio": "1:1",
+    "image_size": "1K",
+    "output_file": "/tmp/avtest/a_monstruo.png",
+    "size_bytes": 703018,
+    "elapsed_seconds": 7.9,
+    "token_usage": {
+      "prompt_tokens": 54,
+      "completion_tokens": 1429,
+      "total_tokens": 1483,
+      "cost": 0.0359985
+    }
+  },
+  {
+    "timestamp": "2026-12-01T16:05:27.267276+00:00",
+    "model": "google/gemini-nano-banana-2.1",
+    "provider": "openrouter",
+    "mode": "direct",
+    "aspect_ratio": "1:1",
+    "image_size": "1K",
+    "output_file": "/tmp/avtest/a_heroe.png",
+    "size_bytes": 898626,
+    "elapsed_seconds": 7.4,
+    "token_usage": {
+      "prompt_tokens": 52,
+      "completion_tokens": 1391,
+      "total_tokens": 1443,
+      "cost": 0.0357105
+    }
+  },
+  {
+    "timestamp": "2026-12-01T16:05:45.609962+00:00",
+    "model": "google/gemini-nano-banana-2.1",
+    "provider": "openrouter",
+    "mode": "direct",
+    "aspect_ratio": "1:1",
+    "image_size": "1K",
+    "output_file": "/tmp/avtest/b_monstruo.png",
+    "size_bytes": 1558165,
+    "elapsed_seconds": 9.6,
+    "token_usage": {
+      "prompt_tokens": 51,
+      "completion_tokens": 1439,
+      "total_tokens": 1490,
+      "cost": 0.036069
+    }
+  },
+  {
+    "timestamp": "2026-12-01T16:05:54.821031+00:00",
+    "model": "google/gemini-nano-banana-2.1",
+    "provider": "openrouter",
+    "mode": "direct",
+    "aspect_ratio": "1:1",
+    "image_size": "1K",
+    "output_file": "/tmp/avtest/b_heroe.png",
+    "size_bytes": 1152395,
+    "elapsed_seconds": 9.1,
+    "token_usage": {
+      "prompt_tokens": 50,
+      "completion_tokens": 1387,
+      "total_tokens": 1437,
+      "cost": 0.0356775
+    }
+  }
+]

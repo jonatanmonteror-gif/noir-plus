@@ -208,11 +208,23 @@ private fun EpisodeRow(ep: Episode, series: Item, progress: Progress?, onClick: 
             }
         }
         Column(Modifier.padding(start = 18.dp).weight(1f)) {
-            val t = ep.title.removePrefix(series.name).trim(' ', '-', ':', '|', '·').ifBlank { "Episodio ${ep.number}" }
+            val t = cleanEpTitle(ep.title, series.name).ifBlank { "Episodio ${ep.number}" }
             Text("${ep.number}. $t", color = Col.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             ep.duration?.let { Text(it, color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp)) }
             ep.plot?.let { Text(it, color = Col.Sub, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp)) }
         }
     }
+}
+
+/** Quita el nombre de la serie (aunque lleve "(2026)") y el "SxxExx": deja solo el título del episodio. */
+private fun cleanEpTitle(title: String, series: String): String {
+    var t = title.trim()
+    val base = series.replace(Regex("\\s*\\([^)]*\\)\\s*$"), "").trim()
+    if (base.isNotEmpty() && t.startsWith(base, ignoreCase = true)) t = t.substring(base.length)
+    Regex("S\\d+\\s*E\\d+", RegexOption.IGNORE_CASE).find(t)?.let { m ->
+        val after = t.substring(m.range.last + 1).trim(' ', '-', ':', '|', '·')
+        if (after.isNotEmpty()) t = after
+    }
+    return t.trim(' ', '-', ':', '|', '·')
 }

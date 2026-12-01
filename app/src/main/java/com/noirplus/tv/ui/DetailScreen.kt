@@ -88,9 +88,15 @@ private fun fmt(ms: Long): String {
 
 /** Quita el nombre de la serie y el "S01E02" que muchos paneles ponen en el título. */
 private fun cleanTitle(title: String, series: String): String {
-    var t = title
-    if (t.startsWith(series, ignoreCase = true)) t = t.substring(series.length)
-    t = t.replace(Regex("^[\\s\\-:|·]*S\\d+\\s*E\\d+[\\s\\-:|·]*", RegexOption.IGNORE_CASE), "")
+    var t = title.trim()
+    // Nombre de la serie al principio, aunque lleve "(2026)" u otro sufijo entre paréntesis.
+    val base = series.replace(Regex("\\s*\\([^)]*\\)\\s*$"), "").trim()
+    if (base.isNotEmpty() && t.startsWith(base, ignoreCase = true)) t = t.substring(base.length)
+    // "SxxExx" en cualquier posición: el título real del episodio es lo que va DESPUÉS.
+    Regex("S\\d+\\s*E\\d+", RegexOption.IGNORE_CASE).find(t)?.let { m ->
+        val after = t.substring(m.range.last + 1).trim(' ', '-', ':', '|', '·')
+        if (after.isNotEmpty()) t = after
+    }
     t = t.trim(' ', '-', ':', '|', '·')
     return t.ifEmpty { title }
 }
