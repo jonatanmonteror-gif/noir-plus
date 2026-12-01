@@ -649,22 +649,16 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().focusRequester(nameFr), colors = fieldColors(),
             )
             Text("Imagen", color = Col.Sub, fontSize = 13.sp)
-            @Composable
-            fun avatarChip(a: String) {
-                Focusable(Modifier, shape = RoundedCornerShape(12.dp), focusScale = 1.08f, onClick = { avatar = a }) { focused ->
-                    AvatarTile(a, name.ifBlank { cur?.name ?: "?" }, if (cur?.id != null) cur.id else 7, 40,
-                        Modifier.border(if (focused || a == avatar) 2.dp else 0.dp,
-                            if (focused) Color.White else if (a == avatar) Color(0xFF4F9DE8) else Color.Transparent, RoundedCornerShape(9.dp)))
-                }
-            }
             androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) { avatarChip("") }
-            AVATAR_CATS.forEach { (cat, keys) ->
-                Text(cat, color = Col.Sub, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
-                androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) { keys.forEach { avatarChip(it) } }
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                (listOf("") + AVATARS.map { it.first }).forEach { a ->
+                    Focusable(Modifier, shape = RoundedCornerShape(14.dp), focusScale = 1.08f, onClick = { avatar = a }) { focused ->
+                        AvatarTile(a, name.ifBlank { cur?.name ?: "?" }, if (cur?.id != null) cur.id else 7, 52,
+                            Modifier.border(if (focused || a == avatar) 3.dp else 0.dp,
+                                if (focused) Color.White else if (a == avatar) Color(0xFF4F9DE8) else Color.Transparent, RoundedCornerShape(12.dp)))
+                    }
+                }
             }
             if (id != 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Usuario infantil", color = Col.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))

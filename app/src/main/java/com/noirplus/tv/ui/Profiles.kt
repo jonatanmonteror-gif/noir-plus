@@ -95,16 +95,6 @@ val AVATARS: List<Pair<String, Int>> = listOf(
     "heroe" to com.noirplus.tv.R.drawable.av_heroe, "villano" to com.noirplus.tv.R.drawable.av_villano,
 )
 
-/** Avatares agrupados por género, para el selector de usuario. */
-val AVATAR_CATS: List<Pair<String, List<String>>> = listOf(
-    "Infantil" to listOf("osito", "conejito", "dino", "estrellita", "gato", "zorro"),
-    "Animación" to listOf("panda", "pingui", "unicornio", "buho", "dragon"),
-    "Aventura" to listOf("pirata", "ninja", "vaquero", "detective", "caballero", "guerrera"),
-    "Terror" to listOf("fantasma", "calavera", "bruja", "monstruo", "momia", "vampiro", "zombi"),
-    "Superhéroes" to listOf("heroe", "heroina", "villano"),
-    "Ciencia ficción" to listOf("astronauta", "alien", "robot", "mago"),
-)
-
 /** Cuadro del avatar: imagen elegida o la inicial sobre un degradado. */
 @Composable
 fun AvatarTile(avatar: String, letter: String, colorId: Int, size: Int, modifier: Modifier = Modifier) {
