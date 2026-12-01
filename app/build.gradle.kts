@@ -36,10 +36,9 @@ android {
 
     buildTypes {
         release {
-            // R8: ofusca los nombres internos (más difícil de leer o copiar si alguien abre el APK).
-            // Solo se activa junto con la clave de firma nueva (que ya obliga a reinstalar),
-            // así nunca llega una versión ofuscada a los aparatos actuales por sorpresa.
-            isMinifyEnabled = useNewKey
+            // R8/ofuscación: desactivado por ahora. Se puede activar más adelante tras probarlo
+            // en un aparato (si las reglas de proguard no están completas, R8 puede romper la app).
+            isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
