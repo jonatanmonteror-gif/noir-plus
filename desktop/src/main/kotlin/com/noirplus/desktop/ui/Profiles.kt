@@ -50,7 +50,19 @@ fun switchProfile(id: Int) {
 
 /** Imágenes de perfil (originales de Noir+, en tools/avatars). */
 val AVATARS = listOf("astronauta", "mago", "detective", "pirata", "robot", "vampiro", "ninja", "caballero",
-    "heroina", "zombi", "alien", "vaquero", "guerrera", "dragon", "gato", "zorro")
+    "heroina", "zombi", "alien", "vaquero", "guerrera", "dragon", "gato", "zorro",
+    "osito", "conejito", "dino", "estrellita", "fantasma", "calavera", "bruja", "monstruo", "momia",
+    "panda", "pingui", "unicornio", "buho", "heroe", "villano")
+
+/** Avatares agrupados por género, para el selector de usuario. */
+val AVATAR_CATS: List<Pair<String, List<String>>> = listOf(
+    "Infantil" to listOf("osito", "conejito", "dino", "estrellita", "gato", "zorro"),
+    "Animación" to listOf("panda", "pingui", "unicornio", "buho", "dragon"),
+    "Aventura" to listOf("pirata", "ninja", "vaquero", "detective", "caballero", "guerrera"),
+    "Terror" to listOf("fantasma", "calavera", "bruja", "monstruo", "momia", "vampiro", "zombi"),
+    "Superhéroes" to listOf("heroe", "heroina", "villano"),
+    "Ciencia ficción" to listOf("astronauta", "alien", "robot", "mago"),
+)
 
 @Composable
 fun AvatarTile(avatar: String, letter: String, colorId: Int, size: Int, modifier: Modifier = Modifier) {
@@ -178,11 +190,16 @@ fun ProfilesSettings() {
             Text(if (exists) "Editar usuario" else "Nuevo usuario", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Field("Nombre", name) { name = it.take(20) }
             Text("Imagen", color = Col.Sub, fontSize = 12.sp)
-            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf("") + AVATARS).forEach { a ->
-                    AvatarTile(a, name.ifBlank { "?" }, if (id > 0) id else 7, 52,
-                        Modifier.border(if (a == avatar) 2.dp else 0.dp, if (a == avatar) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
-                            .clickable { avatar = a }.pointerHoverIcon(PointerIcon.Hand))
+            val avatarChip: @Composable (String) -> Unit = { a ->
+                AvatarTile(a, name.ifBlank { "?" }, if (id > 0) id else 7, 52,
+                    Modifier.border(if (a == avatar) 2.dp else 0.dp, if (a == avatar) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
+                        .clickable { avatar = a }.pointerHoverIcon(PointerIcon.Hand))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { avatarChip("") }
+            AVATAR_CATS.forEach { (cat, keys) ->
+                Text(cat, color = Col.Sub, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    keys.forEach { avatarChip(it) }
                 }
             }
             if (id != 0) Row(verticalAlignment = Alignment.CenterVertically) {

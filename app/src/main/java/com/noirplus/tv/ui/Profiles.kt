@@ -81,6 +81,28 @@ val AVATARS: List<Pair<String, Int>> = listOf(
     "alien" to com.noirplus.tv.R.drawable.av_alien, "vaquero" to com.noirplus.tv.R.drawable.av_vaquero,
     "guerrera" to com.noirplus.tv.R.drawable.av_guerrera, "dragon" to com.noirplus.tv.R.drawable.av_dragon,
     "gato" to com.noirplus.tv.R.drawable.av_gato, "zorro" to com.noirplus.tv.R.drawable.av_zorro,
+    // Infantil
+    "osito" to com.noirplus.tv.R.drawable.av_osito, "conejito" to com.noirplus.tv.R.drawable.av_conejito,
+    "dino" to com.noirplus.tv.R.drawable.av_dino, "estrellita" to com.noirplus.tv.R.drawable.av_estrellita,
+    // Terror
+    "fantasma" to com.noirplus.tv.R.drawable.av_fantasma, "calavera" to com.noirplus.tv.R.drawable.av_calavera,
+    "bruja" to com.noirplus.tv.R.drawable.av_bruja, "monstruo" to com.noirplus.tv.R.drawable.av_monstruo,
+    "momia" to com.noirplus.tv.R.drawable.av_momia,
+    // Animación
+    "panda" to com.noirplus.tv.R.drawable.av_panda, "pingui" to com.noirplus.tv.R.drawable.av_pingui,
+    "unicornio" to com.noirplus.tv.R.drawable.av_unicornio, "buho" to com.noirplus.tv.R.drawable.av_buho,
+    // Superhéroes
+    "heroe" to com.noirplus.tv.R.drawable.av_heroe, "villano" to com.noirplus.tv.R.drawable.av_villano,
+)
+
+/** Avatares agrupados por género, para el selector de usuario. */
+val AVATAR_CATS: List<Pair<String, List<String>>> = listOf(
+    "Infantil" to listOf("osito", "conejito", "dino", "estrellita", "gato", "zorro"),
+    "Animación" to listOf("panda", "pingui", "unicornio", "buho", "dragon"),
+    "Aventura" to listOf("pirata", "ninja", "vaquero", "detective", "caballero", "guerrera"),
+    "Terror" to listOf("fantasma", "calavera", "bruja", "monstruo", "momia", "vampiro", "zombi"),
+    "Superhéroes" to listOf("heroe", "heroina", "villano"),
+    "Ciencia ficción" to listOf("astronauta", "alien", "robot", "mago"),
 )
 
 /** Cuadro del avatar: imagen elegida o la inicial sobre un degradado. */

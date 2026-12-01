@@ -66,8 +66,111 @@ AV["gato"] = wrap("#2b2f45", "#0d0f19", body("#1f2233") + '<path d="M170 200 L18
 # 16 Zorro aventurero
 AV["zorro"] = wrap("#2e6b3f", "#0b2414", body("#6b4a2b") + '<path d="M168 220 L170 110 L236 176 Z M344 220 L342 110 L276 176 Z" fill="#e8742f"/><path d="M152 240 Q256 150 360 240 Q340 330 256 350 Q172 330 152 240 Z" fill="#e8742f"/><path d="M200 290 Q256 270 312 290 Q300 350 256 352 Q212 350 200 290 Z" fill="#fbe9d7"/><circle cx="218" cy="248" r="11" fill="#1b1b1f"/><circle cx="294" cy="248" r="11" fill="#1b1b1f"/><ellipse cx="256" cy="300" rx="13" ry="10" fill="#1b1b1f"/><path d="M150 236 Q256 196 362 236 L362 252 Q256 214 150 252 Z" fill="#c0392b"/>', "#ffcf87")
 
+# ===== Nuevos avatares por género (originales, no copian a nadie) =====
+
+# --- Infantil ---
+AV["osito"] = wrap("#b4793f", "#4e2f14", body("#8a5a2e") +
+  '<circle cx="180" cy="180" r="46" fill="#8a5a2e"/><circle cx="332" cy="180" r="46" fill="#8a5a2e"/><circle cx="180" cy="180" r="24" fill="#c89b6e"/><circle cx="332" cy="180" r="24" fill="#c89b6e"/>' +
+  '<circle cx="256" cy="260" r="110" fill="#b07c45"/><ellipse cx="256" cy="300" rx="60" ry="46" fill="#e8cfa6"/>' +
+  '<circle cx="216" cy="238" r="12" fill="#2a1a10"/><circle cx="296" cy="238" r="12" fill="#2a1a10"/>' +
+  '<ellipse cx="256" cy="286" rx="18" ry="13" fill="#2a1a10"/><path d="M256 299 Q238 322 220 312 M256 299 Q274 322 292 312" stroke="#2a1a10" stroke-width="7" fill="none" stroke-linecap="round"/>', "#ffd9a0")
+
+AV["conejito"] = wrap("#8ec5e8", "#2f5f86", body("#f2f2f5") +
+  '<path d="M214 180 Q196 60 226 56 Q256 70 246 184 Z" fill="#f2f2f5"/><path d="M298 180 Q316 60 286 56 Q256 70 266 184 Z" fill="#f2f2f5"/><path d="M220 170 Q210 90 228 84 Q240 96 238 172 Z" fill="#ffc0cb"/><path d="M292 170 Q302 90 284 84 Q272 96 274 172 Z" fill="#ffc0cb"/>' +
+  '<circle cx="256" cy="268" r="104" fill="#fafafa"/><circle cx="218" cy="252" r="12" fill="#2a1a1a"/><circle cx="294" cy="252" r="12" fill="#2a1a1a"/>' +
+  '<path d="M256 288 l-12 10 h24 Z" fill="#ff8fa3"/><path d="M256 300 Q238 318 224 308 M256 300 Q274 318 288 308" stroke="#2a1a1a" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M190 300 L150 292 M190 312 L150 316 M322 300 L362 292 M322 312 L362 316" stroke="#cfd8df" stroke-width="4"/>', "#ffffff")
+
+AV["dino"] = wrap("#43a047", "#14401a", body("#4caf50") +
+  '<path d="M150 300 Q150 150 256 142 Q362 150 362 300 Q362 360 320 392 L192 392 Q150 360 150 300 Z" fill="#66bb6a"/>' +
+  '<path d="M256 140 l-14 -34 l-14 30 l-16 -30 l-10 34 Z" fill="#2e7d32"/>' +
+  '<ellipse cx="256" cy="320" rx="70" ry="44" fill="#b9f6ca"/>' +
+  '<circle cx="214" cy="236" r="26" fill="#fff"/><circle cx="298" cy="236" r="26" fill="#fff"/><circle cx="214" cy="238" r="12" fill="#1b1b1f"/><circle cx="298" cy="238" r="12" fill="#1b1b1f"/>' +
+  '<path d="M224 318 Q256 338 288 318" stroke="#2e7d32" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="208" cy="300" r="12" fill="#ff8a80" opacity="0.5"/><circle cx="304" cy="300" r="12" fill="#ff8a80" opacity="0.5"/>', "#b9f6ca")
+
+AV["estrellita"] = wrap("#3b2c7a", "#120c2e",
+  '<path d="M256 96 L300 214 L426 214 L324 290 L362 410 L256 336 L150 410 L188 290 L86 214 L212 214 Z" fill="#ffd23f"/>' +
+  '<circle cx="224" cy="250" r="13" fill="#2a1a10"/><circle cx="288" cy="250" r="13" fill="#2a1a10"/>' +
+  '<path d="M224 284 Q256 310 288 284" stroke="#2a1a10" stroke-width="8" fill="none" stroke-linecap="round"/>' +
+  '<circle cx="200" cy="276" r="13" fill="#ff8a80" opacity="0.55"/><circle cx="312" cy="276" r="13" fill="#ff8a80" opacity="0.55"/>', "#fff1a8")
+
+# --- Terror ---
+AV["fantasma"] = wrap("#2a2550", "#0a0820",
+  '<path d="M140 470 L140 250 Q140 120 256 120 Q372 120 372 250 L372 470 L332 430 L292 470 L256 430 L220 470 L180 430 Z" fill="#f4f4fa"/>' +
+  '<ellipse cx="214" cy="236" rx="22" ry="30" fill="#1b1b2a"/><ellipse cx="298" cy="236" rx="22" ry="30" fill="#1b1b2a"/>' +
+  '<ellipse cx="256" cy="300" rx="20" ry="26" fill="#1b1b2a"/>', "#cfc8ff")
+
+AV["calavera"] = wrap("#3a3f46", "#0e1114",
+  '<path d="M150 250 Q150 120 256 120 Q362 120 362 250 Q362 320 320 350 L320 392 L300 392 L300 360 L280 360 L280 392 L232 392 L232 360 L212 360 L212 392 L192 392 L192 350 Q150 320 150 250 Z" fill="#eef0f2"/>' +
+  '<ellipse cx="212" cy="244" rx="34" ry="40" fill="#15181c"/><ellipse cx="300" cy="244" rx="34" ry="40" fill="#15181c"/>' +
+  '<path d="M256 276 l-18 44 l18 10 l18 -10 Z" fill="#15181c"/>' +
+  '<path d="M214 352 L214 392 M240 356 L240 392 M272 356 L272 392 M298 352 L298 392" stroke="#15181c" stroke-width="7"/>', "#dfe6ff")
+
+AV["bruja"] = wrap("#4a1d6b", "#160826", body("#2a1540") +
+  '<path d="M120 210 L256 20 L392 210 Z" fill="#1c1030"/><path d="M96 212 Q256 176 416 212 Q256 240 96 212 Z" fill="#241640"/><circle cx="300" cy="120" r="12" fill="#ffd23f"/>' +
+  face("#9ccc7a", mouth="grin", cheek=False, y=272, r=90) +
+  '<path d="M300 300 q22 6 20 26" stroke="#5a7a3a" stroke-width="5" fill="none"/>', "#c38bff")
+
+AV["monstruo"] = wrap("#6a1b9a", "#1a0628", body("#8e24aa") +
+  '<path d="M156 300 Q140 150 256 140 Q372 150 356 300 Q372 360 330 392 L182 392 Q140 360 156 300 Z" fill="#ab47bc"/>' +
+  '<circle cx="256" cy="250" r="56" fill="#fff"/><circle cx="256" cy="256" r="28" fill="#1b1b1f"/><circle cx="246" cy="246" r="8" fill="#fff"/>' +
+  '<path d="M206 322 L226 322 L236 338 L246 322 L266 322 L276 338 L286 322 L306 322" stroke="#3a0d4a" stroke-width="8" fill="none" stroke-linejoin="round"/>' +
+  '<path d="M200 150 l-16 -40 M312 150 l16 -40" stroke="#ab47bc" stroke-width="12" stroke-linecap="round"/><circle cx="182" cy="104" r="12" fill="#e1bee7"/><circle cx="330" cy="104" r="12" fill="#e1bee7"/>', "#e1aaff")
+
+AV["momia"] = wrap("#6d5a3a", "#231a0e", body("#d8cdb0") +
+  '<circle cx="256" cy="252" r="112" fill="#e8dec6"/>' +
+  '<g stroke="#b7a884" stroke-width="7" fill="none" opacity="0.9"><path d="M150 206 Q256 190 362 210"/><path d="M148 244 Q256 232 364 250"/><path d="M152 286 Q256 300 360 288"/><path d="M160 322 Q256 338 352 320"/><path d="M150 168 Q256 158 360 172"/></g>' +
+  '<rect x="196" y="236" width="52" height="26" rx="8" fill="#15140f"/><rect x="266" y="236" width="52" height="26" rx="8" fill="#15140f"/><circle cx="222" cy="249" r="9" fill="#9fe0c0"/><circle cx="292" cy="249" r="9" fill="#9fe0c0"/>', "#d8e8c0")
+
+# --- Animación ---
+AV["panda"] = wrap("#9fb1bd", "#2b343a", body("#2b2b2f") +
+  '<circle cx="178" cy="176" r="48" fill="#1b1b1f"/><circle cx="334" cy="176" r="48" fill="#1b1b1f"/>' +
+  '<circle cx="256" cy="262" r="112" fill="#fafafa"/>' +
+  '<ellipse cx="212" cy="252" rx="34" ry="42" fill="#1b1b1f" transform="rotate(-12 212 252)"/><ellipse cx="300" cy="252" rx="34" ry="42" fill="#1b1b1f" transform="rotate(12 300 252)"/>' +
+  '<circle cx="216" cy="250" r="12" fill="#fff"/><circle cx="296" cy="250" r="12" fill="#fff"/>' +
+  '<ellipse cx="256" cy="298" rx="16" ry="11" fill="#1b1b1f"/><path d="M256 309 Q240 326 226 318 M256 309 Q272 326 286 318" stroke="#1b1b1f" stroke-width="6" fill="none" stroke-linecap="round"/>', "#eef5f8")
+
+AV["pingui"] = wrap("#29b6f6", "#063a56", body("#1b1b24") +
+  '<ellipse cx="256" cy="268" rx="118" ry="130" fill="#20232b"/><ellipse cx="256" cy="300" rx="78" ry="98" fill="#fafafa"/>' +
+  '<circle cx="216" cy="232" r="16" fill="#fff"/><circle cx="296" cy="232" r="16" fill="#fff"/><circle cx="216" cy="234" r="8" fill="#1b1b1f"/><circle cx="296" cy="234" r="8" fill="#1b1b1f"/>' +
+  '<path d="M238 258 L256 282 L274 258 Z" fill="#ff9800"/>', "#9fe0ff")
+
+AV["unicornio"] = wrap("#ff9ad5", "#5a1b4a", body("#fafafa") +
+  '<circle cx="256" cy="262" r="108" fill="#fdfdff"/>' +
+  '<path d="M256 150 L238 60 L256 150 L274 60 Z" fill="#ffd23f"/><path d="M246 150 L240 70 L256 150 Z" fill="#ffe082"/>' +
+  '<path d="M170 170 Q150 110 196 92 Q190 150 210 186 Z" fill="#b388ff"/><path d="M342 170 Q362 110 316 92 Q322 150 302 186 Z" fill="#ff80ab"/>' +
+  '<circle cx="222" cy="252" r="11" fill="#1b1b1f"/><circle cx="290" cy="252" r="11" fill="#1b1b1f"/>' +
+  '<ellipse cx="256" cy="300" rx="14" ry="10" fill="#ff80ab"/><path d="M226 300 Q256 320 286 300" stroke="#1b1b1f" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="200" cy="284" r="11" fill="#ff8a80" opacity="0.5"/><circle cx="312" cy="284" r="11" fill="#ff8a80" opacity="0.5"/>', "#ffd0ec")
+
+AV["buho"] = wrap("#8d6e63", "#2e1f1a", body("#6d4c41") +
+  '<path d="M150 280 Q150 150 256 142 Q362 150 362 280 Q362 350 256 372 Q150 350 150 280 Z" fill="#8d6e63"/>' +
+  '<path d="M168 168 L150 110 L214 150 Z M344 168 L362 110 L298 150 Z" fill="#6d4c41"/>' +
+  '<circle cx="214" cy="244" r="46" fill="#fdf6e3"/><circle cx="298" cy="244" r="46" fill="#fdf6e3"/><circle cx="214" cy="246" r="22" fill="#1b1b1f"/><circle cx="298" cy="246" r="22" fill="#1b1b1f"/><circle cx="222" cy="238" r="7" fill="#fff"/><circle cx="306" cy="238" r="7" fill="#fff"/>' +
+  '<path d="M256 268 L238 292 L256 300 L274 292 Z" fill="#ff9800"/>' +
+  '<path d="M196 318 Q256 340 316 318" stroke="#5a3d34" stroke-width="6" fill="none"/>', "#ffe9a8")
+
+# --- Superhéroes ---
+AV["heroe"] = wrap("#1e88e5", "#0a2a52", body("#1565c0") +
+  face("#e0a878", y=256) +
+  '<path d="M150 232 Q150 150 256 146 Q362 150 362 232 Q362 258 338 268 L174 268 Q150 258 150 232 Z" fill="#1565c0"/>' +
+  '<path d="M194 236 Q226 220 254 240 L222 256 Z" fill="#fff"/><path d="M318 236 Q286 220 258 240 L290 256 Z" fill="#fff"/>' +
+  '<path d="M250 392 l-18 44 l20 -6 l-10 40 l34 -58 l-20 6 l12 -36 Z" fill="#ffd23f"/>', "#8fc7ff")
+
+AV["villano"] = wrap("#37474f", "#10171a", body("#263238") +
+  face("#cbb89a", mouth="grin", cheek=False, y=256) +
+  '<path d="M150 232 Q150 150 256 146 Q362 150 362 232 Q362 262 336 272 L176 272 Q150 262 150 232 Z" fill="#1b1b22"/>' +
+  '<path d="M196 230 L250 248 L214 262 Z" fill="#8e24aa"/><path d="M316 230 L262 248 L298 262 Z" fill="#8e24aa"/>' +
+  '<path d="M150 150 Q120 120 150 96 Q170 130 200 150 Z M362 150 Q392 120 362 96 Q342 130 312 150 Z" fill="#1b1b22"/>', "#b388ff")
+
+# ===== Render e instalación en las dos plataformas =====
+import shutil
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ANDROID = os.path.join(ROOT, "app/src/main/res/drawable-nodpi")
+DESKTOP = os.path.join(ROOT, "desktop/src/main/resources/avatars")
 out = "/tmp/av/png"; os.makedirs(out, exist_ok=True)
+os.makedirs(ANDROID, exist_ok=True); os.makedirs(DESKTOP, exist_ok=True)
 for k, svg in AV.items():
     open(f"/tmp/av/{k}.svg", "w").write(svg)
     subprocess.run(["rsvg-convert", "-w", "256", "-h", "256", f"/tmp/av/{k}.svg", "-o", f"{out}/{k}.png"], check=True)
-print(len(AV))
+    shutil.copyfile(f"{out}/{k}.png", os.path.join(ANDROID, f"av_{k}.png"))
+    shutil.copyfile(f"{out}/{k}.png", os.path.join(DESKTOP, f"{k}.png"))
+print(len(AV), "avatares -> Android:", ANDROID, "| Desktop:", DESKTOP)
