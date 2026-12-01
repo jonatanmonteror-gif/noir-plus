@@ -251,7 +251,11 @@ fun App() {
                 owner.lifecycle.addObserver(obs)
                 onDispose { owner.lifecycle.removeObserver(obs) }
             }
-            if (ProfileGate.open.value && Repo.prefs.hasAccount()) WhoIsWatching { ProfileGate.asked = true; ProfileGate.open.value = false }
+            if (ProfileGate.open.value && Repo.prefs.hasAccount()) WhoIsWatching {
+                ProfileGate.asked = true; ProfileGate.open.value = false
+                // Si el usuario elegido aún no tiene lista, lleva a la pantalla de alta para meter sus datos.
+                if (!Repo.prefs.hasAccount()) nav.reset(Screen.Setup)
+            }
         }
     }
 }

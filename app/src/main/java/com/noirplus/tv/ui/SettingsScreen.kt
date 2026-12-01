@@ -218,7 +218,7 @@ fun SettingsContent() {
                                 "Principal".takeIf { p.id == 0 },
                             ).joinToString(" · "), key = "prof-${p.id}") { profDialog = p.id }
                         }
-                        if (prefs.profiles().size < 6) LinkRow("Añadir usuario", key = "prof-add") { profDialog = -1 }
+                        if (prefs.profileId == 0 && prefs.profiles().size < 6) LinkRow("Añadir usuario", key = "prof-add") { profDialog = -1 }
                         if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { ProfileGate.open.value = true }
                     }
                 }
@@ -621,6 +621,7 @@ private fun QuickToggle(label: String, k: String) {
 @Composable
 private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     val prefs = Repo.prefs
+    val nav = LocalNav.current
     val cur = prefs.profiles().firstOrNull { it.id == id }
     var name by remember { mutableStateOf(cur?.name?.takeIf { id != 0 || prefs.name.isNotBlank() } ?: "") }
     var kids by remember { mutableStateOf(cur?.kids ?: false) }
@@ -629,9 +630,17 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     val nameFr = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(250); runCatching { nameFr.requestFocus() } }
     fun save() {
-        if (cur == null) prefs.addProfile(name, kids, avatar) else { prefs.updateProfile(id, name, kids); if (avatar != cur.avatar) prefs.setAvatar(id, avatar) }
-        if (id == prefs.profileId) Memo.clear()
-        onClose()
+        if (cur == null) {
+            // Perfil nuevo: se crea, se entra en él y se abre el alta con QR para meter su lista.
+            prefs.addProfile(name, kids, avatar)
+            onClose()
+            switchProfile(prefs.profiles().maxOf { it.id })
+            nav.reset(Screen.Setup)
+        } else {
+            prefs.updateProfile(id, name, kids); if (avatar != cur.avatar) prefs.setAvatar(id, avatar)
+            if (id == prefs.profileId) Memo.clear()
+            onClose()
+        }
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(
@@ -686,9 +695,13 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 if (cur != null && (id != prefs.profileId || id != 0)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (id != prefs.profileId) {
                         val hasList = prefs.withProfile(id) { prefs.hasAccount() }
-                        DialogButton(if (hasList) "Entrar como este usuario" else "Añadir su lista", modifier = Modifier.weight(1f)) { switchProfile(id); onClose() }
+                        DialogButton(if (hasList) "Entrar como este usuario" else "Añadir su lista", modifier = Modifier.weight(1f)) {
+                            switchProfile(id); onClose()
+                            // Si el usuario aún no tiene lista, lleva a la pantalla de alta para meter sus datos.
+                            nav.reset(if (prefs.hasAccount()) Screen.Main else Screen.Setup)
+                        }
                     }
-                    if (id != 0) DialogButton("Borrar usuario", modifier = Modifier.weight(1f)) { confirmDel = true }
+                    if (id != 0 && prefs.profileId == 0) DialogButton("Borrar usuario", modifier = Modifier.weight(1f)) { confirmDel = true }
                 }
             }
         }

@@ -126,7 +126,7 @@ private fun BigScreenMain() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 // Orden de las pestañas de texto (Buscar y Ajustes van a la derecha del todo, como iconos)
-                listOf(Tab.HOME, Tab.MYLIST, Tab.SERIES, Tab.MOVIES, Tab.UPCOMING, Tab.LIVE, Tab.GUIDE).forEach { t ->
+                listOf(Tab.HOME, Tab.LIVE, Tab.MYLIST, Tab.SERIES, Tab.MOVIES, Tab.UPCOMING, Tab.GUIDE).forEach { t ->
                     TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onClick = { tab = t }, onFocused = { onTab(t) })
                 }
             }
