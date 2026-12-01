@@ -59,15 +59,17 @@ object Store {
     }
 
     private fun s(k: String) = o.optString(k, "")
-    // Credenciales por usuario: cada perfil tiene su propia lista (el principal usa las claves de siempre)
+    // Datos propios de cada perfil (el principal usa las claves de siempre)
     private fun sp(k: String) = o.optString(pk(k), "")
+    // Credenciales/lista: se comparten si el perfil usa la lista de otro.
+    private fun cp(k: String) = o.optString(ck(k), "")
 
-    // ---------- Cuenta (por usuario) ----------
-    val type: String get() = sp("type")
-    val server: String get() = sp("server")
-    val user: String get() = sp("user")
-    val pass: String get() = sp("pass")
-    val m3u: String get() = sp("m3u")
+    // ---------- Cuenta (por perfil; la lista puede ser propia o compartida) ----------
+    val type: String get() = cp("type")
+    val server: String get() = cp("server")
+    val user: String get() = cp("user")
+    val pass: String get() = cp("pass")
+    val m3u: String get() = cp("m3u")
     val hasAccount: Boolean get() = type == "xtream" || (type == "m3u" && m3u.isNotBlank())
     /** Ya se metió el código de acceso en este PC (si ya había cuenta, cuenta como dentro). */
     var accessOk: Boolean
@@ -83,11 +85,11 @@ object Store {
     }
 
     /** Servidor con el que se identifica la cuenta para sincronizar (el de entrada, aunque luego se cambie de servidor). */
-    val syncServer: String get() = sp("syncServer").ifBlank { server }
+    val syncServer: String get() = cp("syncServer").ifBlank { server }
 
     /** Otros servidores del proveedor (vienen del panel): si el actual deja de ir, se prueban por orden. */
     var servers: List<String>
-        get() = sp("servers").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        get() = cp("servers").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         set(v) { o.put(pk("servers"), v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")); save() }
 
     /** Cambia al servidor [server] sin tocar la cuenta ni la sincronización. */
@@ -204,16 +206,17 @@ object Store {
         set(v) { o.put("volume", v.coerceIn(0, 150)); o.toString().let { runCatching { file.writeText(it) } } }
 
     // ---------- Perfiles (cada uno con su «Continuar viendo» y Mi lista) ----------
-    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "")
+    // listFrom = id del perfil cuya lista usa este perfil (comparte credenciales). -1 = lista propia.
+    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "", val listFrom: Int = -1)
 
     private fun extraProfiles(): List<Profile> {
         val a = o.optJSONArray("profiles") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar")) } }
+        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar"), it.optInt("listFrom", -1)) } }
             .filter { it.id > 0 }
     }
 
     private fun writeProfiles(list: List<Profile>) {
-        o.put("profiles", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar) })); save()
+        o.put("profiles", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar).put("listFrom", it.listFrom) })); save()
     }
 
     /** El principal (id 0, con los datos de siempre) y los demás. */
@@ -239,6 +242,15 @@ object Store {
 
     private fun pk(k: String): String = (pkOverride ?: profileId).let { if (it == 0) k else "p${it}_$k" }
 
+    /** Perfil cuya LISTA (credenciales) usa el perfil actual: el suyo, o el de otro si comparte lista. */
+    private fun credId(): Int {
+        val id = pkOverride ?: profileId
+        if (id == 0) return 0
+        val lf = extraProfiles().firstOrNull { it.id == id }?.listFrom ?: -1
+        return if (lf >= 0) lf else id
+    }
+    private fun ck(k: String): String = credId().let { if (it == 0) k else "p${it}_$k" }
+
     /** Para la sincronización: leer o escribir los datos de otro perfil sin cambiar el que está en uso. */
     private var pkOverride: Int? = null
     fun <T> withProfile(id: Int, block: () -> T): T {
@@ -254,12 +266,12 @@ object Store {
         writeProfiles(keep)
     }
 
-    fun addProfile(name: String, kids: Boolean, avatar: String = ""): Int {
+    fun addProfile(name: String, kids: Boolean, avatar: String = "", listFrom: Int = -1): Int {
         val list = extraProfiles()
         // Número al azar: así dos aparatos que crean perfiles a la vez no chocan al sincronizar
         var id: Int
         do { id = kotlin.random.Random.nextInt(1000, 1_000_000_000) } while (list.any { it.id == id })
-        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil" }.take(20), kids, avatar))
+        writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil" }.take(20), kids, avatar, listFrom))
         Sync.request()
         return id
     }

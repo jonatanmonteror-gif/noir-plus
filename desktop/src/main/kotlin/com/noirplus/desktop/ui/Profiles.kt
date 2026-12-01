@@ -44,7 +44,7 @@ fun avatarColor(id: Int): Color = AVATAR[id.mod(AVATAR.size)]
 fun switchProfile(id: Int) {
     if (Store.profileId == id) return
     Store.profileId = id
-    // Cada usuario tiene su propia lista: se reconstruye la fuente con la de este usuario
+    // Cada perfil tiene su propia lista: se reconstruye la fuente con la de este usuario
     Repo.rebuild()
     Repo.dataVersion.intValue++
 }
@@ -129,7 +129,7 @@ fun WhoIsWatching(onDone: () -> Unit) {
                 }
             }
         }
-        Text("Cada usuario tiene su propia lista · se crean y editan en Ajustes → Usuarios", color = Col.Sub, fontSize = 13.sp,
+        Text("Cada perfil tiene su propia lista · se crean y editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 13.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp))
     }
 }
@@ -143,11 +143,12 @@ fun ProfilesSettings() {
     var kids by remember { mutableStateOf(false) }
     var avatar by remember { mutableStateOf("") }
     var confirmDel by remember { mutableStateOf(false) }
+    var listFrom by remember { mutableStateOf(-1) }  // -1 = lista nueva; id de otro perfil = compartir su lista
     fun edit(id: Int) {
         val p = Store.profiles().firstOrNull { it.id == id }
-        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; avatar = p?.avatar ?: ""; confirmDel = false
+        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; avatar = p?.avatar ?: ""; confirmDel = false; listFrom = -1
     }
-    Text("Cada usuario tiene su propia lista (p. ej. una para ti y otra para tu padre) y su propio «Continuar viendo» y Mi lista. Al abrir la app eliges con cuál entras. El infantil no ve la temática Adultos ni las carpetas +18. Los usuarios se sincronizan con tus otros aparatos; la lista de cada uno se añade en cada aparato.",
+    Text("Cada perfil tiene su propia lista (p. ej. una para ti y otra para tu padre) y su propio «Continuar viendo» y Mi lista. Al abrir la app eliges con cuál entras. El infantil no ve la temática Adultos ni las carpetas +18. Los perfiles se sincronizan con tus otros aparatos; la lista de cada uno se añade en cada aparato.",
         color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Store.profiles().forEach { p ->
@@ -164,7 +165,7 @@ fun ProfilesSettings() {
                     color = if (!hasList && p.id != Store.profileId) Color(0xFFE8B04F) else Col.Sub, fontSize = 11.sp)
             }
         }
-        if (Store.profiles().size < 6) {
+        if (Store.profileId == 0 && Store.profiles().size < 6) {
             Column(
                 Modifier.width(96.dp).clickable { edit(-1) }.pointerHoverIcon(PointerIcon.Hand),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -178,7 +179,7 @@ fun ProfilesSettings() {
     editing?.let { id ->
         val exists = id >= 0
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Col.Surface2).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (exists) "Editar usuario" else "Nuevo usuario", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (exists) "Editar perfil" else "Nuevo perfil", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Field("Nombre", name) { name = it.take(20) }
             Text("Imagen", color = Col.Sub, fontSize = 12.sp)
             androidx.compose.foundation.layout.FlowRow(
@@ -190,13 +191,20 @@ fun ProfilesSettings() {
                             .clickable { avatar = a }.pointerHoverIcon(PointerIcon.Hand))
                 }
             }
+            if (!exists) {
+                val bases = remember(Store.changes.intValue) { Store.profiles().filter { p -> Store.withProfile(p.id) { Store.hasAccount } } }
+                Text("Lista", color = Col.Sub, fontSize = 12.sp)
+                Seg(listOf("Lista nueva" to "-1") + bases.map { it.name to it.id.toString() }, { listFrom.toString() }) { listFrom = it.toInt() }
+                Text(if (listFrom == -1) "Se añadirá una lista nueva (con el QR)." else "Compartirá la lista del perfil elegido, con su propio «Continuar viendo» y Mi lista.",
+                    color = Col.Sub, fontSize = 11.sp)
+            }
             if (id != 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Usuario infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("Perfil infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Seg(listOf("Sí" to "1", "No" to "0"), { if (kids) "1" else "0" }) { kids = it == "1" }
             }
             if (exists) {
                 val hasList = remember(id, Store.changes.intValue) { Store.withProfile(id) { Store.hasAccount } }
-                Text(if (hasList) "Lista: configurada en este aparato." else "Este usuario aún no tiene lista en este aparato.",
+                Text(if (hasList) "Lista: configurada en este aparato." else "Este perfil aún no tiene lista en este aparato.",
                     color = if (hasList) Col.Sub else Color(0xFFE8B04F), fontSize = 12.sp)
             }
             if (confirmDel) {
@@ -207,15 +215,22 @@ fun ProfilesSettings() {
                 }
             } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NButton("Guardar", primary = true) {
-                    if (exists) { Store.updateProfile(id, name, kids); Store.setAvatar(id, avatar) } else Store.addProfile(name, kids, avatar)
-                    if (id == Store.profileId) Repo.dataVersion.intValue++
-                    editing = null
+                    if (exists) {
+                        Store.updateProfile(id, name, kids); Store.setAvatar(id, avatar)
+                        if (id == Store.profileId) Repo.dataVersion.intValue++
+                        editing = null
+                    } else {
+                        // Perfil nuevo: se crea y se entra en él. Lista nueva -> el PC pide el alta (QR); comparte -> directo.
+                        val newId = Store.addProfile(name, kids, avatar, listFrom)
+                        editing = null
+                        switchProfile(newId)
+                    }
                 }
                 if (exists && id != Store.profileId) {
                     val hasList = remember(id, Store.changes.intValue) { Store.withProfile(id) { Store.hasAccount } }
-                    NButton(if (hasList) "Entrar como este usuario" else "Añadir su lista", primary = !hasList) { switchProfile(id); editing = null }
+                    NButton(if (hasList) "Entrar como este perfil" else "Añadir su lista", primary = !hasList) { switchProfile(id); editing = null }
                 }
-                if (exists && id != 0) NButton("Borrar usuario") { confirmDel = true }
+                if (exists && id != 0 && Store.profileId == 0) NButton("Borrar perfil") { confirmDel = true }
                 NButton("Cancelar") { editing = null }
             }
         }
