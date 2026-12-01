@@ -67,6 +67,8 @@ fun switchProfile(id: Int) {
     if (p.profileId == id) return
     p.profileId = id
     Memo.clear()
+    // Cada usuario tiene su propia lista: se reconstruye la fuente con la de este usuario
+    Repo.rebuild()
 }
 
 /** Imágenes de perfil (originales de Noir+, en tools/avatars). */
@@ -173,12 +175,14 @@ fun WhoIsWatching(onDone: () -> Unit) {
                             Text(p.name, color = if (focused || current) Color.White else Col.Text.copy(alpha = 0.75f), fontSize = 15.sp,
                                 fontWeight = if (focused || current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                            val hasList = remember(p.id, prefs.changes.intValue) { prefs.withProfile(p.id) { prefs.hasAccount() } }
+                            if (!hasList) Text("Añadir lista", color = Color(0xFFE8B04F), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
                 }
             }
         }
-        Text("Los perfiles se crean y se editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 12.sp, textAlign = TextAlign.Center,
+        Text("Cada usuario tiene su propia lista · se crean y editan en Ajustes → Usuarios", color = Col.Sub, fontSize = 12.sp, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (d.compact) 40.dp else 32.dp, start = 24.dp, end = 24.dp))
     }
     pinFor?.let { target ->

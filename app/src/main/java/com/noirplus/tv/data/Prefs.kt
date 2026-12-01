@@ -103,11 +103,12 @@ class Prefs(ctx: Context) {
         get() = if (sp.contains("ratingsVisible")) sp.getBoolean("ratingsVisible", true) else !isTv
         set(v) { sp.edit().putBoolean("ratingsVisible", v).apply(); bump() }
 
-    val type: String get() = s("type")
-    val server: String get() = s("server")
-    val user: String get() = s("user")
-    val pass: String get() = s("pass")
-    val m3u: String get() = s("m3u")
+    // Credenciales por usuario: cada perfil tiene su propia lista (el principal usa las claves de siempre)
+    val type: String get() = s(pk("type"))
+    val server: String get() = s(pk("server"))
+    val user: String get() = s(pk("user"))
+    val pass: String get() = s(pk("pass"))
+    val m3u: String get() = s(pk("m3u"))
 
     /** Reserva de vídeo del reproductor (la pone el panel): "normal", "grande" o "max". */
     var bufferLevel: String
@@ -225,7 +226,10 @@ class Prefs(ctx: Context) {
     fun deleteProfile(id: Int) {
         if (id == 0) return
         if (profileId == id) profileId = 0
-        sp.edit().remove("p${id}_favs").remove("p${id}_history").remove("p${id}_ratings").apply()
+        // Se borra también la lista propia del usuario y sus datos
+        sp.edit().remove("p${id}_favs").remove("p${id}_history").remove("p${id}_ratings")
+            .remove("p${id}_type").remove("p${id}_server").remove("p${id}_syncServer").remove("p${id}_user")
+            .remove("p${id}_pass").remove("p${id}_m3u").remove("p${id}_servers").remove("p${id}_syncState").apply()
         writeProfiles(extraProfiles().filter { it.id != id })
         Sync.request()
     }
@@ -349,35 +353,36 @@ class Prefs(ctx: Context) {
 
     fun saveXtream(server: String, user: String, pass: String) {
         // La sincronización va con el servidor con el que se entró: si luego se cambia solo de servidor, no se pierde nada
-        val keepSync = user == this.user && s("type") == "xtream" && s("syncServer").isNotBlank()
-        sp.edit().putString("type", "xtream").putString("server", server)
-            .putString("user", user).putString("pass", pass)
-            .apply { if (!keepSync) putString("syncServer", server) }.apply()
+        val keepSync = user == this.user && s(pk("type")) == "xtream" && s(pk("syncServer")).isNotBlank()
+        sp.edit().putString(pk("type"), "xtream").putString(pk("server"), server)
+            .putString(pk("user"), user).putString(pk("pass"), pass)
+            .apply { if (!keepSync) putString(pk("syncServer"), server) }.apply()
         bump()
     }
 
     /** Servidor con el que se identifica la cuenta para sincronizar (el de entrada, aunque luego se cambie de servidor). */
-    val syncServer: String get() = s("syncServer").ifBlank { server }
+    val syncServer: String get() = s(pk("syncServer")).ifBlank { server }
 
     /** Otros servidores del proveedor (vienen del panel): si el actual deja de ir, se prueban por orden. */
     var servers: List<String>
-        get() = s("servers").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-        set(v) { sp.edit().putString("servers", v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")).apply() }
+        get() = s(pk("servers")).split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        set(v) { sp.edit().putString(pk("servers"), v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")).apply() }
 
     /** Cambia al servidor [server] sin tocar la cuenta ni la sincronización. */
     fun switchServer(server: String) {
-        if (s("syncServer").isBlank()) sp.edit().putString("syncServer", this.server).apply()
-        sp.edit().putString("server", server).apply()
+        if (s(pk("syncServer")).isBlank()) sp.edit().putString(pk("syncServer"), this.server).apply()
+        sp.edit().putString(pk("server"), server).apply()
         bump()
     }
 
     fun saveM3u(url: String) {
-        sp.edit().putString("type", "m3u").putString("m3u", url).apply()
+        sp.edit().putString(pk("type"), "m3u").putString(pk("m3u"), url).apply()
         bump()
     }
 
     fun clearAccount() {
-        sp.edit().remove("type").remove("favs").remove("history").remove("syncState").apply()
+        sp.edit().remove(pk("type")).remove(pk("server")).remove(pk("syncServer")).remove(pk("user"))
+            .remove(pk("pass")).remove(pk("m3u")).remove(pk("servers")).remove(pk("favs")).remove(pk("history")).remove(pk("syncState")).apply()
         bump()
     }
 
