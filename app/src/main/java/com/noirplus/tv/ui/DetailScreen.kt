@@ -137,7 +137,9 @@ private fun TvInfo(item: Item, details: Details?) {
 
 @Composable
 private fun SeasonChip(label: String, selected: Boolean, memKey: String, onFocus: () -> Unit) {
-    Focusable(key = memKey, shape = RoundedCornerShape(50), focusScale = 1f, onFocus = onFocus, onClick = onFocus) { focused ->
+    // Antes la temporada se seleccionaba solo con pasar el foco por encima, y al bajar con el mando
+    // se cambiaba sin querer. Ahora solo cambia al PULSAR (onClick), no al enfocar.
+    Focusable(key = memKey, shape = RoundedCornerShape(50), focusScale = 1f, onClick = onFocus) { focused ->
         Text(
             label,
             Modifier
