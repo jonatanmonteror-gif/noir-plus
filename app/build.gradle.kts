@@ -20,25 +20,17 @@ android {
         versionName = (buildNumber - 105).coerceAtLeast(0).let { "2.${it / 100}.${it % 100}" }
     }
 
-    // Firma:
-    //  - Clave nueva (recomendada): app/noirplus.jks.enc, descifrada por GitHub Actions con el secreto NOIR_KEY_PASSWORD.
-    //  - Mientras ese secreto no exista, se sigue usando la clave antigua (legacy.jks) para no obligar a reinstalar.
+    // Firma: SOLO con la clave nueva (app/noirplus.jks.enc, descifrada por GitHub Actions con el secreto
+    // NOIR_KEY_PASSWORD). La clave antigua (legacy.jks) y su contraseña se retiraron del repositorio por
+    // seguridad. Requiere tener configurado el secreto NOIR_KEY_PASSWORD; si falta, la compilación falla a propósito.
     val newKey = file("noirplus.jks")
     val newPass = System.getenv("NOIR_KEY_PASSWORD")
-    val useNewKey = newKey.exists() && !newPass.isNullOrEmpty()
     signingConfigs {
         create("release") {
-            if (useNewKey) {
-                storeFile = newKey
-                storePassword = newPass
-                keyAlias = "noirplus"
-                keyPassword = newPass
-            } else {
-                storeFile = file("legacy.jks")
-                storePassword = "nexotv2026"
-                keyAlias = "nexotv"
-                keyPassword = "nexotv2026"
-            }
+            storeFile = newKey
+            storePassword = newPass
+            keyAlias = "noirplus"
+            keyPassword = newPass
         }
     }
 

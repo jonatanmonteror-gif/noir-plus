@@ -39,16 +39,16 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Descifrar clave de firma (si está configurada)
+      - name: Descifrar clave de firma
         env:
           NOIR_KEY_PASSWORD: ${{ secrets.NOIR_KEY_PASSWORD }}
         run: |
           if [ -z "$NOIR_KEY_PASSWORD" ]; then
-            echo "::warning::Sin NOIR_KEY_PASSWORD: se firma con la clave antigua."
-          else
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
-              -in app/noirplus.jks.enc -out app/noirplus.jks -pass env:NOIR_KEY_PASSWORD
+            echo "::error::Falta el secreto NOIR_KEY_PASSWORD. Añádelo en Settings → Secrets and variables → Actions. La clave antigua se retiró por seguridad."
+            exit 1
           fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in app/noirplus.jks.enc -out app/noirplus.jks -pass env:NOIR_KEY_PASSWORD
 
       - name: Compilar
         run: gradle assembleRelease --no-daemon --stacktrace
