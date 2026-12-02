@@ -210,19 +210,36 @@ class Prefs(ctx: Context) {
     }
 
     /** La lista de perfiles tal cual llega de otro aparato (la sincronización). */
+    /** Perfiles borrados por el administrador: «lápidas» para que no resuciten al sincronizar con otra cuenta. */
+    fun deletedProfiles(): Set<Int> = runCatching {
+        val a = JSONArray(sp.getString("profilesDeleted", "[]") ?: "[]")
+        (0 until a.length()).map { a.getInt(it) }.toSet()
+    }.getOrDefault(emptySet())
+
+    /** Marca ids como borrados (se guarda y filtra siempre). Se conservan los últimos 200. */
+    fun tombstoneProfiles(ids: Collection<Int>) {
+        val cur = deletedProfiles()
+        val add = ids.filter { it > 0 && it !in cur }
+        if (add.isEmpty()) return
+        val merged = (cur.toList() + add).takeLast(200)
+        sp.edit().putString("profilesDeleted", JSONArray(merged).toString()).apply()
+    }
+
     fun replaceProfiles(list: List<Profile>) {
-        // La sincronización NO borra perfiles locales que no traiga (evita perder un perfil al cambiar de cuenta/perfil).
-        // Actualiza los que llegan y conserva los que solo existen aquí.
-        val incoming = list.filter { it.id > 0 }
-        val localOnly = extraProfiles().filter { p -> incoming.none { it.id == p.id } }
+        // La sincronización NO borra perfiles locales que no traiga (evita perder un perfil al cambiar de cuenta/perfil),
+        // PERO sí respeta las lápidas: un perfil que el administrador borró no vuelve aunque otra cuenta aún lo tenga.
+        val dead = deletedProfiles()
+        val incoming = list.filter { it.id > 0 && it.id !in dead }
+        val localOnly = extraProfiles().filter { p -> p.id !in dead && incoming.none { it.id == p.id } }
         writeProfiles(incoming + localOnly)
     }
 
     fun addProfile(name: String, kids: Boolean, avatar: String = "", listFrom: Int = -1): Int {
         val list = extraProfiles()
-        // Número al azar: así dos aparatos que crean perfiles a la vez no chocan al sincronizar
+        val dead = deletedProfiles()
+        // Número al azar: así dos aparatos que crean perfiles a la vez no chocan al sincronizar (y que no caiga en una lápida)
         var id: Int
-        do { id = kotlin.random.Random.nextInt(1000, 1_000_000_000) } while (list.any { it.id == id })
+        do { id = kotlin.random.Random.nextInt(1000, 1_000_000_000) } while (list.any { it.id == id } || id in dead)
         writeProfiles(list + Profile(id, name.trim().ifBlank { "Perfil" }.take(20), kids, avatar, listFrom))
         Sync.request()
         return id
@@ -242,6 +259,7 @@ class Prefs(ctx: Context) {
             .remove("p${id}_type").remove("p${id}_server").remove("p${id}_syncServer").remove("p${id}_user")
             .remove("p${id}_pass").remove("p${id}_m3u").remove("p${id}_servers").remove("p${id}_syncState").apply()
         writeProfiles(extraProfiles().filter { it.id != id })
+        tombstoneProfiles(listOf(id))  // que no vuelva a aparecer al sincronizar con otra cuenta
         Sync.request()
     }
 
