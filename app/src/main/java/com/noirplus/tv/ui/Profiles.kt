@@ -149,11 +149,17 @@ fun WhoIsWatching(onDone: () -> Unit) {
     val list = remember(prefs.changes.intValue) { prefs.profiles() }
     var pinFor by remember { mutableStateOf<Prefs.Profile?>(null) }
     val firstFr = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }
-    // La ventana a pantalla completa mide primero sin el alto final y recoloca el contenido (daba un «salto»).
-    // Se entra en fundido para que ese recolocado de la primera décima de segundo no se vea.
+    // Al abrirse la ventana, el sistema enfoca la PRIMERA tarjeta; recién después movemos el foco al perfil
+    // actual, y eso hacía que el círculo blanco pasara medio segundo por el primer perfil antes de ir al
+    // correcto. Solución: el contenido está invisible hasta que el foco ya está en el perfil actual, y solo
+    // entonces entra en fundido. Así el círculo aparece directamente en el perfil correcto.
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { firstFr.requestFocus() }
+        delay(30)
+        shown = true
+    }
     val enter by animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "qv-enter")
     fun pick(p: Prefs.Profile) {
         if (needsPinToSwitch(p)) pinFor = p else { switchProfile(p.id); onDone() }
