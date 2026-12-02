@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -367,9 +366,7 @@ fun LiveContent() {
         val selIndex = folders.indexOfFirst { it.first == selected }
         LaunchedEffect(selIndex >= 0) { if (selIndex > 0) runCatching { colState.scrollToItem(selIndex) } }
         LazyColumn(
-            Modifier.width(240.dp).fillMaxHeight().focusRestorer {
-                if (colState.layoutInfo.visibleItemsInfo.any { it.index == selIndex }) selectedFr else FocusRequester.Default
-            },
+            Modifier.width(240.dp).fillMaxHeight(),
             state = colState,
             contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),

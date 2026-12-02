@@ -71,7 +71,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -541,7 +540,6 @@ fun PosterRow(rowId: String, items: List<Item>, onFocus: (Item) -> Unit, more: I
     val d = LocalDims.current
     TvHorizontalScroll {
     LazyRow(
-        Modifier.focusRestorer(),
         contentPadding = PaddingValues(horizontal = d.edge, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(d.gap),
     ) {

@@ -52,7 +52,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -550,7 +549,6 @@ private fun SeriesDetail(item: Item) {
                 seasons.isEmpty() -> Text("No hay episodios disponibles", color = Col.Sub, modifier = Modifier.padding(start = d.edge + 8.dp))
                 else -> {
                     LazyRow(
-                        Modifier.focusRestorer(),
                         contentPadding = PaddingValues(horizontal = d.edge + 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -559,7 +557,6 @@ private fun SeriesDetail(item: Item) {
                         }
                     }
                     LazyRow(
-                        Modifier.focusRestorer(),
                         state = rememberLazyListState(),
                         contentPadding = PaddingValues(horizontal = d.edge + 8.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
