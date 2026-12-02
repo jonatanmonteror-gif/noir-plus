@@ -1111,14 +1111,21 @@ private fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
     // En la tele (Fire Stick) arrancar suponiendo una conexión muy alta elige una versión que el aparato
     // no mueve bien: se parte de una estimación más prudente para que enganche antes y corte menos.
     val bandwidth = DefaultBandwidthMeter.Builder(ctx).setInitialBitrateEstimate(if (onTv) 6_000_000L else 12_000_000L).build()
-    // Reserva de vídeo: la normal o la que se haya puesto desde el panel para este aparato
+    // Reserva de vídeo (colchón). Subida bastante para que en directo NO se pare: el aparato lee más por
+    // delante (minBuffer) y, sobre todo, al reanudar tras un corte espera un colchón de verdad (antes 2,5s,
+    // que hacía que se volviera a parar enseguida). En la tele (Fire Stick) un poco más, por si la red fluctúa.
     val lvl = runCatching { com.noirplus.tv.data.Repo.prefs.bufferLevel }.getOrDefault("normal")
+    val tvB = if (onTv) 10_000 else 0  // margen extra en televisión
     val load = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-            when (lvl) { "max" -> if (live) 20_000 else 30_000; "grande" -> if (live) 14_000 else 22_000; else -> if (live) 8_000 else 15_000 },
-            when (lvl) { "max" -> if (live) 60_000 else 90_000; "grande" -> if (live) 45_000 else 70_000; else -> if (live) 30_000 else 50_000 },
-            when (lvl) { "max" -> 3_000; "grande" -> 2_000; else -> 1_200 },
-            when (lvl) { "max" -> 6_000; "grande" -> 4_000; else -> 2_500 },
+            // minBufferMs: cuánto mantiene leído por delante
+            (when (lvl) { "max" -> if (live) 45_000 else 60_000; "grande" -> if (live) 30_000 else 40_000; else -> if (live) 20_000 else 25_000 }) + tvB,
+            // maxBufferMs: tope de lectura anticipada
+            (when (lvl) { "max" -> if (live) 120_000 else 180_000; "grande" -> if (live) 80_000 else 120_000; else -> if (live) 50_000 else 90_000 }) + tvB,
+            // bufferForPlaybackMs: colchón para empezar
+            when (lvl) { "max" -> 4_000; "grande" -> 3_000; else -> 2_500 },
+            // bufferForPlaybackAfterRebufferMs: colchón antes de reanudar tras un corte (clave para que no se repita)
+            when (lvl) { "max" -> 12_000; "grande" -> 9_000; else -> 6_000 },
         )
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
