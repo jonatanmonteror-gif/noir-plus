@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,6 +150,11 @@ fun WhoIsWatching(onDone: () -> Unit) {
     var pinFor by remember { mutableStateOf<Prefs.Profile?>(null) }
     val firstFr = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(120); runCatching { firstFr.requestFocus() } }
+    // La ventana a pantalla completa mide primero sin el alto final y recoloca el contenido (daba un «salto»).
+    // Se entra en fundido para que ese recolocado de la primera décima de segundo no se vea.
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val enter by animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "qv-enter")
     fun pick(p: Prefs.Profile) {
         if (needsPinToSwitch(p)) pinFor = p else { switchProfile(p.id); onDone() }
     }
@@ -165,7 +173,7 @@ fun WhoIsWatching(onDone: () -> Unit) {
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Box(Modifier.align(Alignment.TopCenter).padding(top = if (d.compact) 56.dp else 40.dp)) { Logo(28) }
-        Column(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.Center).graphicsLayer { alpha = enter }.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("¿Quién está viendo?", color = Col.Text, fontFamily = InterDisplay, fontSize = if (d.compact) 22.sp else 24.sp,
                 fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(if (d.compact) 26.dp else 32.dp))
