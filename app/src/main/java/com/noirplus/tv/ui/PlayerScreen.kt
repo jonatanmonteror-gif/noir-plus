@@ -532,6 +532,20 @@ fun PlayerScreen(req: PlayRequest) {
         }
     }
 
+    // Si el episodio llega desde "Continuar viendo" (sin la cola de episodios), se cargan los de la serie.
+    // Así vuelven a funcionar el salto automático, el botón "Ir a capítulos" y el avance al terminar.
+    LaunchedEffect(cur.key) {
+        val c = cur
+        val parent = c.parent
+        if (!c.isLive && c.episodes.isEmpty() && parent != null && parent.startsWith("SERIES:") && src != null) {
+            val sItem = com.noirplus.tv.data.Item(parent.removePrefix("SERIES:"), c.seriesName ?: c.title.substringBefore(" · "), c.image, com.noirplus.tv.data.Kind.SERIES)
+            val sd = runCatching { src.seriesDetails(sItem) }.getOrNull() ?: return@LaunchedEffect
+            val all = sd.seasons.toSortedMap().values.flatten()
+            val idx = all.indexOfFirst { "EP:${it.id}" == c.key }
+            if (idx >= 0 && cur.key == c.key) cur = cur.copy(episodes = all, episodeIndex = idx, seriesName = sItem.name)
+        }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             delay(15_000)
@@ -602,8 +616,13 @@ fun PlayerScreen(req: PlayRequest) {
                 if (state == Player.STATE_READY) { com.noirplus.tv.data.DeviceGate.Qos.ready(); reconnecting = false }
                 if (state == Player.STATE_BUFFERING && exo.playWhenReady) com.noirplus.tv.data.DeviceGate.Qos.stall()
                 if (state == Player.STATE_ENDED && !cur.isLive) {
-                    prefs.removeProgress(cur.key)
-                    if (prefs.autoNext && nextRequest() != null) nextCountdown = 8
+                    val n = nextRequest()
+                    if (n != null) {
+                        // La serie se queda en "Continuar viendo" apuntando al siguiente capítulo
+                        // (aunque el salto automático esté apagado o se salga durante la cuenta atrás).
+                        prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))
+                        if (prefs.autoNext) nextCountdown = 8
+                    } else prefs.removeProgress(cur.key)
                 }
             }
         }
@@ -940,6 +959,14 @@ fun PlayerScreen(req: PlayRequest) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ActionButton("Continuar desde ${clock(at)}", primary = true, focusRequester = resumeFr) { go(false) }
                     ActionButton("Desde el principio") { go(true) }
+                    cur.parent?.takeIf { it.startsWith("SERIES:") }?.let { par ->
+                        ActionButton("Ir a capítulos") {
+                            askResume = 0L
+                            exo.pause()
+                            nav.pop()
+                            nav.push(Screen.Detail(com.noirplus.tv.data.Item(par.removePrefix("SERIES:"), cur.seriesName ?: cur.title.substringBefore(" · "), cur.image, com.noirplus.tv.data.Kind.SERIES)))
+                        }
+                    }
                 }
             }
         }
