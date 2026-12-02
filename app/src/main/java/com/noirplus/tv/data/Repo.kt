@@ -183,6 +183,9 @@ object Repo {
      * y formato de color ligero para no saturar la memoria de la TV.
      */
     private fun setupImages(ctx: Context) {
+        // En la tele (Fire Stick: poca CPU/RAM) bajamos las descargas/decodificaciones simultáneas de
+        // portadas para que no se sature y dé tirones; en móvil/PC se dejan altas, que van sobrados.
+        if (prefs.isTv) ImageTuning.client.dispatcher.apply { maxRequests = 10; maxRequestsPerHost = 6 }
         Coil.setImageLoader(
             ImageLoader.Builder(ctx)
                 .okHttpClient(ImageTuning.client)
@@ -190,7 +193,7 @@ object Repo {
                 .crossfade(if (prefs.isTv) 0 else 150)
                 .allowRgb565(true)
                 .respectCacheHeaders(false)
-                .memoryCache { MemoryCache.Builder(ctx).maxSizePercent(0.20).build() }
+                .memoryCache { MemoryCache.Builder(ctx).maxSizePercent(if (prefs.isTv) 0.15 else 0.20).build() }
                 .diskCache { DiskCache.Builder().directory(ctx.cacheDir.resolve("img")).maxSizeBytes(200L * 1024 * 1024).build() }
                 .build()
         )
