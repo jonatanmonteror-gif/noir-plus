@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.noirplus.desktop.data.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun DetailScreen(item: Item) {
@@ -92,6 +93,7 @@ private fun Header(item: Item, d: Details?, extra: String?) {
 private fun MovieDetail(item: Item) {
     val src = Repo.source ?: return
     val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
     val changes = Store.changes.intValue
     val details by produceState<Details?>(null, item.key) { value = runCatching { src.movieDetails(item) }.getOrNull() }
     val progress = remember(changes) { Store.progress(item.key) }
@@ -109,6 +111,12 @@ private fun MovieDetail(item: Item) {
                     NButton("Desde el principio") { play(0) }
                 } else NButton("▶  Reproducir", primary = true) { play(0) }
                 NButton(if (fav) "✓  En mi lista" else "+  Mi lista") { Store.toggleFavorite(item) }
+                NButton("Tráiler") {
+                    scope.launch {
+                        val url = Imdb.trailerUrl("movie", details?.tmdbId ?: "", item.name)
+                        runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) }
+                    }
+                }
             }
         }
     }
@@ -118,6 +126,7 @@ private fun MovieDetail(item: Item) {
 private fun SeriesDetail(item: Item) {
     val src = Repo.source ?: return
     val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
     val changes = Store.changes.intValue
     var failed by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -160,6 +169,12 @@ private fun SeriesDetail(item: Item) {
                             episodeIndex = allEps.indexOfFirst { "EP:${it.id}" == last.key }, seriesName = item.name)))
                     } else if (first != null) NButton("▶  Ver T${first.season} E${first.number}", primary = true) { playEp(first, 0) }
                     NButton(if (fav) "✓  En mi lista" else "+  Mi lista") { Store.toggleFavorite(item) }
+                    NButton("Tráiler") {
+                        scope.launch {
+                            val url = Imdb.trailerUrl("tv", sd?.details?.tmdbId ?: "", item.name)
+                            runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(28.dp))
                 when {
