@@ -616,6 +616,8 @@ fun PlayerScreen(req: PlayRequest) {
                 if (state == Player.STATE_READY) { com.noirplus.tv.data.DeviceGate.Qos.ready(); reconnecting = false }
                 if (state == Player.STATE_BUFFERING && exo.playWhenReady) com.noirplus.tv.data.DeviceGate.Qos.stall()
                 if (state == Player.STATE_ENDED && !cur.isLive) {
+                    // Registrar lo terminado (la serie por su clave, o la peli) como señal para "Recomendados para ti"
+                    prefs.markWatched(cur.parent ?: cur.key)
                     val n = nextRequest()
                     if (n != null) {
                         // La serie se queda en "Continuar viendo" apuntando al siguiente capítulo

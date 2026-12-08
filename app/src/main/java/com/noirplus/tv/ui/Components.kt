@@ -581,7 +581,9 @@ fun CategoryRow(
     val nav = LocalNav.current
     val d = LocalDims.current
     val genreV = if (cat.id.startsWith(com.noirplus.tv.data.Library.GENRE)) com.noirplus.tv.data.Tmdb.genreVersion.intValue else 0
-    val items by produceState<List<Item>?>(null, kind, cat.id, Repo.dataVersion.intValue, genreV) {
+    // «Recomendados» se recalcula cuando cambian tus gustos (Mi lista, valoraciones, terminado…)
+    val recoV = if (cat.id == com.noirplus.tv.data.Library.RECO) Repo.prefs.changes.intValue else 0
+    val items by produceState<List<Item>?>(null, kind, cat.id, Repo.dataVersion.intValue, genreV, recoV) {
         value = runCatching { com.noirplus.tv.data.Library.items(kind, cat.id) }.getOrDefault(emptyList())
     }
     val limit = Repo.prefs.rowLimit

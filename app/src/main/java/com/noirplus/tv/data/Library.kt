@@ -15,6 +15,8 @@ object Library {
     const val REL = "__rel:"
     /** Lo más visto ahora en plataformas en España que hay en tu lista, en orden. */
     const val TREND = "__trend"
+    /** Recomendados para ti: por afinidad de géneros de lo que ves (Mi lista, valoraciones, terminado, continuar viendo). */
+    const val RECO = "__reco"
 
     fun isVirtual(catId: String) = catId.startsWith("__")
     fun isPlatformList(catId: String) = catId.startsWith(PLAT) || catId == NO_PLAT
@@ -45,6 +47,33 @@ object Library {
                     .distinctBy { it.first.key }
                     .sortedByDescending { it.second }
                     .map { it.first.item }.toList()
+            }
+            catId == RECO -> {
+                if (kind == Kind.LIVE) return@withContext emptyList()
+                val prefs = Repo.prefs
+                // Señales de gusto: Mi lista, valoraciones altas (>=3,5), lo terminado y lo que sigues viendo
+                val seeds = ArrayList<Item>()
+                seeds += prefs.favorites().filter { it.kind != Kind.LIVE }
+                seeds += prefs.ratings().filter { it.stars >= 3.5f }.mapNotNull { it.item }
+                val need = (prefs.history().map { it.parent ?: it.key } + prefs.watched()).toSet()
+                if (need.isNotEmpty()) for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
+                if (seeds.isEmpty()) return@withContext emptyList()
+                // Peso por género de TMDB a partir de todo lo que te gusta (de pelis y series)
+                val weight = HashMap<Int, Int>()
+                for (k in listOf(Kind.MOVIE, Kind.SERIES)) {
+                    val cats = runCatching { Tmdb.allCatalogs(k) }.getOrNull()?.values ?: continue
+                    seeds.filter { it.kind == k }.forEach { s -> Tmdb.genresOf(s, cats)?.forEach { g -> weight[g] = (weight[g] ?: 0) + 1 } }
+                }
+                if (weight.isEmpty()) return@withContext emptyList()
+                val seen = (seeds.map { it.key } + prefs.history().map { it.key }).toSet()
+                val cats = Tmdb.allCatalogs(kind).values
+                visibleAll(kind).asSequence()
+                    .filter { it.key !in seen && !it.image.isNullOrBlank() }
+                    .mapNotNull { i -> val g = Tmdb.genresOf(i, cats) ?: return@mapNotNull null
+                        val s = g.sumOf { weight[it] ?: 0 }; if (s > 0) i to s else null }
+                    .distinctBy { Tmdb.prep(it.first).key }
+                    .sortedWith(compareByDescending<Pair<Item, Int>> { it.second }.thenByDescending { it.first.added })
+                    .map { it.first }.take(40).toList()
             }
             catId == TREND -> {
                 val c = Tmdb.catalog(kind, Tmdb.TRENDING) ?: return@withContext emptyList()

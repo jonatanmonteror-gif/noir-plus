@@ -469,6 +469,18 @@ class Prefs(ctx: Context) {
     fun removeProgress(key: String) { writeHistory(history().filter { it.key != key }); Sync.request() }
     fun clearHistory() { writeHistory(emptyList()); Sync.request() }
 
+    /** Lo que has terminado (peli o serie, por su clave): señal para "Recomendados para ti". Se guardan 150. */
+    fun watched(): List<String> {
+        val a = readArr(pk("watched"))
+        return (0 until a.length()).mapNotNull { a.optString(it).takeIf { s -> s.isNotBlank() } }
+    }
+    fun markWatched(key: String) {
+        if (key.isBlank()) return
+        val merged = (listOf(key) + watched().filter { it != key }).take(150)
+        sp.edit().putString(pk("watched"), JSONArray(merged).toString()).apply()
+        bump(); Sync.request()
+    }
+
     // ---------- Sincronización ----------
     fun has(k: String) = sp.contains(k)
     fun str(k: String, def: String = ""): String = sp.getString(k, def) ?: def

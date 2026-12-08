@@ -434,6 +434,13 @@ fun HomeContent() {
         if (history.isNotEmpty()) {
             item(key = "history") { ContinueRow(history, "home-h") { hero = it } }
         }
+        // Recomendados para ti: solo si hay de dónde sacar gusto (Mi lista, valoraciones, terminado o continuar viendo).
+        // Las filas vacías no se muestran solas (CategoryRow las oculta), pero evitamos calcularlas sin señal.
+        val hasTaste = favs.isNotEmpty() || history.isNotEmpty() || prefs.ratings().isNotEmpty() || prefs.watched().isNotEmpty()
+        if (hasTaste) {
+            item(key = "reco-m") { CategoryRow(Kind.MOVIE, Category(L.RECO, "Películas recomendadas para ti"), tag = "Película") { hero = it } }
+            item(key = "reco-s") { CategoryRow(Kind.SERIES, Category(L.RECO, "Series recomendadas para ti"), tag = "Serie") { hero = it } }
+        }
         // «Mi lista» ya no sale en Inicio: está en su propia pestaña
         itemsIndexed(homeRows, key = { i, r -> "h$i:${r.first}:${r.second.id}" }) { _, (kind, c, tag) ->
             CategoryRow(kind, c, tag = tag) { hero = it }
