@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -163,6 +164,7 @@ fun PlayerScreen(req: PlayRequest) {
     var sessionDelay by remember { mutableIntStateOf(prefs.subDelayMs) }
     var resize by remember { mutableIntStateOf(0) }
     var nextCountdown by remember { mutableIntStateOf(-1) }
+    var nextTotal by remember { mutableIntStateOf(8) }  // segundos iniciales de la cuenta atrás (para la barra)
     // Si descartas el aviso anticipado (30 s antes), no vuelve a salir hasta el final del capítulo
     var earlyNextCancelled by remember { mutableStateOf(false) }
     var formatToast by remember { mutableIntStateOf(0) }
@@ -567,7 +569,8 @@ fun PlayerScreen(req: PlayRequest) {
                 val n = nextRequest() ?: continue
                 prefs.markWatched(cur.parent ?: cur.key)
                 prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))
-                nextCountdown = ((d - p) / 1000).toInt().coerceIn(1, 30)
+                nextTotal = ((d - p) / 1000).toInt().coerceIn(1, 30)
+                nextCountdown = nextTotal
             }
         }
     }
@@ -642,7 +645,7 @@ fun PlayerScreen(req: PlayRequest) {
                         // La serie se queda en "Continuar viendo" apuntando al siguiente capítulo
                         // (aunque el salto automático esté apagado o se salga durante la cuenta atrás).
                         prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))
-                        if (prefs.autoNext && nextCountdown < 0) nextCountdown = 8
+                        if (prefs.autoNext && nextCountdown < 0) { nextTotal = 8; nextCountdown = 8 }
                     } else prefs.removeProgress(cur.key)
                 }
             }
@@ -999,17 +1002,55 @@ fun PlayerScreen(req: PlayRequest) {
                 // "Cancelar" queda seleccionado de entrada: un OK rápido descarta el aviso
                 val cancelFr = remember { FocusRequester() }
                 LaunchedEffect(Unit) { delay(120); runCatching { cancelFr.requestFocus() } }
-                Column(
-                    Modifier.align(Alignment.BottomEnd).padding(edge).clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.78f)).padding(18.dp),
+                // La barra del botón "Ver ahora" se va llenando según corre la cuenta atrás (estilo Netflix)
+                val fill by androidx.compose.animation.core.animateFloatAsState(
+                    if (nextTotal > 0) (1f - nextCountdown.toFloat() / nextTotal).coerceIn(0f, 1f) else 0f,
+                    androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "nextfill",
+                )
+                Row(
+                    Modifier.align(Alignment.BottomEnd).padding(edge).widthIn(max = if (d.compact) 360.dp else 470.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(Color(0xF0121216)).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Text("Siguiente episodio en $nextCountdown s", color = Col.Sub, fontSize = 12.sp)
-                    Text(n.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionButton("Ver ahora", primary = true) { playNext() }
-                        // Descartar: no vuelve hasta que el capítulo termine del todo
-                        ActionButton("Cancelar", focusRequester = cancelFr) { nextCountdown = -1; earlyNextCancelled = true }
+                    // Miniatura del próximo episodio
+                    Box(Modifier.size(if (d.compact) 104.dp else 132.dp, if (d.compact) 58.dp else 74.dp)
+                        .clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f))) {
+                        coil.compose.AsyncImage(n.image, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("A CONTINUACIÓN · ${nextCountdown}s", color = Col.Sub, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                        Text(n.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, lineHeight = 19.sp, modifier = Modifier.padding(top = 3.dp, bottom = 11.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            // "Ver ahora" con barra de progreso que se llena
+                            Focusable(shape = RoundedCornerShape(9.dp), focusScale = 1.03f, onClick = { playNext() }) { focused ->
+                                Box(
+                                    Modifier.height(40.dp).widthIn(min = 150.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (focused) Color.White else Color.White.copy(alpha = 0.16f))
+                                        .border(if (focused) 0.dp else 1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    // la barra que se llena (solo cuando no está enfocado, para que no tape el texto negro)
+                                    if (!focused) Box(Modifier.fillMaxHeight().fillMaxWidth(fill).align(Alignment.CenterStart)
+                                        .clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.26f)))
+                                    Text("▶  Ver ahora", color = if (focused) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                            // Descartar: no vuelve hasta que el capítulo termine del todo
+                            Focusable(shape = RoundedCornerShape(9.dp), focusScale = 1.03f, focusRequester = cancelFr, onClick = { nextCountdown = -1; earlyNextCancelled = true }) { focused ->
+                                Box(
+                                    Modifier.height(40.dp).widthIn(min = 92.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (focused) Color.White else Color.White.copy(alpha = 0.10f))
+                                        .border(if (focused) 0.dp else 1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("Cancelar", color = if (focused) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                     }
                 }
             }
