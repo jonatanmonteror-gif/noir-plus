@@ -1007,13 +1007,13 @@ fun PlayerScreen(req: PlayRequest) {
                     androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "nextfill",
                 )
                 Row(
-                    Modifier.align(Alignment.BottomEnd).padding(edge).widthIn(max = if (dims.compact) 360.dp else 470.dp)
+                    Modifier.align(Alignment.BottomEnd).padding(edge).widthIn(max = if (dims.compact) 420.dp else 520.dp)
                         .clip(RoundedCornerShape(16.dp)).background(Color(0xF0121216)).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     // Miniatura del próximo episodio
-                    Box(Modifier.size(if (dims.compact) 104.dp else 132.dp, if (dims.compact) 58.dp else 74.dp)
+                    Box(Modifier.size(if (dims.compact) 96.dp else 132.dp, if (dims.compact) 54.dp else 74.dp)
                         .clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f))) {
                         coil.compose.AsyncImage(n.image, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
@@ -1025,7 +1025,7 @@ fun PlayerScreen(req: PlayRequest) {
                             // "Ver ahora" con barra de progreso que se llena
                             Focusable(shape = RoundedCornerShape(9.dp), focusScale = 1.03f, onClick = { playNext() }) { focused ->
                                 Box(
-                                    Modifier.height(40.dp).widthIn(min = 150.dp)
+                                    Modifier.height(40.dp).width(if (dims.compact) 140.dp else 170.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .background(if (focused) Color.White else Color.White.copy(alpha = 0.16f))
                                         .border(if (focused) 0.dp else 1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
@@ -1040,14 +1040,14 @@ fun PlayerScreen(req: PlayRequest) {
                             // Descartar: no vuelve hasta que el capítulo termine del todo
                             Focusable(shape = RoundedCornerShape(9.dp), focusScale = 1.03f, focusRequester = cancelFr, onClick = { nextCountdown = -1; earlyNextCancelled = true }) { focused ->
                                 Box(
-                                    Modifier.height(40.dp).widthIn(min = 124.dp)
+                                    Modifier.height(40.dp).width(if (dims.compact) 108.dp else 120.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .background(if (focused) Color.White else Color.White.copy(alpha = 0.10f))
                                         .border(if (focused) 0.dp else 1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text("Cancelar", color = if (focused) Color.Black else Color.White, fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 14.dp))
+                                        fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                                 }
                             }
                         }

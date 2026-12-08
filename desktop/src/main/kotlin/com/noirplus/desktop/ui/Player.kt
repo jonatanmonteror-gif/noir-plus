@@ -19,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.roundToInt
@@ -789,7 +790,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         // "Ver ahora" con barra que se va llenando
                         Box(
-                            Modifier.height(42.dp).widthIn(min = 150.dp).clip(RoundedCornerShape(9.dp))
+                            Modifier.height(42.dp).width(178.dp).clip(RoundedCornerShape(9.dp))
                                 .background(Color.White.copy(alpha = 0.16f)).pointerHoverIcon(PointerIcon.Hand)
                                 .clickable { countdown = null; playNext() },
                             contentAlignment = Alignment.Center,
@@ -800,7 +801,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                         }
                         // Descartar: no vuelve hasta que el capítulo termine del todo
                         Box(
-                            Modifier.height(42.dp).widthIn(min = 96.dp).clip(RoundedCornerShape(9.dp))
+                            Modifier.height(42.dp).width(132.dp).clip(RoundedCornerShape(9.dp))
                                 .background(Color.White.copy(alpha = 0.10f)).pointerHoverIcon(PointerIcon.Hand)
                                 .clickable { countdown = null; earlyCancelled = true },
                             contentAlignment = Alignment.Center,
