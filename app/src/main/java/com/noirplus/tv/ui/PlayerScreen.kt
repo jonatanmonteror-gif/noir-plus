@@ -569,8 +569,7 @@ fun PlayerScreen(req: PlayRequest) {
                 val n = nextRequest() ?: continue
                 prefs.markWatched(cur.parent ?: cur.key)
                 prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))
-                nextTotal = ((d - p) / 1000).toInt().coerceIn(1, 30)
-                nextCountdown = nextTotal
+                nextTotal = 8; nextCountdown = 8
             }
         }
     }
@@ -1041,13 +1040,14 @@ fun PlayerScreen(req: PlayRequest) {
                             // Descartar: no vuelve hasta que el capítulo termine del todo
                             Focusable(shape = RoundedCornerShape(9.dp), focusScale = 1.03f, focusRequester = cancelFr, onClick = { nextCountdown = -1; earlyNextCancelled = true }) { focused ->
                                 Box(
-                                    Modifier.height(40.dp).widthIn(min = 92.dp)
+                                    Modifier.height(40.dp).widthIn(min = 124.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .background(if (focused) Color.White else Color.White.copy(alpha = 0.10f))
                                         .border(if (focused) 0.dp else 1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(9.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("Cancelar", color = if (focused) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Cancelar", color = if (focused) Color.Black else Color.White, fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 14.dp))
                                 }
                             }
                         }

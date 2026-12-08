@@ -456,8 +456,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             // Aviso de siguiente capítulo ~30 s antes del final, para no quedarse en los créditos
             if (length > 0 && time >= length - 30_000 && hasNext() && !req.isLive && countdown == null && !earlyCancelled) {
                 Store.markWatched(req.parent ?: req.key)
-                nextTotal = ((length - time) / 1000).toInt().coerceIn(1, 30)
-                countdown = nextTotal
+                nextTotal = 8; countdown = 8
             }
             if (++n % 20 == 0) saveProgress()
         }
