@@ -1008,13 +1008,13 @@ fun PlayerScreen(req: PlayRequest) {
                     androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "nextfill",
                 )
                 Row(
-                    Modifier.align(Alignment.BottomEnd).padding(edge).widthIn(max = if (d.compact) 360.dp else 470.dp)
+                    Modifier.align(Alignment.BottomEnd).padding(edge).widthIn(max = if (dims.compact) 360.dp else 470.dp)
                         .clip(RoundedCornerShape(16.dp)).background(Color(0xF0121216)).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     // Miniatura del próximo episodio
-                    Box(Modifier.size(if (d.compact) 104.dp else 132.dp, if (d.compact) 58.dp else 74.dp)
+                    Box(Modifier.size(if (dims.compact) 104.dp else 132.dp, if (dims.compact) 58.dp else 74.dp)
                         .clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f))) {
                         coil.compose.AsyncImage(n.image, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     }
