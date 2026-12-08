@@ -127,6 +127,7 @@ fun SettingsContent() {
     var nameDialog by remember { mutableStateOf(false) }
     var profDialog by remember { mutableStateOf<Int?>(null) } // id del perfil, -1 = nuevo
     var syncDialog by remember { mutableStateOf<String?>(null) } // "url", "name"
+    var myContentDialog by remember { mutableStateOf(false) }
     var notesList by remember { mutableStateOf<List<com.noirplus.tv.data.Updater.Notes>?>(null) }
     LaunchedEffect(Unit) { Sync.request(0) }
     var updStatus by remember { mutableStateOf<String?>(null) }
@@ -348,6 +349,16 @@ fun SettingsContent() {
                     }
                 }
             }
+            Section("Mi contenido") {
+                Note("Tus propios vídeos, aparte de la lista del proveedor. Aparecen en Inicio en sus propias filas. Pega el enlace de tu índice (por ejemplo, tu bucket de Cloudflare R2) y actívalo en este aparato.")
+                run {
+                    val url = prefs.myContentUrl
+                    LinkRow("Enlace de tus vídeos", if (url.isBlank()) "Sin configurar" else url.take(42) + if (url.length > 42) "…" else "",
+                        key = "mc-url") { myContentDialog = true }
+                }
+                ChoiceRow("Mostrar en este aparato", listOf("Sí", "No"), if (prefs.myContentOn) 0 else 1, "mc-on",
+                    note = "De serie viene en «No».") { prefs.myContentOn = it == 0 }
+            }
             Section("Plataformas", flat = !d.compact) {
                 Note("Cada película y serie muestra en qué plataforma está en España. Datos de TMDB (themoviedb.org) y JustWatch. Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.")
             }
@@ -490,6 +501,10 @@ fun SettingsContent() {
             if (which == "url") NameDialog(Sync.url.removePrefix("https://"), title = "Dirección del servidor (tu dominio)", maxLen = 200, url = true,
                 onCancel = { syncDialog = null }) { Sync.setUrl(it); syncDialog = null }
             else NameDialog(Sync.deviceName, title = "Nombre de este aparato", maxLen = 40, onCancel = { syncDialog = null }) { Sync.deviceName = it; syncDialog = null }
+        }
+        if (myContentDialog) {
+            NameDialog(prefs.myContentUrl, title = "Enlace de tus vídeos", maxLen = 300, url = true,
+                onCancel = { myContentDialog = false }) { prefs.myContentUrl = it; myContentDialog = false }
         }
         profDialog?.let { id -> ProfileDialog(id) { profDialog = null } }
         if (nameDialog) NameDialog(prefs.name, onCancel = { nameDialog = false }) { prefs.name = it; nameEdit = it; nameDialog = false }

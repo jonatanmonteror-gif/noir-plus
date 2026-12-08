@@ -434,6 +434,8 @@ fun HomeContent() {
         if (history.isNotEmpty()) {
             item(key = "history") { ContinueRow(history, "home-h") { hero = it } }
         }
+        // Mi contenido: tus propios vídeos (si está activado en este aparato)
+        item(key = "mycontent") { MyContentRows { hero = it } }
         // Recomendados para ti: solo si hay de dónde sacar gusto (Mi lista, valoraciones, terminado o continuar viendo).
         // Las filas vacías no se muestran solas (CategoryRow las oculta), pero evitamos calcularlas sin señal.
         val hasTaste = favs.isNotEmpty() || history.isNotEmpty() || prefs.ratings().isNotEmpty() || prefs.watched().isNotEmpty()
@@ -608,6 +610,34 @@ fun ContinueRow(history: List<com.noirplus.tv.data.Progress>, memPrefix: String,
                 )
             }
         }
+        }
+    }
+}
+
+/** "Mi contenido": filas con los vídeos propios (si está activado en este aparato). */
+@Composable
+fun MyContentRows(onHero: (Item) -> Unit) {
+    val prefs = Repo.prefs
+    val nav = LocalNav.current
+    val changes = prefs.changes.intValue
+    val url = prefs.myContentUrl
+    if (!prefs.myContentOn || url.isBlank()) return
+    val groups by produceState(emptyList<Pair<String, List<Item>>>(), url, changes) {
+        value = runCatching { com.noirplus.tv.data.MyContent.groups(url) }.getOrDefault(emptyList())
+    }
+    if (groups.isEmpty()) return
+    fun play(item: Item) {
+        val u = item.url ?: return
+        val p = prefs.progress(item.key)
+        nav.push(Screen.Player(PlayRequest(
+            url = u, title = item.name, key = item.key, image = item.image,
+            isLive = false, startMs = p?.position ?: 0L,
+        )))
+    }
+    Column {
+        groups.forEach { (g, items) ->
+            SectionTitle(g, tag = "Mi contenido")
+            PosterRow("mc-$g", items, { onHero(it) }) { play(it) }
         }
     }
 }

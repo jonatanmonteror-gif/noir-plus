@@ -210,6 +210,12 @@ object DeviceGate {
                     }
                     if (sentSpeed.isNotEmpty() && speedResult == sentSpeed) speedResult = ""
                     applyCfg(o.optJSONObject("cfg"))
+                    // "Mi contenido" controlado desde el panel por aparato (si el panel lo manda, manda el panel)
+                    o.optJSONObject("mycontent")?.let { mc ->
+                        mc.optString("url").takeIf { it.isNotBlank() }?.let { if (it != prefs.myContentUrl) prefs.myContentUrl = it }
+                        val on = mc.optBoolean("on", prefs.myContentOn)
+                        if (on != prefs.myContentOn) prefs.myContentOn = on
+                    }
                     o.optString("speed").takeIf { it.isNotBlank() }?.let { startSpeedTest(it) }
                     o.optJSONObject("msg")?.let { m ->
                         val id = m.optString("id")

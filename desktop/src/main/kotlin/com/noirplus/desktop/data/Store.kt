@@ -116,6 +116,15 @@ object Store {
         get() = s("liveFormat").ifBlank { "ts" }
         set(v) { o.put("liveFormat", v); save() }
 
+    /** "Mi contenido": enlace del índice de tus vídeos (R2, etc.). */
+    var myContentUrl: String
+        get() = s("myContentUrl")
+        set(v) { o.put("myContentUrl", v.trim()); save() }
+    /** "Mi contenido" activado en ESTE aparato (de serie, no). Lo controla el panel por dispositivo. */
+    var myContentOn: Boolean
+        get() = o.optBoolean("myContentOn", false)
+        set(v) { o.put("myContentOn", v); save() }
+
     /** Tamaño de los subtítulos en el reproductor (escala de VLC). */
     var subScale: Int
         get() = o.optInt("subScale", 100)

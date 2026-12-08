@@ -227,6 +227,29 @@ fun HomeScreen() {
                 }
             }
         }
+        // Mi contenido: tus propios vídeos (si está activado en este aparato)
+        if (Store.myContentOn && Store.myContentUrl.isNotBlank()) {
+            item(key = "mc") {
+                val mcUrl = Store.myContentUrl
+                val groups by produceState(emptyList<Pair<String, List<Item>>>(), mcUrl, changes) {
+                    value = runCatching { MyContent.groups(mcUrl) }.getOrDefault(emptyList())
+                }
+                Column {
+                    groups.forEach { (g, items) ->
+                        SectionTitle(g)
+                        ScrollRow(items, { it.key }) { itm ->
+                            PosterCard(itm) {
+                                val p = Store.progress(itm.key)
+                                itm.url?.let { u ->
+                                    nav.push(Screen.Player(PlayRequest(url = u, title = itm.name, key = itm.key,
+                                        image = itm.image, isLive = false, startMs = p?.position ?: 0L)))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // Recomendados para ti: solo si hay de dónde sacar gusto; las filas vacías no se muestran
         if (Store.favorites().isNotEmpty() || history.isNotEmpty() || Store.watched().isNotEmpty()) {
             item(key = "rm") {

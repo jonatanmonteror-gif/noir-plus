@@ -115,6 +115,15 @@ class Prefs(ctx: Context) {
         get() = s("bufferLevel").ifEmpty { "normal" }
         set(v) { sp.edit().putString("bufferLevel", v).apply() }
 
+    /** "Mi contenido": URL del índice de tus vídeos (R2, etc.). */
+    var myContentUrl: String
+        get() = s("myContentUrl")
+        set(v) { sp.edit().putString("myContentUrl", v.trim()).apply(); bump() }
+    /** "Mi contenido" activado en ESTE aparato (de serie, no). Lo controla el panel por dispositivo. */
+    var myContentOn: Boolean
+        get() = sp.getBoolean("myContentOn", false)
+        set(v) { sp.edit().putBoolean("myContentOn", v).apply(); bump() }
+
     var liveFormat: String
         get() = s("liveFormat").ifEmpty { "m3u8" }
         set(v) { sp.edit().putString("liveFormat", v).apply(); bump() }

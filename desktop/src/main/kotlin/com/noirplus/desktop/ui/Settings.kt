@@ -164,6 +164,20 @@ fun SettingsScreen() {
             Text("Las plataformas (Netflix, Disney+…), los géneros y las fechas de estreno vienen de TMDB. " +
                 "Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.", color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
         }
+        Card("Mi contenido") {
+            Text("Tus propios vídeos, aparte de la lista del proveedor. Aparecen en Inicio en sus propias filas. " +
+                "Pega el enlace de tu índice (por ejemplo, tu bucket de Cloudflare R2) y actívalo en este aparato.",
+                color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
+            var mcUrl by remember { mutableStateOf(Store.myContentUrl) }
+            Field("Enlace de tus vídeos", mcUrl, onDone = { Store.myContentUrl = mcUrl }) { mcUrl = it }
+            NButton("Guardar enlace") { Store.myContentUrl = mcUrl }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Mostrar en este aparato", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Seg(listOf("Sí" to "1", "No" to "0"), { if (Store.myContentOn) "1" else "0" }) { Store.myContentOn = it == "1" }
+            }
+            Text("De serie viene en «No».", color = Col.Sub, fontSize = 12.sp)
+        }
         Card("Reproducción") {
             Text("Formato de los canales en directo", color = Col.Text, fontSize = 14.sp)
             Seg(listOf("TS" to "ts", "HLS (m3u8)" to "m3u8"), { Store.liveFormat }) { Store.liveFormat = it; Repo.rebuild() }
@@ -260,7 +274,7 @@ object SettingsTabs {
         "Perfiles" -> "Perfiles"
         "Sincronización" -> "Sincronización"
         "Reproducción", "Subtítulos", "Pantalla" -> "Reproductor"
-        "Valoraciones", "Al abrir Películas y Series", "Próximos estrenos", "Plataformas" -> "Contenido"
+        "Valoraciones", "Al abrir Películas y Series", "Próximos estrenos", "Plataformas", "Mi contenido" -> "Contenido"
         "Desarrollador · Aparatos" -> "Desarrollador"
         else -> "Cuenta"
     }
