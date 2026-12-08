@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
@@ -189,6 +194,9 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     var format by remember { mutableIntStateOf(0) } // 0 ajustar, 1 rellenar, 2 estirar
     var toast by remember { mutableStateOf<String?>(null) }
     var countdown by remember { mutableStateOf<Int?>(null) }
+    var nextTotal by remember { mutableIntStateOf(8) }  // segundos iniciales de la cuenta atrás (para la barra)
+    // Si descartas el aviso anticipado (30 s antes), no vuelve hasta el final del capítulo
+    var earlyCancelled by remember(req.key) { mutableStateOf(false) }
     // Selector de capítulos abierto (series)
     var epListOpen by remember { mutableStateOf(false) }
 
@@ -445,24 +453,31 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             }
             // Visto al 95% = terminado (señal para "Recomendados para ti")
             if (length > 0 && time > length * 0.95 && !req.isLive) Store.markWatched(req.parent ?: req.key)
-            // Saltar al siguiente ~30 s antes del final, para no quedarse en los créditos
-            if (length > 0 && time >= length - 30_000 && hasNext() && !ended && !req.isLive) ended = true
+            // Aviso de siguiente capítulo ~30 s antes del final, para no quedarse en los créditos
+            if (length > 0 && time >= length - 30_000 && hasNext() && !req.isLive && countdown == null && !earlyCancelled) {
+                Store.markWatched(req.parent ?: req.key)
+                nextTotal = ((length - time) / 1000).toInt().coerceIn(1, 30)
+                countdown = nextTotal
+            }
             if (++n % 20 == 0) saveProgress()
         }
     }
     LaunchedEffect(toast) { if (toast != null) { delay(2200); toast = null } }
 
-    // Al acabar: siguiente episodio con cuenta atrás
+    // Al acabar del todo: marcar visto y, si hay siguiente, mostrar el aviso (aunque se descartara el anticipado)
     LaunchedEffect(ended) {
         if (!ended) return@LaunchedEffect
         if (req.isLive) return@LaunchedEffect
-        Store.markWatched(req.parent ?: req.key)  // señal para "Recomendados para ti"
+        Store.markWatched(req.parent ?: req.key)
         Store.removeProgress(req.key)
-        if (hasNext()) {
-            for (s in 8 downTo 1) { countdown = s; delay(1000) }
-            countdown = null
-            playNext()
-        } else exit()
+        if (hasNext()) { if (countdown == null) { nextTotal = 8; countdown = 8 } } else exit()
+    }
+
+    // Driver de la cuenta atrás del siguiente capítulo (sirve al aviso anticipado y al del final)
+    LaunchedEffect(countdown != null) {
+        if (countdown == null) return@LaunchedEffect
+        while ((countdown ?: 0) > 0) { delay(1000); countdown = (countdown ?: 1) - 1 }
+        if (countdown == 0) { countdown = null; playNext() }
     }
 
     fun togglePause() { scope.launch(Dispatchers.IO) { video.mp.controls().pause() } }
@@ -756,11 +771,44 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             }
         }
         countdown?.let { s ->
-            Column(Modifier.align(Alignment.BottomEnd).padding(36.dp).clip(RoundedCornerShape(14.dp)).background(Col.Surface2).padding(18.dp)) {
-                Text("Siguiente episodio en $s s", color = Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NButton("Ver ahora", primary = true) { countdown = null; playNext() }
-                    NButton("Salir") { countdown = null; exit() }
+            val next = req.episodes.getOrNull(req.episodeIndex + 1)
+            val fill by animateFloatAsState(if (nextTotal > 0) (1f - s.toFloat() / nextTotal).coerceIn(0f, 1f) else 0f,
+                tween(1000, easing = LinearEasing), label = "nextfill")
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(36.dp).widthIn(max = 520.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Color(0xF0121216)).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Box(Modifier.size(148.dp, 84.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.06f))) {
+                    coil3.compose.AsyncImage(next?.image ?: req.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("A CONTINUACIÓN · ${s}s", color = Col.Sub, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                    Text(next?.let { "T${it.season} E${it.number}  ${it.title}" } ?: "Siguiente episodio", color = Color.White,
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        lineHeight = 20.sp, modifier = Modifier.padding(top = 3.dp, bottom = 12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // "Ver ahora" con barra que se va llenando
+                        Box(
+                            Modifier.height(42.dp).widthIn(min = 150.dp).clip(RoundedCornerShape(9.dp))
+                                .background(Color.White.copy(alpha = 0.16f)).pointerHoverIcon(PointerIcon.Hand)
+                                .clickable { countdown = null; playNext() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(fill).align(Alignment.CenterStart)
+                                .clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.26f)))
+                            Text("▶  Ver ahora", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        // Descartar: no vuelve hasta que el capítulo termine del todo
+                        Box(
+                            Modifier.height(42.dp).widthIn(min = 96.dp).clip(RoundedCornerShape(9.dp))
+                                .background(Color.White.copy(alpha = 0.10f)).pointerHoverIcon(PointerIcon.Hand)
+                                .clickable { countdown = null; earlyCancelled = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Cancelar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
