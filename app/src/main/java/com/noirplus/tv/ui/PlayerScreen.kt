@@ -163,6 +163,8 @@ fun PlayerScreen(req: PlayRequest) {
     var sessionDelay by remember { mutableIntStateOf(prefs.subDelayMs) }
     var resize by remember { mutableIntStateOf(0) }
     var nextCountdown by remember { mutableIntStateOf(-1) }
+    // Si descartas el aviso anticipado (30 s antes), no vuelve a salir hasta el final del capítulo
+    var earlyNextCancelled by remember { mutableStateOf(false) }
     var formatToast by remember { mutableIntStateOf(0) }
     var showFormat by remember { mutableStateOf(false) }
     // Indicador de gestos: 0 nada, 1 brillo, 2 volumen
@@ -556,9 +558,10 @@ fun PlayerScreen(req: PlayRequest) {
 
     // Saltar al siguiente capítulo ~30 s antes del final, para no quedarse en los créditos.
     LaunchedEffect(cur.key) {
+        earlyNextCancelled = false  // nuevo capítulo: el aviso anticipado vuelve a estar disponible
         while (true) {
             delay(1000)
-            if (cur.isLive || !prefs.autoNext || nextCountdown >= 0) continue
+            if (cur.isLive || !prefs.autoNext || nextCountdown >= 0 || earlyNextCancelled) continue
             val d = exo.duration; val p = exo.currentPosition
             if (d > 0 && p >= d - 30_000) {
                 val n = nextRequest() ?: continue
@@ -993,6 +996,9 @@ fun PlayerScreen(req: PlayRequest) {
         if (nextCountdown >= 0) {
             val n = nextRequest()
             if (n != null) {
+                // "Cancelar" queda seleccionado de entrada: un OK rápido descarta el aviso
+                val cancelFr = remember { FocusRequester() }
+                LaunchedEffect(Unit) { delay(120); runCatching { cancelFr.requestFocus() } }
                 Column(
                     Modifier.align(Alignment.BottomEnd).padding(edge).clip(RoundedCornerShape(12.dp))
                         .background(Color.Black.copy(alpha = 0.78f)).padding(18.dp),
@@ -1002,7 +1008,8 @@ fun PlayerScreen(req: PlayRequest) {
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ActionButton("Ver ahora", primary = true) { playNext() }
-                        ActionButton("Cancelar") { nextCountdown = -1 }
+                        // Descartar: no vuelve hasta que el capítulo termine del todo
+                        ActionButton("Cancelar", focusRequester = cancelFr) { nextCountdown = -1; earlyNextCancelled = true }
                     }
                 }
             }
