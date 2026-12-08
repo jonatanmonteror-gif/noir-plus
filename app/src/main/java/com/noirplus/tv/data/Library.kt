@@ -51,12 +51,11 @@ object Library {
             catId == RECO -> {
                 if (kind == Kind.LIVE) return@withContext emptyList()
                 val prefs = Repo.prefs
-                // Señales de gusto: Mi lista, valoraciones altas (>=3,5), lo terminado y lo que sigues viendo
+                // Solo lo que has visto COMPLETO (>=95%) cuenta para recomendar
+                val need = prefs.watched().toSet()
+                if (need.isEmpty()) return@withContext emptyList()
                 val seeds = ArrayList<Item>()
-                seeds += prefs.favorites().filter { it.kind != Kind.LIVE }
-                seeds += prefs.ratings().filter { it.stars >= 3.5f }.mapNotNull { it.item }
-                val need = (prefs.history().map { it.parent ?: it.key } + prefs.watched()).toSet()
-                if (need.isNotEmpty()) for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
+                for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
                 if (seeds.isEmpty()) return@withContext emptyList()
                 // Peso por género de TMDB a partir de todo lo que te gusta (de pelis y series)
                 val weight = HashMap<Int, Int>()
@@ -65,7 +64,8 @@ object Library {
                     seeds.filter { it.kind == k }.forEach { s -> Tmdb.genresOf(s, cats)?.forEach { g -> weight[g] = (weight[g] ?: 0) + 1 } }
                 }
                 if (weight.isEmpty()) return@withContext emptyList()
-                val seen = (seeds.map { it.key } + prefs.history().map { it.key }).toSet()
+                // No recomendar lo que ya has visto, lo que tienes a medias ni lo que está en Mi lista
+                val seen = (need + prefs.history().map { it.parent ?: it.key } + prefs.history().map { it.key } + prefs.favorites().map { it.key }).toSet()
                 val cats = Tmdb.allCatalogs(kind).values
                 visibleAll(kind).asSequence()
                     .filter { it.key !in seen && !it.image.isNullOrBlank() }

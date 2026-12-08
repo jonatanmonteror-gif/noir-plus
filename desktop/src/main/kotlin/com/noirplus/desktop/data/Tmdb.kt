@@ -270,11 +270,11 @@ object Library {
         if (kind == Kind.LIVE) return@withContext if (catId == ALL) src.all(kind) else src.items(kind, catId)
         when {
             catId == RECO -> {
-                // Señales de gusto: Mi lista, lo terminado y lo que sigues viendo
+                // Solo lo que has visto COMPLETO (>=95%) cuenta para recomendar
+                val need = Store.watched().toSet()
+                if (need.isEmpty()) return@withContext emptyList()
                 val seeds = ArrayList<Item>()
-                seeds += Store.favorites().filter { it.kind != Kind.LIVE }
-                val need = (Store.history().map { it.parent ?: it.key } + Store.watched()).toSet()
-                if (need.isNotEmpty()) for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
+                for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
                 if (seeds.isEmpty()) return@withContext emptyList()
                 // Peso por género de TMDB a partir de todo lo que te gusta (pelis y series)
                 val weight = HashMap<Int, Int>()
@@ -283,7 +283,7 @@ object Library {
                     seeds.filter { it.kind == k }.forEach { s -> Tmdb.genresOf(s)?.forEach { g -> weight[g] = (weight[g] ?: 0) + 1 } }
                 }
                 if (weight.isEmpty()) return@withContext emptyList()
-                val seen = (seeds.map { it.key } + Store.history().map { it.key }).toSet()
+                val seen = (need + Store.history().map { it.parent ?: it.key } + Store.history().map { it.key } + Store.favorites().map { it.key }).toSet()
                 runCatching { Tmdb.allCatalogs(kind) }
                 src.all(kind).asSequence()
                     .filter { it.key !in seen && !it.image.isNullOrBlank() }

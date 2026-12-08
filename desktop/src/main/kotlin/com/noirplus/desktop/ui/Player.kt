@@ -443,6 +443,10 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                     runCatching { video.mp.controls().setTime(target) }
                 } else if (tries >= 20) pendingSeek = 0
             }
+            // Visto al 95% = terminado (señal para "Recomendados para ti")
+            if (length > 0 && time > length * 0.95 && !req.isLive) Store.markWatched(req.parent ?: req.key)
+            // Saltar al siguiente ~30 s antes del final, para no quedarse en los créditos
+            if (length > 0 && time >= length - 30_000 && hasNext() && !ended && !req.isLive) ended = true
             if (++n % 20 == 0) saveProgress()
         }
     }

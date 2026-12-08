@@ -242,7 +242,8 @@ fun PlayerScreen(req: PlayRequest) {
         val d = exo.duration
         val p = exo.currentPosition
         if (d <= 0) return
-        if (p > d * 0.95) prefs.removeProgress(c.key)
+        // Visto al 95% o más = terminado: entra en "Recomendados para ti" y sale de "Continuar viendo"
+        if (p > d * 0.95) { prefs.markWatched(c.parent ?: c.key); prefs.removeProgress(c.key) }
         else if (p > 15_000) prefs.saveProgress(Progress(c.key, c.title, c.image, url, p, d, System.currentTimeMillis(), c.parent))
     }
 
@@ -553,6 +554,21 @@ fun PlayerScreen(req: PlayRequest) {
         }
     }
 
+    // Saltar al siguiente capítulo ~30 s antes del final, para no quedarse en los créditos.
+    LaunchedEffect(cur.key) {
+        while (true) {
+            delay(1000)
+            if (cur.isLive || !prefs.autoNext || nextCountdown >= 0) continue
+            val d = exo.duration; val p = exo.currentPosition
+            if (d > 0 && p >= d - 30_000) {
+                val n = nextRequest() ?: continue
+                prefs.markWatched(cur.parent ?: cur.key)
+                prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))
+                nextCountdown = ((d - p) / 1000).toInt().coerceIn(1, 30)
+            }
+        }
+    }
+
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
@@ -623,7 +639,7 @@ fun PlayerScreen(req: PlayRequest) {
                         // La serie se queda en "Continuar viendo" apuntando al siguiente capítulo
                         // (aunque el salto automático esté apagado o se salga durante la cuenta atrás).
                         prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))
-                        if (prefs.autoNext) nextCountdown = 8
+                        if (prefs.autoNext && nextCountdown < 0) nextCountdown = 8
                     } else prefs.removeProgress(cur.key)
                 }
             }
