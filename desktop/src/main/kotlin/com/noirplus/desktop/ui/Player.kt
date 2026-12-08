@@ -452,6 +452,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     LaunchedEffect(ended) {
         if (!ended) return@LaunchedEffect
         if (req.isLive) return@LaunchedEffect
+        Store.markWatched(req.parent ?: req.key)  // señal para "Recomendados para ti"
         Store.removeProgress(req.key)
         if (hasNext()) {
             for (s in 8 downTo 1) { countdown = s; delay(1000) }

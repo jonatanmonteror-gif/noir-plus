@@ -227,6 +227,17 @@ fun HomeScreen() {
                 }
             }
         }
+        // Recomendados para ti: solo si hay de dónde sacar gusto; las filas vacías no se muestran
+        if (Store.favorites().isNotEmpty() || history.isNotEmpty() || Store.watched().isNotEmpty()) {
+            item(key = "rm") {
+                val rec by produceState(emptyList<Item>(), changes, dv) { value = runCatching { Library.items(Kind.MOVIE, Library.RECO) }.getOrDefault(emptyList()) }
+                if (rec.isNotEmpty()) { SectionTitle("Películas recomendadas para ti") { nav.tab(Screen.Movies) }; ScrollRow(rec, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } } }
+            }
+            item(key = "rs") {
+                val rec by produceState(emptyList<Item>(), changes, dv) { value = runCatching { Library.items(Kind.SERIES, Library.RECO) }.getOrDefault(emptyList()) }
+                if (rec.isNotEmpty()) { SectionTitle("Series recomendadas para ti") { nav.tab(Screen.Series) }; ScrollRow(rec, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } } }
+            }
+        }
         if (movies.isNotEmpty()) item(key = "m") {
             SectionTitle("Películas recién llegadas") { nav.tab(Screen.Movies) }
             ScrollRow(movies, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }

@@ -259,6 +259,8 @@ object Library {
     const val NEW = "__new:"
     /** Estrenos por año de estreno: "__rel:2026" un año, "__rel:<2023" ese año y anteriores. */
     const val REL = "__rel:"
+    /** Recomendados para ti: por afinidad de géneros de lo que ves (Mi lista, terminado, continuar viendo). */
+    const val RECO = "__reco"
 
     fun isVirtual(id: String) = id.startsWith("__")
     fun isPlatform(id: String) = id.startsWith(PLAT) || id == NO_PLAT
@@ -267,6 +269,30 @@ object Library {
         val src = Repo.source ?: return@withContext emptyList()
         if (kind == Kind.LIVE) return@withContext if (catId == ALL) src.all(kind) else src.items(kind, catId)
         when {
+            catId == RECO -> {
+                // Señales de gusto: Mi lista, lo terminado y lo que sigues viendo
+                val seeds = ArrayList<Item>()
+                seeds += Store.favorites().filter { it.kind != Kind.LIVE }
+                val need = (Store.history().map { it.parent ?: it.key } + Store.watched()).toSet()
+                if (need.isNotEmpty()) for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
+                if (seeds.isEmpty()) return@withContext emptyList()
+                // Peso por género de TMDB a partir de todo lo que te gusta (pelis y series)
+                val weight = HashMap<Int, Int>()
+                for (k in listOf(Kind.MOVIE, Kind.SERIES)) {
+                    runCatching { Tmdb.allCatalogs(k) }
+                    seeds.filter { it.kind == k }.forEach { s -> Tmdb.genresOf(s)?.forEach { g -> weight[g] = (weight[g] ?: 0) + 1 } }
+                }
+                if (weight.isEmpty()) return@withContext emptyList()
+                val seen = (seeds.map { it.key } + Store.history().map { it.key }).toSet()
+                runCatching { Tmdb.allCatalogs(kind) }
+                src.all(kind).asSequence()
+                    .filter { it.key !in seen && !it.image.isNullOrBlank() }
+                    .mapNotNull { i -> val g = Tmdb.genresOf(i) ?: return@mapNotNull null
+                        val s = g.sumOf { weight[it] ?: 0 }; if (s > 0) i to s else null }
+                    .distinctBy { Tmdb.prep(it.first).key }
+                    .sortedWith(compareByDescending<Pair<Item, Int>> { it.second }.thenByDescending { it.first.added })
+                    .map { it.first }.take(40).toList()
+            }
             catId.startsWith(PLAT) -> {
                 val g = catId.removePrefix(PLAT)
                 val c = Tmdb.catalog(kind, g) ?: return@withContext emptyList()

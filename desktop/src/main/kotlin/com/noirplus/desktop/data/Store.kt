@@ -340,6 +340,17 @@ object Store {
         Sync.request()
     }
 
+    // ---------- Terminados (señal para "Recomendados para ti") ----------
+    fun watched(): List<String> {
+        val a = o.optJSONArray(pk("watched")) ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optString(it).takeIf { s -> s.isNotBlank() } }
+    }
+    fun markWatched(key: String) {
+        if (key.isBlank()) return
+        val merged = (listOf(key) + watched().filter { it != key }).take(150)
+        o.put(pk("watched"), JSONArray(merged)); save(); Sync.request()
+    }
+
     fun strSet(k: String): Set<String> = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
     fun putStrSet(k: String, v: Set<String>) { o.put(k, JSONArray(v.toList())); save() }
 
