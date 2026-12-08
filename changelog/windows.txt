@@ -58,3 +58,7 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Las actualizaciones y los catálogos se descargan ahora desde jonatanmontero.es en vez de GitHub.
 - El panel ya no recibe qué estás viendo.
 - Las listas ya no se pueden enviar desde el panel: cada persona añade la suya en la app.
+- Nuevo «Recomendados para ti» en Inicio: películas y series parecidas a lo que ves, según los géneros de lo que terminas.
+- Botón «Tráiler» en la ficha de películas y series (abre el tráiler en español en el navegador).
+- Series: al terminar un capítulo salta al siguiente ya con los créditos (unos 30 s antes).
+- Un perfil borrado ya no reaparece al cambiar de cuenta ni al actualizar.

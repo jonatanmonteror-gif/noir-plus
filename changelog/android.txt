@@ -62,3 +62,13 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Tele: Buscar (lupa) y Ajustes (rueda) pasan a iconos a la derecha del todo; primero la lupa y luego la rueda.
 - Tele: nuevo orden de pestañas (Inicio, Mi lista, Series, Películas, Próximos, Directo, Programación).
 - Tele: Ajustes rediseñado en dos columnas (Perfiles, Cuenta, Reproducción, Imagen, Listas y Avanzado); mucho más cómodo con el mando.
+- Nuevo «Recomendados para ti» en Inicio: películas y series parecidas a lo que ves, según los géneros de lo que terminas (cuanto más ves, mejor acierta).
+- Arreglados cierres inesperados al navegar, en Directo y al cambiar de calidad de un canal.
+- Directo más estable en Fire Stick: menos cortes y arranque más rápido; más reserva de vídeo para que no se pare.
+- Series: al terminar un capítulo salta al siguiente ya con los créditos (unos 30 s antes), sigue funcionando el salto automático desde «Continuar viendo» y la serie se queda apuntando al próximo capítulo.
+- Aviso «¿Seguir viendo?»: nuevo botón «Ir a capítulos» para elegir otro episodio.
+- «Programación» viene desactivada de serie; se activa en Ajustes → Episodios y canales.
+- Perfiles: acceso directo para cambiar de perfil (icono arriba a la derecha en la tele), máximo 4, y al editar un perfil ya no salta el teclado solo.
+- Un perfil borrado por el administrador ya no reaparece al cambiar de cuenta ni al actualizar.
+- «¿Quién está viendo?»: el círculo blanco aparece directamente en tu perfil, sin pasar por otro.
+- Tele, reproductor: se quita la velocidad (no funcionaba) y la rueda deja solo subtítulos y formato de imagen; audio y subtítulos siguen en la flecha arriba.
