@@ -86,12 +86,11 @@ object Sync {
             "settings" -> {
                 val m = mutableMapOf<String, Pair<JSONObject, Long?>>()
                 fun add(k: String, v: Any) { m[k] = Pair(JSONObject().put("v", v), null) }
-                // Perfiles: uno por clave, para que crear uno en la tele y otro en el móvil no se pisen
+                // Perfiles: uno por clave, para que crear uno en la tele y otro en el móvil no se pisen.
+                // NO se envían lápidas: borrar un perfil es local de cada aparato y nunca borra en otros.
                 prefs.profiles().forEach { p ->
                     m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) prefs.name else p.name).put("kids", p.kids).put("avatar", p.avatar).put("listFrom", p.listFrom), null)
                 }
-                // Lápidas: perfiles borrados por el administrador, para que la otra cuenta/aparato también los quite
-                prefs.deletedProfiles().forEach { id -> if (!m.containsKey("prof:$id")) m["prof:$id"] = Pair(JSONObject().put("deleted", true), null) }
                 if (section("settings")) {
                     if (prefs.has("defaultSort")) add("sort", prefs.str("defaultSort"))
                     if (prefs.has("autoNext")) add("autoNext", prefs.autoNext)
@@ -121,9 +120,7 @@ object Sync {
                             o.optString("name").let { n -> if (n != prefs.name) prefs.name = n }
                             o.optString("avatar").let { a -> if (a != prefs.mainAvatar) prefs.mainAvatar = a }
                         }
-                        // Lápidas que llegan: se registran para que no resuciten
-                        val deadIn = profs.mapNotNull { (k, o) -> k.removePrefix("prof:").toIntOrNull()?.takeIf { it > 0 && o.optBoolean("deleted") } }
-                        if (deadIn.isNotEmpty()) prefs.tombstoneProfiles(deadIn)
+                        // Las lápidas que lleguen de otros aparatos se IGNORAN: nunca borran un perfil local.
                         prefs.replaceProfiles(profs.mapNotNull { (k, o) ->
                             val id = k.removePrefix("prof:").toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
                             if (o.optBoolean("deleted")) return@mapNotNull null

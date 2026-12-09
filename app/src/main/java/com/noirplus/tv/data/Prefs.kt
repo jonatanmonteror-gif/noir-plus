@@ -235,11 +235,11 @@ class Prefs(ctx: Context) {
     }
 
     fun replaceProfiles(list: List<Profile>) {
-        // La sincronización NO borra perfiles locales que no traiga (evita perder un perfil al cambiar de cuenta/perfil),
-        // PERO sí respeta las lápidas: un perfil que el administrador borró no vuelve aunque otra cuenta aún lo tenga.
+        // La sincronización NUNCA borra un perfil local. La lápida es SOLO local: evita que un perfil
+        // que borraste EN ESTE aparato vuelva a aparecer porque otro aparato aún lo tenga. No borra en otros.
         val dead = deletedProfiles()
         val incoming = list.filter { it.id > 0 && it.id !in dead }
-        val localOnly = extraProfiles().filter { p -> p.id !in dead && incoming.none { it.id == p.id } }
+        val localOnly = extraProfiles().filter { p -> incoming.none { it.id == p.id } }
         writeProfiles(incoming + localOnly)
     }
 
