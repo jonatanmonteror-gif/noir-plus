@@ -51,13 +51,15 @@ object Library {
             catId == RECO -> {
                 if (kind == Kind.LIVE) return@withContext emptyList()
                 val prefs = Repo.prefs
-                // Solo lo que has visto COMPLETO (>=95%) cuenta para recomendar
+                // El gusto sale de lo que has visto COMPLETO (>=95%) y de lo que tienes en Mi lista
                 val need = prefs.watched().toSet()
-                if (need.isEmpty()) return@withContext emptyList()
+                val favKeys = prefs.favorites().map { it.key }.toSet()
+                val seedKeys = need + favKeys
+                if (seedKeys.isEmpty()) return@withContext emptyList()
                 // Asegura que los géneros de tu lista se vayan clasificando en segundo plano
                 Tmdb.indexGenres(Kind.MOVIE); Tmdb.indexGenres(Kind.SERIES)
                 val seeds = ArrayList<Item>()
-                for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
+                for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in seedKeys }
                 // No recomendar lo que ya has visto, lo que tienes a medias ni lo que está en Mi lista
                 val seen = (need + prefs.history().map { it.parent ?: it.key } + prefs.history().map { it.key } + prefs.favorites().map { it.key }).toSet()
                 // Peso por género de TMDB a partir de todo lo que te gusta (de pelis y series)

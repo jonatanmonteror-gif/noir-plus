@@ -270,11 +270,13 @@ object Library {
         if (kind == Kind.LIVE) return@withContext if (catId == ALL) src.all(kind) else src.items(kind, catId)
         when {
             catId == RECO -> {
-                // Solo lo que has visto COMPLETO (>=95%) cuenta para recomendar
+                // El gusto sale de lo que has visto COMPLETO (>=95%) y de lo que tienes en Mi lista
                 val need = Store.watched().toSet()
-                if (need.isEmpty()) return@withContext emptyList()
+                val favKeys = Store.favorites().map { it.key }.toSet()
+                val seedKeys = need + favKeys
+                if (seedKeys.isEmpty()) return@withContext emptyList()
                 val seeds = ArrayList<Item>()
-                for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
+                for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in seedKeys }
                 val seen = (need + Store.history().map { it.parent ?: it.key } + Store.history().map { it.key } + Store.favorites().map { it.key }).toSet()
                 // Peso por género de TMDB a partir de todo lo que te gusta (pelis y series)
                 val weight = HashMap<Int, Int>()
