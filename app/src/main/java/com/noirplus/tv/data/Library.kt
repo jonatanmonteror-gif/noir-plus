@@ -56,8 +56,6 @@ object Library {
                 val favKeys = prefs.favorites().map { it.key }.toSet()
                 val seedKeys = need + favKeys
                 if (seedKeys.isEmpty()) return@withContext emptyList()
-                // Asegura que los géneros de tu lista se vayan clasificando en segundo plano
-                Tmdb.indexGenres(Kind.MOVIE); Tmdb.indexGenres(Kind.SERIES)
                 val seeds = ArrayList<Item>()
                 for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in seedKeys }
                 // No recomendar lo que ya has visto, lo que tienes a medias ni lo que está en Mi lista
