@@ -54,18 +54,21 @@ object Library {
                 // Solo lo que has visto COMPLETO (>=95%) cuenta para recomendar
                 val need = prefs.watched().toSet()
                 if (need.isEmpty()) return@withContext emptyList()
+                // Asegura que los géneros de tu lista se vayan clasificando en segundo plano
+                Tmdb.indexGenres(Kind.MOVIE); Tmdb.indexGenres(Kind.SERIES)
                 val seeds = ArrayList<Item>()
                 for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
-                if (seeds.isEmpty()) return@withContext emptyList()
+                // No recomendar lo que ya has visto, lo que tienes a medias ni lo que está en Mi lista
+                val seen = (need + prefs.history().map { it.parent ?: it.key } + prefs.history().map { it.key } + prefs.favorites().map { it.key }).toSet()
                 // Peso por género de TMDB a partir de todo lo que te gusta (de pelis y series)
                 val weight = HashMap<Int, Int>()
                 for (k in listOf(Kind.MOVIE, Kind.SERIES)) {
                     val cats = runCatching { Tmdb.allCatalogs(k) }.getOrNull()?.values ?: continue
                     seeds.filter { it.kind == k }.forEach { s -> Tmdb.genresOf(s, cats)?.forEach { g -> weight[g] = (weight[g] ?: 0) + 1 } }
                 }
-                if (weight.isEmpty()) return@withContext emptyList()
-                // No recomendar lo que ya has visto, lo que tienes a medias ni lo que está en Mi lista
-                val seen = (need + prefs.history().map { it.parent ?: it.key } + prefs.history().map { it.key } + prefs.favorites().map { it.key }).toSet()
+                // Mientras TMDB aún no sabe los géneros de lo que terminaste, mostramos lo que está
+                // en tendencia (sin lo ya visto) para que la fila no salga vacía; luego se afina por gustos.
+                if (weight.isEmpty()) return@withContext items(kind, TREND).filter { it.key !in seen }.take(40)
                 val cats = Tmdb.allCatalogs(kind).values
                 visibleAll(kind).asSequence()
                     .filter { it.key !in seen && !it.image.isNullOrBlank() }

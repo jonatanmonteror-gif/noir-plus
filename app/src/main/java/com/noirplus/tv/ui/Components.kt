@@ -784,6 +784,10 @@ class PeekSpec(private val leadPx: Float) : BringIntoViewSpec {
 
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         if (size >= containerSize) return offset
+        // Si la fila ya está a la vista (offset 0), no forzar el "peek": hacerlo provocaba un
+        // rebote/bucle al subir a las filas de arriba (que ya se ven). Solo dejamos el trozo
+        // visible de la siguiente/anterior cuando de verdad hay que desplazarse.
+        if (offset == 0f) return 0f
         return offset - leadPx
     }
 }

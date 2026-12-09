@@ -275,15 +275,20 @@ object Library {
                 if (need.isEmpty()) return@withContext emptyList()
                 val seeds = ArrayList<Item>()
                 for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in need }
-                if (seeds.isEmpty()) return@withContext emptyList()
+                val seen = (need + Store.history().map { it.parent ?: it.key } + Store.history().map { it.key } + Store.favorites().map { it.key }).toSet()
                 // Peso por género de TMDB a partir de todo lo que te gusta (pelis y series)
                 val weight = HashMap<Int, Int>()
                 for (k in listOf(Kind.MOVIE, Kind.SERIES)) {
                     runCatching { Tmdb.allCatalogs(k) }
                     seeds.filter { it.kind == k }.forEach { s -> Tmdb.genresOf(s)?.forEach { g -> weight[g] = (weight[g] ?: 0) + 1 } }
                 }
-                if (weight.isEmpty()) return@withContext emptyList()
-                val seen = (need + Store.history().map { it.parent ?: it.key } + Store.history().map { it.key } + Store.favorites().map { it.key }).toSet()
+                // Mientras TMDB aún no sabe los géneros de lo que terminaste, mostramos lo más reciente
+                // (sin lo ya visto) para que la fila no salga vacía; luego se afina por gustos.
+                if (weight.isEmpty()) return@withContext src.all(kind).asSequence()
+                    .filter { it.key !in seen && !it.image.isNullOrBlank() }
+                    .distinctBy { Tmdb.prep(it).key }
+                    .sortedByDescending { it.added }
+                    .map { it }.take(40).toList()
                 runCatching { Tmdb.allCatalogs(kind) }
                 src.all(kind).asSequence()
                     .filter { it.key !in seen && !it.image.isNullOrBlank() }
