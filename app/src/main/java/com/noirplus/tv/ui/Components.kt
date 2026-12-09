@@ -596,6 +596,8 @@ fun CategoryRow(
         val first = list?.firstOrNull()
         if (first != null) onLoaded?.invoke(first)
     }
+    // «Recomendados»: no reservar hueco mientras carga ni si queda vacía, para que no dé saltos en Inicio
+    if (cat.id == com.noirplus.tv.data.Library.RECO && list.isNullOrEmpty()) return
     if (list != null && list.isEmpty()) return
     val pretty = remember(cat.name, kind) {
         if (com.noirplus.tv.data.Library.isVirtual(cat.id)) PrettyName(cat.name, null) else prettyCategory(cat.name, kind)

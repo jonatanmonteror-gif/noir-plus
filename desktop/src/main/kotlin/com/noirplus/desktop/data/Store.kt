@@ -359,6 +359,10 @@ object Store {
         val merged = (listOf(key) + watched().filter { it != key }).take(150)
         o.put(pk("watched"), JSONArray(merged)); save(); Sync.request()
     }
+    /** Reemplaza la lista de «terminados» (al sincronizar entre aparatos). */
+    fun replaceWatched(keys: List<String>) {
+        o.put(pk("watched"), JSONArray(keys.filter { it.isNotBlank() }.distinct().take(150))); save()
+    }
 
     fun strSet(k: String): Set<String> = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
     fun putStrSet(k: String, v: Set<String>) { o.put(k, JSONArray(v.toList())); save() }

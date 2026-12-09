@@ -489,6 +489,11 @@ class Prefs(ctx: Context) {
         sp.edit().putString(pk("watched"), JSONArray(merged).toString()).apply()
         bump(); Sync.request()
     }
+    /** Reemplaza la lista de «terminados» (al sincronizar entre aparatos). */
+    fun replaceWatched(keys: List<String>) {
+        sp.edit().putString(pk("watched"), JSONArray(keys.filter { it.isNotBlank() }.distinct().take(150)).toString()).apply()
+        bump()
+    }
 
     // ---------- Sincronización ----------
     fun has(k: String) = sp.contains(k)

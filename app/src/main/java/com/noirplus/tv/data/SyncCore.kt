@@ -22,7 +22,7 @@ interface SyncLocal {
 
 object SyncCore {
     /** «settings» va primero: trae la lista de perfiles antes que sus datos. */
-    val ALL = listOf("settings", "progress", "favs", "ratings")
+    val ALL = listOf("settings", "progress", "favs", "ratings", "watched")
 
     fun sha256(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

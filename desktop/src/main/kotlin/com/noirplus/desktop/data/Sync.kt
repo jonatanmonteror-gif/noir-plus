@@ -28,7 +28,7 @@ object Sync {
     const val DEFAULT_URL = "https://jonatanmontero.es/noir/sync.php"
     /** En Windows no hay valoraciones ni carpetas ocultas: solo se comparte lo que existe aquí. */
     /** «settings» va primero: trae la lista de perfiles antes que sus datos (aquí solo se usan los perfiles). */
-    val SECTIONS = listOf("settings", "progress", "favs")
+    val SECTIONS = listOf("settings", "progress", "favs", "watched")
 
     data class Device(val id: String, val name: String, val kind: String, val seen: Long, val blocked: Boolean)
 
@@ -74,6 +74,7 @@ object Sync {
             // Perfil principal: claves de siempre. Los demás: «p<n>~clave».
             "progress" -> perProfile { Store.history().associate { it.key to (it.toJson() to it.time) } }
             "favs" -> perProfile { Store.favorites().associate { it.key to (it.toJson() to null) } }
+            "watched" -> perProfile { Store.watched().associate { it to (JSONObject().put("k", it) to null) } }
             "settings" -> {
                 val m = mutableMapOf<String, Pair<JSONObject, Long?>>()
                 Store.profiles().forEach { p ->
@@ -91,6 +92,7 @@ object Sync {
             when (section) {
                 "progress" -> applyPerProfile(items) { Store.replaceHistory(it.map { p -> Progress.fromJson(p) }) }
                 "favs" -> applyPerProfile(items) { Store.replaceFavorites(it.map { p -> Item.fromJson(p) }) }
+                "watched" -> applyPerProfile(items) { Store.replaceWatched(it.map { p -> p.optString("k") }) }
                 "settings" -> {
                     val raw = JSONObject()
                     for ((k, o) in items) if (!k.startsWith("prof:")) raw.put(k, o)

@@ -82,6 +82,7 @@ object Sync {
             "progress" -> perProfile { prefs.history().associate { it.key to (it.toJson() to it.time) } }
             "favs" -> perProfile { prefs.favorites().associate { it.key to (it.toJson() to null) } }
             "ratings" -> perProfile { prefs.ratings().associate { it.key to (it.toJson() to it.time) } }
+            "watched" -> perProfile { prefs.watched().associate { it to (JSONObject().put("k", it) to null) } }
             "settings" -> {
                 val m = mutableMapOf<String, Pair<JSONObject, Long?>>()
                 fun add(k: String, v: Any) { m[k] = Pair(JSONObject().put("v", v), null) }
@@ -112,6 +113,7 @@ object Sync {
                 "progress" -> applyPerProfile(items) { prefs.replaceHistory(it.map { p -> Progress.fromJson(p) }) }
                 "favs" -> applyPerProfile(items) { prefs.replaceFavorites(it.map { p -> Item.fromJson(p) }) }
                 "ratings" -> applyPerProfile(items) { prefs.replaceRatings(it.map { p -> Rating.fromJson(p) }) }
+                "watched" -> applyPerProfile(items) { prefs.replaceWatched(it.map { p -> p.optString("k") }) }
                 "settings" -> {
                     val profs = items.filter { it.first.startsWith("prof:") }
                     if (profs.isNotEmpty()) {
