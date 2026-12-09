@@ -359,55 +359,59 @@ fun LiveContent() {
         return
     }
 
-    Row(Modifier.fillMaxSize().padding(start = d.edge, top = 12.dp)) {
-        // Al bajar desde el menú de arriba se entra en la temática que ya está elegida (antes saltaba a Favoritos)
-        val colState = androidx.compose.foundation.lazy.rememberLazyListState()
-        val selectedFr = remember { FocusRequester() }
-        val selIndex = folders.indexOfFirst { it.first == selected }
-        LaunchedEffect(selIndex >= 0) { if (selIndex > 0) runCatching { colState.scrollToItem(selIndex) } }
-        LazyColumn(
-            Modifier.width(240.dp).fillMaxHeight(),
-            state = colState,
-            contentPadding = PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+    // TV: temáticas en una barra horizontal arriba (abajo = entrar en los canales),
+    // con buscar y el cambio de vista a la derecha, para que todo se alcance con el mando.
+    val chipsState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val curIdx = folders.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    LaunchedEffect(curIdx) { runCatching { chipsState.animateScrollToItem(curIdx) } }
+    val selChipFr = remember { FocusRequester() }
+    Column(Modifier.fillMaxSize().padding(start = d.edge, top = 12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(end = d.edge), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                color = Col.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            if (searchOpen || query.isNotEmpty()) {
+                searchBox(Modifier.width(320.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            RoundIconButton(
+                if (searchOpen || query.isNotEmpty()) Icons.Filled.Close else Icons.Filled.Search,
+                if (searchOpen || query.isNotEmpty()) "Cerrar búsqueda" else "Buscar canal",
+            ) {
+                if (searchOpen || query.isNotEmpty()) { query = ""; searchOpen = false; keyboard?.hide() } else searchOpen = true
+            }
+            Spacer(Modifier.width(8.dp))
+            viewToggle()
+        }
+        Text(
+            if (searching) "${channels.size} canales encontrados · OK para ver" else hint,
+            color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        // Barra de temáticas: Favoritos, Movistar+, Deportes… Al pulsar abajo se entra en los canales.
+        LazyRow(
+            state = chipsState,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(end = d.edge),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             itemsIndexed(folders, key = { i, c -> "$i:${c.first}" }) { _, c ->
-                CategoryItem(
+                CategoryChip(
                     c.second,
                     selected = c.first == selected,
-                    focusRequester = if (c.first == selected) selectedFr else null,
-                    memKey = "livecat/${c.first}",
-                    modifier = Modifier.focusProperties {
-                        right = if (gridReady) gridFr else FocusRequester.Default
-                    },
+                    modifier = Modifier.focusProperties { down = if (gridReady) gridFr else FocusRequester.Default },
+                    focusRequester = if (c.first == selected) selChipFr else null,
                 ) { selected = c.first; query = ""; searchOpen = false }
             }
         }
-        Spacer(Modifier.width(24.dp))
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(Modifier.fillMaxWidth().padding(end = d.edge), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title,
-                    color = Col.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
-                if (!d.tv || searchOpen || query.isNotEmpty()) {
-                    searchBox(Modifier.width(320.dp))
-                    Spacer(Modifier.width(8.dp))
-                }
-                if (d.tv) {
-                    RoundIconButton(if (searchOpen || query.isNotEmpty()) Icons.Filled.Close else Icons.Filled.Search,
-                        if (searchOpen || query.isNotEmpty()) "Cerrar búsqueda" else "Buscar canal") {
-                        if (searchOpen || query.isNotEmpty()) { query = ""; searchOpen = false; keyboard?.hide() } else searchOpen = true
-                    }
-                    Spacer(Modifier.width(8.dp))
-                }
-                viewToggle()
-            }
-            Text(if (searching) "${channels.size} canales encontrados · OK para ver" else hint, color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-            if (!searching) toolbar()
+        if (countries.size > 1 && !searching) {
             Spacer(Modifier.height(8.dp))
-            grid(Modifier.fillMaxSize())
+            toolbar()
         }
+        Spacer(Modifier.height(10.dp))
+        grid(Modifier.fillMaxSize())
     }
 }
 
@@ -457,8 +461,9 @@ private fun LiveIndex.Channel.qualityLabel(): String = when {
 }
 
 @Composable
-internal fun CategoryChip(name: String, selected: Boolean, onClick: () -> Unit) {
-    Focusable(shape = RoundedCornerShape(50), focusScale = 1f, onClick = onClick) { focused ->
+internal fun CategoryChip(name: String, selected: Boolean, modifier: Modifier = Modifier,
+                          focusRequester: FocusRequester? = null, onClick: () -> Unit) {
+    Focusable(modifier, shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = focusRequester, onClick = onClick) { focused ->
         Text(
             name,
             Modifier
@@ -468,44 +473,6 @@ internal fun CategoryChip(name: String, selected: Boolean, onClick: () -> Unit) 
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun CategoryItem(name: String, selected: Boolean, memKey: String, modifier: Modifier = Modifier,
-                         focusRequester: FocusRequester? = null, onFocus: () -> Unit) {
-    Focusable(
-        modifier.fillMaxWidth(),
-        key = memKey,
-        focusRequester = focusRequester,
-        shape = RoundedCornerShape(8.dp),
-        focusScale = 1f,
-        border = false,
-        onFocus = onFocus,
-        onClick = onFocus,
-    ) { focused ->
-        Text(
-            name,
-            Modifier
-                .fillMaxWidth()
-                .background(
-                    when {
-                        focused -> Color.White
-                        selected -> Col.Surface
-                        else -> Color.Transparent
-                    }
-                )
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            color = when {
-                focused -> Color.Black
-                selected -> Col.Text
-                else -> Col.Sub
-            },
-            fontSize = 14.sp,
-            fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
