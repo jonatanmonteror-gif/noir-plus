@@ -273,11 +273,13 @@ object Library {
         val src = Repo.source ?: return@withContext emptyList()
         val parts = Imdb.collectionParts(item, tmdbId) ?: run { sagaCache[item.key] = emptyList(); return@withContext emptyList() }
         val cat = src.all(Kind.MOVIE)
+        val cats = runCatching { Tmdb.allCatalogs(Kind.MOVIE) }.getOrNull()?.values ?: emptyList()
         val byId = HashMap<String, Item>()
         val byTitle = HashMap<String, Item>()
         for (m in cat) {
             val p = Tmdb.prep(m)
-            (p.tmdb ?: Tmdb.match(p))?.let { if (it !in byId) byId[it] = m }
+            val tid = p.tmdb ?: cats.firstNotNullOfOrNull { it.match(p) }
+            if (tid != null && tid !in byId) byId[tid] = m
             if (p.key !in byTitle) byTitle[p.key] = m
         }
         val out = ArrayList<Item>()
