@@ -156,6 +156,25 @@ object Imdb {
         UpExtra(o.optString("tagline"), o.optString("overview"), runtime, o.optDouble("vote_average", 0.0), cast, director)
     }
 
+    /** Partes de la saga/colección de una peli en TMDB (id, título, año), en orden de estreno. null si no tiene saga. */
+    suspend fun collectionParts(item: Item, tmdbId: String?): List<Triple<String, String, Int?>>? = withContext(Dispatchers.IO) {
+        if (item.kind != Kind.MOVIE) return@withContext null
+        var id = tmdbId?.takeIf { it.isNotBlank() && it != "0" } ?: item.tmdb?.takeIf { it.isNotBlank() && it != "0" }
+        if (id == null) {
+            val (q, year) = Tmdb.clean(item.name)
+            if (q.isBlank()) return@withContext null
+            val params = mutableMapOf("language" to "es-ES", "query" to q, "include_adult" to "false")
+            year?.let { params["year"] = it }
+            id = runCatching { tmdbJson("search/movie", params) }.getOrNull()?.optJSONArray("results")?.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }?.toString() ?: return@withContext null
+        }
+        val cid = runCatching { tmdbJson("movie/$id", mapOf("language" to "es-ES")) }.getOrNull()?.optJSONObject("belongs_to_collection")?.optInt("id")?.takeIf { it > 0 } ?: return@withContext null
+        val parts = runCatching { tmdbJson("collection/$cid", mapOf("language" to "es-ES")) }.getOrNull()?.optJSONArray("parts") ?: return@withContext null
+        (0 until parts.length()).mapNotNull { parts.optJSONObject(it) }
+            .map { Triple(it.optString("id"), it.optString("title"), it.optString("release_date").take(4).toIntOrNull()) }
+            .filter { it.first.isNotBlank() && it.second.isNotBlank() }
+            .sortedBy { it.third ?: 9999 }
+    }
+
     /** Nota ya conocida, sin hacer consultas (para las tarjetas). */
     fun cached(item: Item): Score? {
         if (item.kind == Kind.LIVE) return null

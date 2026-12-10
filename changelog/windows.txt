@@ -62,3 +62,4 @@ Novedades de la próxima versión de Windows. Una línea por punto, empezando po
 - Botón «Tráiler» en la ficha de películas y series (abre el tráiler en español en el navegador).
 - Series: al terminar un capítulo salta al siguiente ya con los créditos (unos 30 s antes).
 - Un perfil borrado ya no reaparece al cambiar de cuenta ni al actualizar.
+- Fichas de película: si la peli pertenece a una saga (p. ej. Cars), al final de la ficha aparecen el resto de pelis de la saga que tienes en tu lista, sin título, para ir de una a otra.

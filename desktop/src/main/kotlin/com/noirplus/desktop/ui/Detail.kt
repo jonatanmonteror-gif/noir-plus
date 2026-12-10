@@ -118,6 +118,15 @@ private fun MovieDetail(item: Item) {
                     }
                 }
             }
+            // Resto de la saga que tienes en tu lista (sin título, para que quede limpio)
+            val saga by produceState(emptyList<Item>(), item.key, details?.tmdbId) {
+                value = runCatching { Library.saga(item, details?.tmdbId) }.getOrDefault(emptyList())
+            }
+            val rest = saga.filter { it.key != item.key }
+            if (rest.isNotEmpty()) {
+                Spacer(Modifier.height(30.dp))
+                ScrollRow(rest, { it.key }) { s -> PosterCard(s, width = 132.dp) { nav.push(Screen.Detail(s)) } }
+            }
         }
     }
 }

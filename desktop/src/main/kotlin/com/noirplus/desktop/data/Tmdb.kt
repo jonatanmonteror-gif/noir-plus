@@ -265,6 +265,31 @@ object Library {
     fun isVirtual(id: String) = id.startsWith("__")
     fun isPlatform(id: String) = id.startsWith(PLAT) || id == NO_PLAT
 
+    private val sagaCache = java.util.concurrent.ConcurrentHashMap<String, List<Item>>()
+    /** Otras películas de la misma saga/colección que están en TU lista, en orden de estreno (incluye la actual). Vacío si no hay. */
+    suspend fun saga(item: Item, tmdbId: String?): List<Item> = withContext(Dispatchers.Default) {
+        if (item.kind != Kind.MOVIE) return@withContext emptyList()
+        sagaCache[item.key]?.let { return@withContext it }
+        val src = Repo.source ?: return@withContext emptyList()
+        val parts = Imdb.collectionParts(item, tmdbId) ?: run { sagaCache[item.key] = emptyList(); return@withContext emptyList() }
+        val cat = src.all(Kind.MOVIE)
+        val byId = HashMap<String, Item>()
+        val byTitle = HashMap<String, Item>()
+        for (m in cat) {
+            val p = Tmdb.prep(m)
+            (p.tmdb ?: Tmdb.match(p))?.let { if (it !in byId) byId[it] = m }
+            if (p.key !in byTitle) byTitle[p.key] = m
+        }
+        val out = ArrayList<Item>()
+        for ((tid, title, _) in parts) {
+            val m = byId[tid] ?: byTitle[Tmdb.titleKey(Tmdb.clean(title).first)]
+            if (m != null && out.none { it.key == m.key }) out += m
+        }
+        val res = if (out.size >= 2) out else emptyList()
+        sagaCache[item.key] = res
+        res
+    }
+
     suspend fun items(kind: Kind, catId: String): List<Item> = withContext(Dispatchers.Default) {
         val src = Repo.source ?: return@withContext emptyList()
         if (kind == Kind.LIVE) return@withContext if (catId == ALL) src.all(kind) else src.items(kind, catId)
