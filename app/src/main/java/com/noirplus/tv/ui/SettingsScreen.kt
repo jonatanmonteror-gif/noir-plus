@@ -216,10 +216,10 @@ fun SettingsContent() {
                             val hasList = prefs.withProfile(p.id) { prefs.hasAccount() }
                             LinkRow(p.name, listOfNotNull(
                                 "En uso".takeIf { p.id == prefs.profileId }, "Sin lista".takeIf { !hasList }, "Infantil".takeIf { p.kids },
-                                "Principal".takeIf { p.id == 0 },
+                                "Principal".takeIf { p.id == prefs.mainId },
                             ).joinToString(" · "), key = "prof-${p.id}") { profDialog = p.id }
                         }
-                        if (prefs.profileId == 0 && prefs.profiles().size < 4) LinkRow("Añadir perfil", key = "prof-add") { profDialog = -1 }
+                        if ((prefs.profileId == prefs.mainId || prefs.profileId == 0) && prefs.profiles().size < 4) LinkRow("Añadir perfil", key = "prof-add") { profDialog = -1 }
                         if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { ProfileGate.open.value = true }
                     }
                 }
@@ -719,10 +719,17 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(2.dp))
+            val canManage = prefs.profileId == prefs.mainId || prefs.profileId == 0
+            val isMainNow = id == prefs.mainId
             if (confirmDel) {
-                Text("Se borrarán su lista, su «Continuar viendo», Mi lista y valoraciones en este aparato. No se puede deshacer.", color = Col.Sub, fontSize = 12.sp)
+                val hideBase = id == 0
+                Text(
+                    if (hideBase) "Se quitará este perfil de ESTE aparato. No se borran sus datos y puedes recuperarlo volviéndolo a hacer principal. No afecta a tus otros aparatos."
+                    else "Se borrarán su lista, su «Continuar viendo», Mi lista y valoraciones en este aparato. No se puede deshacer.",
+                    color = Col.Sub, fontSize = 12.sp,
+                )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialogButton("Borrar", primary = true, modifier = Modifier.weight(1f)) { prefs.deleteProfile(id); Memo.clear(); Repo.rebuild(); onClose() }
+                    DialogButton(if (hideBase) "Quitar" else "Borrar", primary = true, modifier = Modifier.weight(1f)) { prefs.deleteProfile(id); Memo.clear(); Repo.rebuild(); onClose() }
                     DialogButton("Cancelar", modifier = Modifier.weight(1f)) { confirmDel = false }
                 }
             } else {
@@ -737,7 +744,14 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                         nav.reset(if (prefs.hasAccount()) Screen.Main else Screen.Setup)
                     }
                 }
-                if (cur != null && id != 0 && prefs.profileId == 0) DialogButton("Borrar perfil", modifier = Modifier.fillMaxWidth()) { confirmDel = true }
+                // Hacer principal (en este aparato): deja de serlo el actual y pasa a serlo este.
+                if (cur != null && !isMainNow && canManage) {
+                    DialogButton("Hacer principal", modifier = Modifier.fillMaxWidth()) { prefs.setMainProfile(id); Memo.clear(); Repo.rebuild(); onClose() }
+                }
+                // Borrar un perfil extra, o quitar el de siempre de este aparato (solo si ya no es el principal).
+                if (cur != null && !isMainNow && canManage && (id != 0 || prefs.mainId != 0)) {
+                    DialogButton(if (id == 0) "Quitar de este aparato" else "Borrar perfil", modifier = Modifier.fillMaxWidth()) { confirmDel = true }
+                }
             }
         }
     }

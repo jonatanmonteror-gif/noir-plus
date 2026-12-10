@@ -88,7 +88,8 @@ object Sync {
                 fun add(k: String, v: Any) { m[k] = Pair(JSONObject().put("v", v), null) }
                 // Perfiles: uno por clave, para que crear uno en la tele y otro en el móvil no se pisen.
                 // NO se envían lápidas: borrar un perfil es local de cada aparato y nunca borra en otros.
-                prefs.profiles().forEach { p ->
+                // syncProfiles() SIEMPRE incluye el id 0 aunque esté oculto aquí, para no borrarlo en otros aparatos.
+                prefs.syncProfiles().forEach { p ->
                     m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) prefs.name else p.name).put("kids", p.kids).put("avatar", p.avatar).put("listFrom", p.listFrom), null)
                 }
                 if (section("settings")) {

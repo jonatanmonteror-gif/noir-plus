@@ -176,8 +176,27 @@ class Prefs(ctx: Context) {
         sp.edit().putString("profiles", a.toString()).apply(); bump()
     }
 
-    /** El principal (id 0, usa los datos de siempre) y los demás. */
-    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar)) + extraProfiles()
+    /** Perfil «principal» de ESTE aparato (marca local, NO se sincroniza). 0 = el de siempre. */
+    var mainId: Int
+        get() = sp.getInt("mainId", 0).let { id -> if (id == 0 || extraProfiles().any { it.id == id }) id else 0 }
+        set(v) { sp.edit().putInt("mainId", v).apply(); bump() }
+    /** Ocultar el perfil de siempre (id 0) en ESTE aparato. Solo si hay otro principal. Local, reversible, no borra datos. */
+    var baseHidden: Boolean
+        get() = sp.getBoolean("baseHidden", false) && mainId != 0
+        set(v) { sp.edit().putBoolean("baseHidden", v).apply(); bump() }
+
+    /** El principal (id 0, usa los datos de siempre) y los demás. El id 0 se oculta si así se eligió en este aparato. */
+    fun profiles(): List<Profile> =
+        (if (baseHidden) emptyList() else listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar))) + extraProfiles()
+
+    /** Lista para la sincronización: SIEMPRE incluye el id 0 aunque esté oculto, para que ocultarlo aquí no lo borre en otros aparatos. */
+    fun syncProfiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar)) + extraProfiles()
+
+    /** Marca otro perfil como principal de este aparato (local). id 0 = volver al de siempre y dejar de ocultarlo. */
+    fun setMainProfile(id: Int) {
+        if (id == 0) { baseHidden = false; mainId = 0 }
+        else if (extraProfiles().any { it.id == id }) mainId = id
+    }
 
     var mainAvatar: String
         get() = sp.getString("avatar0", "") ?: ""
@@ -189,7 +208,7 @@ class Prefs(ctx: Context) {
     }
 
     var profileId: Int
-        get() = sp.getInt("profile", 0).let { id -> if (id == 0 || extraProfiles().any { it.id == id }) id else 0 }
+        get() = sp.getInt("profile", mainId).let { id -> if (profiles().any { it.id == id }) id else mainId }
         set(v) { sp.edit().putInt("profile", v).apply(); unlocked = false; bump() }
 
     val profile: Profile get() = profiles().firstOrNull { it.id == profileId } ?: profiles().first()
@@ -261,8 +280,16 @@ class Prefs(ctx: Context) {
     }
 
     fun deleteProfile(id: Int) {
-        if (id == 0) return
-        if (profileId == id) profileId = 0
+        // Quitar el perfil de siempre (id 0) de ESTE aparato: solo si hay otro principal.
+        // No borra sus datos ni afecta a otros aparatos: se oculta aquí (reversible).
+        if (id == 0) {
+            if (mainId == 0) return
+            if (profileId == 0) profileId = mainId
+            baseHidden = true
+            return
+        }
+        if (id == mainId) return // no se borra el principal actual; primero elige otro principal
+        if (profileId == id) profileId = mainId
         // Se borra también la lista propia del usuario y sus datos
         sp.edit().remove("p${id}_favs").remove("p${id}_history").remove("p${id}_ratings")
             .remove("p${id}_type").remove("p${id}_server").remove("p${id}_syncServer").remove("p${id}_user")
