@@ -372,6 +372,25 @@ object Tmdb {
         return trailerById(type, id)
     }
 
+    /** Partes de la saga/colección de una peli en TMDB (id, título, año), en orden de estreno. null si no tiene saga. */
+    suspend fun collectionParts(item: Item, tmdbId: String?): List<Triple<String, String, Int?>>? = withContext(Dispatchers.IO) {
+        if (!configured() || item.kind != Kind.MOVIE) return@withContext null
+        var id = item.tmdb?.takeIf { it.isNotBlank() && it != "0" } ?: tmdbId?.takeIf { it.isNotBlank() && it != "0" }
+        if (id == null) {
+            val (q, year) = clean(item.name)
+            if (q.isBlank()) return@withContext null
+            val yp = year?.let { "&year=$it" } ?: ""
+            id = get("/search/movie", "query=${enc(q)}&include_adult=false$yp")?.optJSONArray("results")
+                ?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() } ?: return@withContext null
+        }
+        val cid = get("/movie/$id")?.optJSONObject("belongs_to_collection")?.optInt("id")?.takeIf { it > 0 } ?: return@withContext null
+        val parts = get("/collection/$cid")?.optJSONArray("parts") ?: return@withContext null
+        (0 until parts.length()).mapNotNull { parts.optJSONObject(it) }
+            .map { Triple(it.optString("id"), it.optString("title"), it.optString("release_date").take(4).toIntOrNull()) }
+            .filter { it.first.isNotBlank() && it.second.isNotBlank() }
+            .sortedBy { it.third ?: 9999 }
+    }
+
     /** Tráiler en español (de España si lo hay) de un título de TMDB. */
     /** Datos extra de un estreno para su ficha: lema, duración o temporadas, nota y reparto. */
     data class UpExtra(val tagline: String, val overview: String, val runtime: String, val rating: Double, val cast: List<String>, val director: String)

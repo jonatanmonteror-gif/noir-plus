@@ -30,6 +30,30 @@ object Library {
     private fun List<Item>.newest() =
         sortedWith(compareByDescending<Item> { it.added }.thenByDescending { it.year?.toIntOrNull() ?: 0 })
 
+    private val sagaCache = java.util.concurrent.ConcurrentHashMap<String, List<Item>>()
+    /** Otras películas de la misma saga/colección que están en TU lista, en orden de estreno (incluye la actual). Vacío si no hay. */
+    suspend fun saga(item: Item, tmdbId: String?): List<Item> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        if (item.kind != Kind.MOVIE) return@withContext emptyList()
+        sagaCache[item.key]?.let { return@withContext it }
+        val parts = Tmdb.collectionParts(item, tmdbId) ?: run { sagaCache[item.key] = emptyList(); return@withContext emptyList() }
+        val cat = visibleAll(Kind.MOVIE)
+        val byId = HashMap<String, Item>()
+        val byTitle = HashMap<String, Item>()
+        for (m in cat) {
+            val p = Tmdb.prep(m)
+            (p.tmdb ?: Tmdb.match(p))?.let { if (it !in byId) byId[it] = m }
+            if (p.key !in byTitle) byTitle[p.key] = m
+        }
+        val out = ArrayList<Item>()
+        for ((tid, title, _) in parts) {
+            val m = byId[tid] ?: byTitle[Tmdb.titleKey(Tmdb.clean(title).first)]
+            if (m != null && out.none { it.key == m.key }) out += m
+        }
+        val res = if (out.size >= 2) out else emptyList()
+        sagaCache[item.key] = res
+        res
+    }
+
     /** Títulos de una carpeta real o virtual. */
     suspend fun items(kind: Kind, catId: String): List<Item> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val src = Repo.source ?: return@withContext emptyList()

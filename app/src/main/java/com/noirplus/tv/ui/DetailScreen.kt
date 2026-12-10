@@ -67,6 +67,7 @@ import com.noirplus.tv.data.Details
 import com.noirplus.tv.data.Episode
 import com.noirplus.tv.data.Item
 import com.noirplus.tv.data.Kind
+import com.noirplus.tv.data.Library
 import com.noirplus.tv.data.PlayRequest
 import com.noirplus.tv.data.Progress
 import com.noirplus.tv.data.Repo
@@ -357,6 +358,19 @@ private fun MovieDetail(item: Item) {
                     ActionButton("Ver desde el principio") { play(0) }
                 }
             }
+            // Resto de la saga que tienes en tu lista (sin título)
+            val saga by produceState(emptyList<Item>(), item.key, details?.tmdbId) {
+                value = runCatching { Library.saga(item, details?.tmdbId) }.getOrDefault(emptyList())
+            }
+            val rest = saga.filter { it.key != item.key }
+            if (rest.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 18.dp, start = d.edge, end = d.edge),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    rest.forEach { s ->
+                        PosterCard(s, memKey = "saga-c/${item.key}/${s.key}", width = 108.dp, onFocus = {}) { nav.push(Screen.Detail(s)) }
+                    }
+                }
+            }
         }
         return
     }
@@ -381,6 +395,19 @@ private fun MovieDetail(item: Item) {
                 ActionButton(if (fav) "✓  En mi lista" else "+  Mi lista", key = "d-fav") { prefs.toggleFavorite(item) }
                 if (prefs.ratingsEnabled) ActionButton(mine?.let { "Tu nota ${fmtStars(it.stars)} ★" } ?: "Valorar", key = "d-rate") { rate(item.rateTarget()) }
                 ActionButton("Tráiler", key = "d-trailer") { trailer() }
+            }
+            // Resto de la saga que tienes en tu lista (sin título, para que quede limpio)
+            val saga by produceState(emptyList<Item>(), item.key, details?.tmdbId) {
+                value = runCatching { Library.saga(item, details?.tmdbId) }.getOrDefault(emptyList())
+            }
+            val rest = saga.filter { it.key != item.key }
+            if (rest.isNotEmpty()) {
+                Spacer(Modifier.height(30.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    rest.forEach { s ->
+                        PosterCard(s, memKey = "saga/${item.key}/${s.key}", width = d.poster * 0.82f, onFocus = {}) { nav.push(Screen.Detail(s)) }
+                    }
+                }
             }
         }
     }
