@@ -1201,7 +1201,10 @@ private fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
     // (Fire TV y similares) esa ruta da problemas de audio/arranque y la velocidad ya está desactivada,
     // así que solo se activa en móvil/tablet, donde sí se usa el cambio de velocidad.
     val onTv = isTvDevice(ctx)
-    val renderers = NoirRenderersFactory(ctx).setEnableDecoderFallback(true).setEnableAudioTrackPlaybackParams(!onTv)
+    // En la tele, si el usuario activó "velocidad en la tele", se fuerza audio PCM para que el cambio de
+    // velocidad (Sonic) funcione aunque la peli lleve audio Dolby (que iría en passthrough y no se podría acelerar).
+    val forcePcm = onTv && runCatching { com.noirplus.tv.data.Repo.prefs.speedOnTv }.getOrDefault(false)
+    val renderers = NoirRenderersFactory(ctx, forcePcm).setEnableDecoderFallback(true).setEnableAudioTrackPlaybackParams(!onTv)
     // En la tele (Fire Stick) arrancar suponiendo una conexión muy alta elige una versión que el aparato
     // no mueve bien: se parte de una estimación más prudente para que enganche antes y corte menos.
     val bandwidth = DefaultBandwidthMeter.Builder(ctx).setInitialBitrateEstimate(if (onTv) 6_000_000L else 12_000_000L).build()

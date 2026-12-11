@@ -56,7 +56,7 @@ class DelayedTextRenderer(private val inner: Renderer) : Renderer by inner {
 }
 
 @OptIn(UnstableApi::class)
-class NoirRenderersFactory(ctx: Context) : DefaultRenderersFactory(ctx) {
+class NoirRenderersFactory(ctx: Context, private val forcePcm: Boolean = false) : DefaultRenderersFactory(ctx) {
     override fun buildTextRenderers(
         context: Context,
         output: TextOutput,
@@ -67,6 +67,21 @@ class NoirRenderersFactory(ctx: Context) : DefaultRenderersFactory(ctx) {
         val tmp = ArrayList<Renderer>()
         super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, tmp)
         tmp.forEach { out.add(DelayedTextRenderer(it)) }
+    }
+
+    // Cuando forcePcm está activo (velocidad en la tele), se obliga a decodificar el audio a PCM
+    // en vez de enviarlo en passthrough (Dolby). Así el cambio de velocidad (Sonic) sí se aplica.
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioTrackPlaybackParams: Boolean,
+    ): androidx.media3.exoplayer.audio.AudioSink? {
+        if (!forcePcm) return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+        return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+            .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .build()
     }
 }
 

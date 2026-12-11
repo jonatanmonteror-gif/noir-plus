@@ -300,6 +300,8 @@ fun SettingsContent() {
                 ChoiceRow("Pestaña «Programación»", listOf("Sí", "No"), if (prefs.guideEnabled) 0 else 1, "gde",
                     note = "La guía de TV. Desactivada de serie; actívala si la quieres ver.") { prefs.guideEnabled = it == 0 }
                 ChoiceRow("Siguiente episodio automático", listOf("Sí", "No"), if (prefs.autoNext) 0 else 1, "an") { prefs.autoNext = it == 0 }
+                if (d.tv) ChoiceRow("Cambiar velocidad en la tele", listOf("Sí", "No"), if (prefs.speedOnTv) 0 else 1, "sptv",
+                    note = "Permite acelerar/ralentizar en la tele. Mientras esté activado, el audio Dolby se oye en estéreo. Sal y vuelve a entrar en la peli tras cambiarlo.") { prefs.speedOnTv = it == 0 }
                 ChoiceRow("Formato de canales", listOf("HLS", "TS"), if (prefs.liveFormat == "ts") 1 else 0, "lf",
                     note = "Si un canal no arranca, prueba el otro.") { prefs.liveFormat = if (it == 1) "ts" else "m3u8" }
                 run {

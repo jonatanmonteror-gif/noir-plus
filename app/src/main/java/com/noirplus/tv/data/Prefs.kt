@@ -115,6 +115,11 @@ class Prefs(ctx: Context) {
         get() = s("bufferLevel").ifEmpty { "normal" }
         set(v) { sp.edit().putString("bufferLevel", v).apply() }
 
+    /** Permitir cambiar la velocidad en la tele (fuerza audio PCM; el Dolby se oye en estéreo). De serie, no. */
+    var speedOnTv: Boolean
+        get() = sp.getBoolean("speedOnTv", false)
+        set(v) { sp.edit().putBoolean("speedOnTv", v).apply(); bump() }
+
     /** "Mi contenido": URL del índice de tus vídeos (R2, etc.). */
     var myContentUrl: String
         get() = s("myContentUrl")
