@@ -889,9 +889,9 @@ private fun OptionsPanel(
                     "audio" -> Tracks(video, audio = true) { d -> parent?.let { Store.setSeriesTrack(it, audio = d) } }
                     "cc" -> Tracks(video, audio = false) { d -> parent?.let { Store.setSeriesTrack(it, text = d) } }
                     "subopts" -> SubOptions(video, onStyle)
-                    "speed" -> Stepper(String.format(java.util.Locale("es", "ES"), "%.1f×", speed),
-                        { onSpeed(((speed * 10).roundToInt() - 1).coerceAtLeast(5) / 10f) },
-                        { onSpeed(((speed * 10).roundToInt() + 1).coerceAtMost(20) / 10f) })
+                    "speed" -> Stepper(String.format(java.util.Locale("es", "ES"), "%.2f×", speed),
+                        { onSpeed(((speed * 20).roundToInt() - 1).coerceAtLeast(10) / 20f) },
+                        { onSpeed(((speed * 20).roundToInt() + 1).coerceAtMost(40) / 20f) })
                     "format" -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(4.dp)) {
                         FormatNames.forEachIndexed { i, n -> Chip(n, i == format) { onFormat(i) } }
                     }

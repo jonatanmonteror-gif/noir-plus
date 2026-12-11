@@ -76,3 +76,4 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Perfiles: al actualizar o sincronizar ya NO se borra ni se recupera ningún perfil. Borrar un perfil es cosa de cada aparato y nunca lo quita en los demás.
 - Perfiles: ahora puedes "Hacer principal" a otro perfil en un aparato (p. ej. la TV de tus padres) y quitar el tuyo de ese aparato. Es local: no borra datos ni cambia tus otros dispositivos.
 - Fichas de película: si la peli pertenece a una saga (p. ej. Cars), al final de la ficha aparecen el resto de pelis de la saga que tienes en tu lista, sin título, para ir de una a otra.
+- Reproductor: la velocidad va en pasos de 0,05 (1,05 · 1,10 · 1,15 · 1,20 · 1,25 …), de 0,50× a 2,00×. Ahora también disponible en la tele (Opciones del reproductor).

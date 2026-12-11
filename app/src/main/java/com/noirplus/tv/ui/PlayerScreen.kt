@@ -1131,10 +1131,11 @@ fun PlayerScreen(req: PlayRequest) {
                     Text("Fondo", color = Col.Sub, fontSize = 12.sp)
                     Segmented(listOf("Sombra", "Caja"), prefs.subBg, "pb") { prefs.subBg = it }
                 }
-                if (!dims.tv && section("speed", "Velocidad")) {
-                    MiniStepper(String.format(java.util.Locale("es", "ES"), "%.1f×", speed), "sp",
-                        { speed = ((speed * 10f).roundToInt() - 1).coerceAtLeast(5) / 10f },
-                        { speed = ((speed * 10f).roundToInt() + 1).coerceAtMost(20) / 10f }, focus = fr())
+                if (section("speed", "Velocidad")) {
+                    // Pasos de 0,05 (1,05 · 1,10 · 1,15 …), entre 0,50× y 2,00×. También en la tele.
+                    MiniStepper(String.format(java.util.Locale("es", "ES"), "%.2f×", speed), "sp",
+                        { speed = ((speed * 20f).roundToInt() - 1).coerceAtLeast(10) / 20f },
+                        { speed = ((speed * 20f).roundToInt() + 1).coerceAtMost(40) / 20f }, focus = fr())
                 }
                 if (section("format", "Formato de imagen")) {
                     Segmented(ResizeModes.map { it.second }, resize, "pr") { resize = it }
