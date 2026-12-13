@@ -74,7 +74,7 @@ import kotlinx.coroutines.delay
 
 enum class Tab(val label: String) {
     HOME("Inicio"), MYLIST("Mi lista"), SEARCH("Buscar"), LIVE("Directo"), GUIDE("Programación"), MOVIES("Películas"), SERIES("Series"), UPCOMING("Próximos"),
-    RATINGS("Valoraciones"), SETTINGS("Ajustes")
+    RATINGS("Valoraciones"), SETTINGS("Ajustes"), MYCONTENT("Mi contenido")
 }
 
 @Composable
@@ -133,7 +133,8 @@ private fun BigScreenMain() {
                 // Orden de las pestañas de texto (Buscar y Ajustes van a la derecha del todo, como iconos)
                 // «Programación» solo si está activada en Ajustes (de serie, desactivada).
                 val guideOn = Repo.prefs.run { changes.intValue; guideEnabled }
-                listOfNotNull(Tab.HOME, Tab.LIVE, Tab.MYLIST, Tab.SERIES, Tab.MOVIES, Tab.UPCOMING, Tab.GUIDE.takeIf { guideOn }).forEach { t ->
+                val myOn = Repo.prefs.run { changes.intValue; myContentOn && myContentUrl.isNotBlank() }
+                listOfNotNull(Tab.HOME, Tab.LIVE, Tab.MYLIST, Tab.SERIES, Tab.MOVIES, Tab.UPCOMING, Tab.MYCONTENT.takeIf { myOn }, Tab.GUIDE.takeIf { guideOn }).forEach { t ->
                     TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onClick = { tab = t }, onFocused = { onTab(t) })
                 }
             }
@@ -161,6 +162,7 @@ private fun BigScreenMain() {
                 Tab.SERIES -> BrowseContent(Kind.SERIES)
                 Tab.UPCOMING -> UpcomingContent()
                 Tab.MYLIST -> MyListContent()
+                Tab.MYCONTENT -> MyContentContent()
                 Tab.RATINGS -> RatingsContent()
                 Tab.SEARCH -> SearchContent()
                 Tab.SETTINGS -> SettingsContent()
@@ -228,7 +230,7 @@ internal enum class Section(val label: String, val icon: ImageVector) {
     SETTINGS("Ajustes", Icons.Filled.Settings),
 }
 
-private enum class Filter(val label: String) { ALL("Todo"), SERIES("Series"), MOVIES("Películas"), LIVE("Directo"), GUIDE("Programación"), UPCOMING("Próximos") }
+private enum class Filter(val label: String) { ALL("Todo"), SERIES("Series"), MOVIES("Películas"), LIVE("Directo"), GUIDE("Programación"), UPCOMING("Próximos"), MYCONTENT("Mi contenido") }
 
 @Composable
 private fun PhoneMain() {
@@ -249,7 +251,8 @@ private fun PhoneMain() {
                     horizontalArrangement = Arrangement.spacedBy(22.dp),
                 ) {
                     val guideOn = Repo.prefs.run { changes.intValue; guideEnabled }
-                    Filter.entries.filter { it != Filter.GUIDE || guideOn }.forEach { f -> FilterTab(f.label, selected = f == filter) { filterName = f.name } }
+                    val myOn = Repo.prefs.run { changes.intValue; myContentOn && myContentUrl.isNotBlank() }
+                    Filter.entries.filter { (it != Filter.GUIDE || guideOn) && (it != Filter.MYCONTENT || myOn) }.forEach { f -> FilterTab(f.label, selected = f == filter) { filterName = f.name } }
                 }
             } else {
                 Text(
@@ -271,6 +274,7 @@ private fun PhoneMain() {
                     "h-LIVE" -> LiveContent()
                     "h-GUIDE" -> GuideContent()
                     "h-UPCOMING" -> UpcomingContent()
+                    "h-MYCONTENT" -> MyContentContent()
                     "SEARCH" -> SearchContent()
                     "MYLIST" -> MyListContent()
                     "RATINGS" -> RatingsContent()
@@ -638,6 +642,39 @@ fun MyContentRows(onHero: (Item) -> Unit) {
         groups.forEach { (g, items) ->
             SectionTitle(g, tag = "Mi contenido")
             PosterRow("mc-$g", items, { onHero(it) }) { play(it) }
+        }
+    }
+}
+
+/** Pestaña propia "Mi contenido": tus vídeos por series/carpetas, a pantalla completa. */
+@Composable
+private fun MyContentContent() {
+    val prefs = Repo.prefs
+    val nav = LocalNav.current
+    val changes = prefs.changes.intValue
+    val url = prefs.myContentUrl
+    val configured = prefs.myContentOn && url.isNotBlank()
+    val groups by produceState(emptyList<Pair<String, List<Item>>>(), url, changes) {
+        value = if (prefs.myContentOn && url.isNotBlank())
+            runCatching { com.noirplus.tv.data.MyContent.groups(url) }.getOrDefault(emptyList())
+        else emptyList()
+    }
+    if (!configured) { Message("Activa «Mi contenido» en Ajustes y pega el enlace de tu índice."); return }
+    if (groups.isEmpty()) { Message("Aún no hay nada en tu contenido. En cuanto subas vídeos, aparecerán aquí."); return }
+    fun play(item: Item) {
+        val u = item.url ?: return
+        val p = prefs.progress(item.key)
+        nav.push(Screen.Player(PlayRequest(
+            url = u, title = item.name, key = item.key, image = item.image,
+            isLive = false, startMs = p?.position ?: 0L,
+        )))
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
+        items(groups, key = { it.first }) { g ->
+            Column {
+                SectionTitle(g.first, tag = "Mi contenido")
+                PosterRow("mct-" + g.first, g.second, {}) { play(it) }
+            }
         }
     }
 }
