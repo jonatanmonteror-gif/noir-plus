@@ -227,29 +227,6 @@ fun HomeScreen() {
                 }
             }
         }
-        // Mi contenido: tus propios vídeos (si está activado en este aparato)
-        if (Store.myContentOn && Store.myContentUrl.isNotBlank()) {
-            item(key = "mc") {
-                val mcUrl = Store.myContentUrl
-                val groups by produceState(emptyList<Pair<String, List<Item>>>(), mcUrl, changes) {
-                    value = runCatching { MyContent.groups(mcUrl) }.getOrDefault(emptyList())
-                }
-                Column {
-                    groups.forEach { (g, items) ->
-                        SectionTitle(g)
-                        ScrollRow(items, { it.key }) { itm ->
-                            PosterCard(itm) {
-                                val p = Store.progress(itm.key)
-                                itm.url?.let { u ->
-                                    nav.push(Screen.Player(PlayRequest(url = u, title = itm.name, key = itm.key,
-                                        image = itm.image, isLive = false, startMs = p?.position ?: 0L)))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
         // Recomendados para ti: solo si hay de dónde sacar gusto; las filas vacías no se muestran
         if (Store.favorites().isNotEmpty() || history.isNotEmpty() || Store.watched().isNotEmpty()) {
             item(key = "rm") {
@@ -480,6 +457,44 @@ fun MyListScreen() {
         ) {
             itemsIndexed(favs, key = { _, it -> it.key }) { _, it ->
                 PosterCard(it, width = 170.dp) { if (it.kind == Kind.LIVE) nav.push(Screen.Player(liveRequest(it, favs))) else nav.push(Screen.Detail(it)) }
+            }
+        }
+    }
+}
+
+// ───────────────────────── Mi contenido ─────────────────────────
+
+@Composable
+fun MyContentScreen() {
+    val nav = LocalNav.current
+    val changes = Store.changes.intValue
+    val mcUrl = Store.myContentUrl
+    val groups by produceState<List<Pair<String, List<Item>>>?>(null, mcUrl, changes) {
+        value = if (mcUrl.isBlank()) emptyList() else runCatching { MyContent.groups(mcUrl) }.getOrDefault(emptyList())
+    }
+    Column(Modifier.fillMaxSize()) {
+        Text("Mi contenido", color = Col.Text, fontSize = 34.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 40.dp, top = 24.dp, bottom = 12.dp))
+        val g = groups
+        when {
+            mcUrl.isBlank() -> Message("Configura el enlace de tus vídeos en Ajustes → Mi contenido.")
+            g == null -> Loading()
+            g.isEmpty() -> Message("No hay nada todavía, o no se pudo leer el enlace de tus vídeos.")
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp)) {
+                g.forEach { (name, items) ->
+                    item(key = name) {
+                        SectionTitle(name)
+                        ScrollRow(items, { it.key }) { itm ->
+                            PosterCard(itm) {
+                                val p = Store.progress(itm.key)
+                                itm.url?.let { u ->
+                                    nav.push(Screen.Player(PlayRequest(url = u, title = itm.name, key = itm.key,
+                                        image = itm.image, isLive = false, startMs = p?.position ?: 0L)))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

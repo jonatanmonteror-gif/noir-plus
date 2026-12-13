@@ -48,6 +48,7 @@ sealed interface Screen {
     data object Series : Screen
     data object Upcoming : Screen
     data object MyList : Screen
+    data object MyContent : Screen
     data object Search : Screen
     data object Settings : Screen
     data class Detail(val item: Item) : Screen

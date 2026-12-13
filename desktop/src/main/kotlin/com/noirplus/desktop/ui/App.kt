@@ -163,6 +163,7 @@ private fun Shell() {
                         Screen.Series -> BrowseScreen(com.noirplus.desktop.data.Kind.SERIES)
                         Screen.Upcoming -> UpcomingScreen()
                         Screen.MyList -> MyListScreen()
+                        Screen.MyContent -> MyContentScreen()
                         Screen.Search -> SearchScreen()
                         Screen.Settings -> SettingsScreen()
                         is Screen.Detail -> DetailScreen(s.item)
@@ -194,7 +195,9 @@ private fun Shell() {
 
 @Composable
 private fun Sidebar(nav: Nav) {
+    val changes = Store.changes.intValue
     val root = nav.stack.first()
+    val myContentOn = remember(changes) { Store.myContentOn && Store.myContentUrl.isNotBlank() }
     Column(
         Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF070708)).padding(horizontal = 16.dp, vertical = 26.dp),
     ) {
@@ -204,6 +207,7 @@ private fun Sidebar(nav: Nav) {
         NavItem(Icons.Outlined.Schedule, Icons.Filled.Schedule, "Programación", root == Screen.Guide) { nav.tab(Screen.Guide) }
         NavItem(Icons.Outlined.Movie, Icons.Filled.Movie, "Películas", root == Screen.Movies) { nav.tab(Screen.Movies) }
         NavItem(Icons.Outlined.Tv, Icons.Filled.Tv, "Series", root == Screen.Series) { nav.tab(Screen.Series) }
+        if (myContentOn) NavItem(Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary, "Mi contenido", root == Screen.MyContent) { nav.tab(Screen.MyContent) }
         NavItem(Icons.Outlined.Event, Icons.Filled.Event, "Próximos", root == Screen.Upcoming) { nav.tab(Screen.Upcoming) }
         NavItem(Icons.Outlined.BookmarkBorder, Icons.Filled.Bookmark, "Mi lista", root == Screen.MyList) { nav.tab(Screen.MyList) }
         NavItem(Icons.Outlined.Search, Icons.Filled.Search, "Buscar", root == Screen.Search) { nav.tab(Screen.Search) }
