@@ -42,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -106,8 +108,13 @@ private fun LinkRow(label: String, value: String? = null, key: String, danger: B
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, color = if (focused) Color.Black else if (danger) Col.Error else Col.Text, fontSize = 14.sp,
-                fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            value?.let { Text(it, color = if (focused) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 13.sp, maxLines = 1) }
+                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = if (value == null) Modifier.weight(1f) else Modifier)
+            value?.let {
+                Spacer(Modifier.width(8.dp))
+                Text(it, color = if (focused) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            }
             Text("  ›", color = if (focused) Color.Black else Col.Sub, fontSize = 16.sp)
         }
     }
