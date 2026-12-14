@@ -129,7 +129,7 @@ fun WhoIsWatching(onDone: () -> Unit) {
                 }
             }
         }
-        Text("Cada perfil tiene su propia lista · se crean y editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 13.sp,
+        Text("Los perfiles van con la lista de este aparato · se crean y editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 13.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp))
     }
 }
@@ -210,7 +210,7 @@ fun ProfilesSettings() {
                     color = if (hasList) Col.Sub else Color(0xFFE8B04F), fontSize = 12.sp)
             }
             if (confirmDel) {
-                Text("Se borrarán su lista, su «Continuar viendo» y Mi lista en este aparato. No se puede deshacer.", color = Col.Sub, fontSize = 13.sp)
+                Text("Se borrará este perfil y su «Continuar viendo» y Mi lista en este aparato. No se puede deshacer. No afecta a la lista ni a tus otros aparatos.", color = Col.Sub, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NButton("Borrar", primary = true) { Store.deleteProfile(id); Repo.rebuild(); editing = null }
                     NButton("Cancelar") { confirmDel = false }

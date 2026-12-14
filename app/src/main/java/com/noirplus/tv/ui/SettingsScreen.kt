@@ -231,7 +231,7 @@ fun SettingsContent() {
                         if (prefs.profiles().size > 1) LinkRow("¿Quién está viendo?", key = "prof-who") { ProfileGate.open.value = true }
                     }
                 }
-                Note("Cada perfil tiene su propia lista (p. ej. una para ti y otra para tu padre) y su propio «Continuar viendo», Mi lista y valoraciones. Al abrir la app eliges con cuál entras. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Los perfiles se sincronizan con tus otros aparatos; la lista de cada uno se añade en cada aparato.")
+                Note("Los perfiles van con la lista de este aparato (como en Netflix): comparten la misma lista, cada uno con su «Continuar viendo», Mi lista y valoraciones. Al abrir la app eliges con cuál entras. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Se sincronizan con tus otros aparatos que tengan la misma lista.")
             }
             },
             if (!prefs.isKids) "Cuenta" to {
@@ -761,7 +761,7 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 val hideBase = id == 0
                 Text(
                     if (hideBase) "Se quitará este perfil de ESTE aparato. No se borran sus datos y puedes recuperarlo volviéndolo a hacer principal. No afecta a tus otros aparatos."
-                    else "Se borrarán su lista, su «Continuar viendo», Mi lista y valoraciones en este aparato. No se puede deshacer.",
+                    else "Se borrará este perfil y su «Continuar viendo», Mi lista y valoraciones en este aparato. No se puede deshacer. No afecta a la lista ni a tus otros aparatos.",
                     color = Col.Sub, fontSize = 12.sp,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

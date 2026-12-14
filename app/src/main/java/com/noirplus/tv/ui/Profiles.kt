@@ -208,7 +208,7 @@ fun WhoIsWatching(onDone: () -> Unit) {
                 }
             }
         }
-        Text("Cada perfil tiene su propia lista · se crean y editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 11.sp, textAlign = TextAlign.Center,
+        Text("Los perfiles van con la lista de este aparato · se crean y editan en Ajustes → Perfiles", color = Col.Sub, fontSize = 11.sp, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (d.compact) 34.dp else 26.dp, start = 24.dp, end = 24.dp))
     }
     pinFor?.let { target ->
