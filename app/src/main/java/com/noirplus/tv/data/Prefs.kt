@@ -167,17 +167,17 @@ class Prefs(ctx: Context) {
     // ---------- Perfiles (cada uno con su «Continuar viendo», Mi lista y valoraciones) ----------
     /** [avatar]: nombre de la imagen de perfil (vacío = la inicial). */
     // listFrom = id del perfil cuya lista usa este perfil (comparte credenciales). -1 = lista propia.
-    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "", val listFrom: Int = -1)
+    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "", val listFrom: Int = -1, val myContent: Boolean = false)
 
     private fun extraProfiles(): List<Profile> = runCatching {
         val a = JSONArray(sp.getString("profiles", "[]") ?: "[]")
-        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar"), it.optInt("listFrom", -1)) } }
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar"), it.optInt("listFrom", -1), it.optBoolean("mc", false)) } }
             .filter { it.id > 0 }
     }.getOrDefault(emptyList())
 
     private fun writeProfiles(list: List<Profile>) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar).put("listFrom", it.listFrom)) }
+        list.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar).put("listFrom", it.listFrom).put("mc", it.myContent)) }
         sp.edit().putString("profiles", a.toString()).apply(); bump()
     }
 
@@ -192,10 +192,10 @@ class Prefs(ctx: Context) {
 
     /** El principal (id 0, usa los datos de siempre) y los demás. El id 0 se oculta si así se eligió en este aparato. */
     fun profiles(): List<Profile> =
-        (if (baseHidden) emptyList() else listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar))) + extraProfiles()
+        (if (baseHidden) emptyList() else listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar, myContent = mainMyContent))) + extraProfiles()
 
     /** Lista para la sincronización: SIEMPRE incluye el id 0 aunque esté oculto, para que ocultarlo aquí no lo borre en otros aparatos. */
-    fun syncProfiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar)) + extraProfiles()
+    fun syncProfiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar, myContent = mainMyContent)) + extraProfiles()
 
     /** Marca otro perfil como principal de este aparato (local). id 0 = volver al de siempre y dejar de ocultarlo. */
     fun setMainProfile(id: Int) {
@@ -206,6 +206,17 @@ class Prefs(ctx: Context) {
     var mainAvatar: String
         get() = sp.getString("avatar0", "") ?: ""
         set(v) { sp.edit().putString("avatar0", v).apply(); bump() }
+
+    /** ¿El perfil principal ve "Mi contenido"? (de serie, sí: es el tuyo). */
+    var mainMyContent: Boolean
+        get() = sp.getBoolean("mc0", true)
+        set(v) { sp.edit().putBoolean("mc0", v).apply(); bump() }
+
+    /** Marca si un perfil ve "Mi contenido". */
+    fun setMyContent(id: Int, on: Boolean) {
+        if (id == 0) mainMyContent = on else writeProfiles(extraProfiles().map { if (it.id == id) it.copy(myContent = on) else it })
+        Sync.request()
+    }
 
     fun setAvatar(id: Int, avatar: String) {
         if (id == 0) mainAvatar = avatar else writeProfiles(extraProfiles().map { if (it.id == id) it.copy(avatar = avatar) else it })

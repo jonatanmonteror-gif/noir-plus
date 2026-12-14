@@ -142,11 +142,12 @@ fun ProfilesSettings() {
     var name by remember { mutableStateOf("") }
     var kids by remember { mutableStateOf(false) }
     var avatar by remember { mutableStateOf("") }
+    var mc by remember { mutableStateOf(false) }
     var confirmDel by remember { mutableStateOf(false) }
     var listFrom by remember { mutableStateOf(-1) }  // -1 = lista nueva; id de otro perfil = compartir su lista
     fun edit(id: Int) {
         val p = Store.profiles().firstOrNull { it.id == id }
-        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; avatar = p?.avatar ?: ""; confirmDel = false; listFrom = -1
+        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; avatar = p?.avatar ?: ""; mc = p?.myContent ?: false; confirmDel = false; listFrom = -1
     }
     Text("Cada perfil tiene su propia lista (p. ej. una para ti y otra para tu padre) y su propio «Continuar viendo» y Mi lista. Al abrir la app eliges con cuál entras. El infantil no ve la temática Adultos ni las carpetas +18. Los perfiles se sincronizan con tus otros aparatos; la lista de cada uno se añade en cada aparato.",
         color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
@@ -203,6 +204,13 @@ fun ProfilesSettings() {
                 Text("Perfil infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Seg(listOf("Sí" to "1", "No" to "0"), { if (kids) "1" else "0" }) { kids = it == "1" }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ve «Mi contenido»", color = Col.Text, fontSize = 14.sp)
+                    Text("Si está en Sí, este perfil ve la pestaña con tus vídeos propios.", color = Col.Sub, fontSize = 11.sp)
+                }
+                Seg(listOf("Sí" to "1", "No" to "0"), { if (mc) "1" else "0" }) { mc = it == "1" }
+            }
             if (exists) {
                 val hasList = remember(id, Store.changes.intValue) { Store.withProfile(id) { Store.hasAccount } }
                 Text(if (hasList) "Lista: configurada en este aparato." else "Este perfil aún no tiene lista en este aparato.",
@@ -217,12 +225,13 @@ fun ProfilesSettings() {
             } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NButton("Guardar", primary = true) {
                     if (exists) {
-                        Store.updateProfile(id, name, kids); Store.setAvatar(id, avatar)
+                        Store.updateProfile(id, name, kids); Store.setAvatar(id, avatar); Store.setMyContent(id, mc)
                         if (id == Store.profileId) Repo.dataVersion.intValue++
                         editing = null
                     } else {
                         // Perfil nuevo: se crea y se entra en él. Lista nueva -> el PC pide el alta (QR); comparte -> directo.
                         val newId = Store.addProfile(name, kids, avatar, listFrom)
+                        Store.setMyContent(newId, mc)
                         editing = null
                         switchProfile(newId)
                     }

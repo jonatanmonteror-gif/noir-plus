@@ -653,6 +653,7 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     var name by remember { mutableStateOf(cur?.name?.takeIf { id != 0 || prefs.name.isNotBlank() } ?: "") }
     var kids by remember { mutableStateOf(cur?.kids ?: false) }
     var avatar by remember { mutableStateOf(cur?.avatar ?: "") }
+    var mc by remember { mutableStateOf(cur?.myContent ?: false) }
     var confirmDel by remember { mutableStateOf(false) }
     var listFrom by remember { mutableStateOf(-1) }  // -1 = lista nueva; id de otro perfil = compartir su lista
     val nameFr = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -667,11 +668,12 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
         if (cur == null) {
             // Perfil nuevo: se crea y se entra en él. Lista nueva -> alta con QR; comparte la de otro -> a Inicio.
             val newId = prefs.addProfile(name, kids, avatar, listFrom)
+            prefs.setMyContent(newId, mc)
             onClose()
             switchProfile(newId)
             nav.reset(if (listFrom >= 0) Screen.Main else Screen.Setup)
         } else {
-            prefs.updateProfile(id, name, kids); if (avatar != cur.avatar) prefs.setAvatar(id, avatar)
+            prefs.updateProfile(id, name, kids); if (avatar != cur.avatar) prefs.setAvatar(id, avatar); prefs.setMyContent(id, mc)
             if (id == prefs.profileId) Memo.clear()
             onClose()
         }
@@ -709,6 +711,9 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 Toggle(if (kids) "Sí, es infantil" else "No, perfil normal", kids) { kids = !kids }
                 if (kids) Text("Sin Adultos, sin carpetas con PIN y sin +18.", color = Col.Sub, fontSize = 11.sp)
             }
+            Text("Mi contenido", color = Col.Sub, fontSize = 12.sp)
+            Toggle(if (mc) "Sí, ve «Mi contenido»" else "No lo ve", mc) { mc = !mc }
+            Text("Si está en Sí, este perfil ve la pestaña con tus vídeos propios.", color = Col.Sub, fontSize = 11.sp)
             if (cur != null) {
                 val hasList = prefs.withProfile(id) { prefs.hasAccount() }
                 Text(if (hasList) "Lista configurada en este aparato." else "Este perfil aún no tiene lista en este aparato.",

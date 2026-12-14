@@ -216,24 +216,35 @@ object Store {
 
     // ---------- Perfiles (cada uno con su «Continuar viendo» y Mi lista) ----------
     // listFrom = id del perfil cuya lista usa este perfil (comparte credenciales). -1 = lista propia.
-    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "", val listFrom: Int = -1)
+    data class Profile(val id: Int, val name: String, val kids: Boolean, val avatar: String = "", val listFrom: Int = -1, val myContent: Boolean = false)
 
     private fun extraProfiles(): List<Profile> {
         val a = o.optJSONArray("profiles") ?: return emptyList()
-        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar"), it.optInt("listFrom", -1)) } }
+        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile(it.optInt("id"), it.optString("name"), it.optBoolean("kids"), it.optString("avatar"), it.optInt("listFrom", -1), it.optBoolean("mc", false)) } }
             .filter { it.id > 0 }
     }
 
     private fun writeProfiles(list: List<Profile>) {
-        o.put("profiles", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar).put("listFrom", it.listFrom) })); save()
+        o.put("profiles", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("kids", it.kids).put("avatar", it.avatar).put("listFrom", it.listFrom).put("mc", it.myContent) })); save()
     }
 
     /** El principal (id 0, con los datos de siempre) y los demás. */
-    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar)) + extraProfiles()
+    fun profiles(): List<Profile> = listOf(Profile(0, name.ifBlank { "Principal" }, false, mainAvatar, myContent = mainMyContent)) + extraProfiles()
 
     var mainAvatar: String
         get() = o.optString("avatar0", "")
         set(v) { o.put("avatar0", v); save() }
+
+    /** ¿El perfil principal ve "Mi contenido"? (de serie, sí: es el tuyo). */
+    var mainMyContent: Boolean
+        get() = o.optBoolean("mc0", true)
+        set(v) { o.put("mc0", v); save() }
+
+    /** Marca si un perfil ve "Mi contenido". */
+    fun setMyContent(id: Int, on: Boolean) {
+        if (id == 0) mainMyContent = on else writeProfiles(extraProfiles().map { if (it.id == id) it.copy(myContent = on) else it })
+        Sync.request()
+    }
 
     fun setAvatar(id: Int, avatar: String) {
         if (id == 0) mainAvatar = avatar else writeProfiles(extraProfiles().map { if (it.id == id) it.copy(avatar = avatar) else it })

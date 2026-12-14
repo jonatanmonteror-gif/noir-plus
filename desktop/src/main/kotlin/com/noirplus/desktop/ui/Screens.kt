@@ -477,6 +477,7 @@ fun MyContentScreen() {
             modifier = Modifier.padding(start = 40.dp, top = 24.dp, bottom = 12.dp))
         val g = groups
         when {
+            !Store.profile.myContent -> Message("Este perfil no tiene activado «Mi contenido».")
             mcUrl.isBlank() -> Message("Configura el enlace de tus vídeos en Ajustes → Mi contenido.")
             g == null -> Loading()
             g.isEmpty() -> Message("No hay nada todavía, o no se pudo leer el enlace de tus vídeos.")

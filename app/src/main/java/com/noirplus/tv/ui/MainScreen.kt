@@ -133,7 +133,7 @@ private fun BigScreenMain() {
                 // Orden de las pestañas de texto (Buscar y Ajustes van a la derecha del todo, como iconos)
                 // «Programación» solo si está activada en Ajustes (de serie, desactivada).
                 val guideOn = Repo.prefs.run { changes.intValue; guideEnabled }
-                val myOn = Repo.prefs.run { changes.intValue; myContentOn && myContentUrl.isNotBlank() }
+                val myOn = Repo.prefs.run { changes.intValue; myContentOn && myContentUrl.isNotBlank() && profile.myContent }
                 listOfNotNull(Tab.HOME, Tab.LIVE, Tab.MYLIST, Tab.SERIES, Tab.MOVIES, Tab.UPCOMING, Tab.MYCONTENT.takeIf { myOn }, Tab.GUIDE.takeIf { guideOn }).forEach { t ->
                     TabItem(t.label, selected = t == tab, requester = requesters.getValue(t), onClick = { tab = t }, onFocused = { onTab(t) })
                 }
@@ -251,7 +251,7 @@ private fun PhoneMain() {
                     horizontalArrangement = Arrangement.spacedBy(22.dp),
                 ) {
                     val guideOn = Repo.prefs.run { changes.intValue; guideEnabled }
-                    val myOn = Repo.prefs.run { changes.intValue; myContentOn && myContentUrl.isNotBlank() }
+                    val myOn = Repo.prefs.run { changes.intValue; myContentOn && myContentUrl.isNotBlank() && profile.myContent }
                     Filter.entries.filter { (it != Filter.GUIDE || guideOn) && (it != Filter.MYCONTENT || myOn) }.forEach { f -> FilterTab(f.label, selected = f == filter) { filterName = f.name } }
                 }
             } else {
@@ -438,8 +438,7 @@ fun HomeContent() {
         if (history.isNotEmpty()) {
             item(key = "history") { ContinueRow(history, "home-h") { hero = it } }
         }
-        // Mi contenido: tus propios vídeos (si está activado en este aparato)
-        item(key = "mycontent") { MyContentRows { hero = it } }
+        // Mi contenido vive en su propia pestaña (no se repite aquí en Inicio).
         // Recomendados para ti: solo si hay de dónde sacar gusto (Mi lista, valoraciones, terminado o continuar viendo).
         // Las filas vacías no se muestran solas (CategoryRow las oculta), pero evitamos calcularlas sin señal.
         val hasTaste = favs.isNotEmpty() || history.isNotEmpty() || prefs.ratings().isNotEmpty() || prefs.watched().isNotEmpty()
@@ -653,12 +652,13 @@ private fun MyContentContent() {
     val nav = LocalNav.current
     val changes = prefs.changes.intValue
     val url = prefs.myContentUrl
-    val configured = prefs.myContentOn && url.isNotBlank()
+    val configured = prefs.myContentOn && url.isNotBlank() && prefs.profile.myContent
     val groups by produceState(emptyList<Pair<String, List<Item>>>(), url, changes) {
-        value = if (prefs.myContentOn && url.isNotBlank())
+        value = if (prefs.myContentOn && url.isNotBlank() && prefs.profile.myContent)
             runCatching { com.noirplus.tv.data.MyContent.groups(url) }.getOrDefault(emptyList())
         else emptyList()
     }
+    if (!prefs.profile.myContent) { Message("Este perfil no tiene activado «Mi contenido»."); return }
     if (!configured) { Message("Activa «Mi contenido» en Ajustes y pega el enlace de tu índice."); return }
     if (groups.isEmpty()) { Message("Aún no hay nada en tu contenido. En cuanto subas vídeos, aparecerán aquí."); return }
     fun play(item: Item) {

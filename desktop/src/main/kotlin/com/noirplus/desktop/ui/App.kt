@@ -197,11 +197,32 @@ private fun Shell() {
 private fun Sidebar(nav: Nav) {
     val changes = Store.changes.intValue
     val root = nav.stack.first()
-    val myContentOn = remember(changes) { Store.myContentOn && Store.myContentUrl.isNotBlank() }
+    val myContentOn = remember(changes) { Store.myContentOn && Store.myContentUrl.isNotBlank() && Store.profile.myContent }
     Column(
         Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF070708)).padding(horizontal = 16.dp, vertical = 26.dp),
     ) {
-        Box(Modifier.padding(start = 10.dp, bottom = 30.dp)) { Logo(30) }
+        Box(Modifier.padding(start = 10.dp, bottom = 22.dp)) { Logo(30) }
+        // Cambio rápido de perfil: avatar + nombre del perfil en uso; al pulsar, "¿Quién está viendo?"
+        if (remember(changes) { Store.profiles().size > 1 }) {
+            val cur = remember(changes) { Store.profile }
+            val src = remember { MutableInteractionSource() }
+            val hovered by src.collectIsHoveredAsState()
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 14.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (hovered) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.04f))
+                    .hoverable(src).clickable(interactionSource = src, indication = null) { ProfileGate.open.value = true }
+                    .pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AvatarTile(cur.avatar, cur.name, cur.id, 30)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(cur.name, color = Col.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text("Cambiar de perfil", color = Col.Sub, fontSize = 11.sp)
+                }
+                Icon(Icons.Outlined.ExpandMore, null, tint = Col.Sub, modifier = Modifier.size(18.dp))
+            }
+        }
         NavItem(Icons.Outlined.Home, Icons.Filled.Home, "Inicio", root == Screen.Home) { nav.tab(Screen.Home) }
         NavItem(Icons.Outlined.LiveTv, Icons.Filled.LiveTv, "Directo", root == Screen.Live) { nav.tab(Screen.Live) }
         NavItem(Icons.Outlined.Schedule, Icons.Filled.Schedule, "Programación", root == Screen.Guide) { nav.tab(Screen.Guide) }

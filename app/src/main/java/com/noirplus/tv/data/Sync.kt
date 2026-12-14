@@ -90,7 +90,7 @@ object Sync {
                 // NO se envían lápidas: borrar un perfil es local de cada aparato y nunca borra en otros.
                 // syncProfiles() SIEMPRE incluye el id 0 aunque esté oculto aquí, para no borrarlo en otros aparatos.
                 prefs.syncProfiles().forEach { p ->
-                    m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) prefs.name else p.name).put("kids", p.kids).put("avatar", p.avatar).put("listFrom", p.listFrom), null)
+                    m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) prefs.name else p.name).put("kids", p.kids).put("avatar", p.avatar).put("listFrom", p.listFrom).put("mc", p.myContent), null)
                 }
                 if (section("settings")) {
                     if (prefs.has("defaultSort")) add("sort", prefs.str("defaultSort"))
@@ -120,12 +120,13 @@ object Sync {
                         profs.firstOrNull { it.first == "prof:0" }?.second?.let { o ->
                             o.optString("name").let { n -> if (n != prefs.name) prefs.name = n }
                             o.optString("avatar").let { a -> if (a != prefs.mainAvatar) prefs.mainAvatar = a }
+                            if (o.has("mc")) o.optBoolean("mc", prefs.mainMyContent).let { v -> if (v != prefs.mainMyContent) prefs.mainMyContent = v }
                         }
                         // Las lápidas que lleguen de otros aparatos se IGNORAN: nunca borran un perfil local.
                         prefs.replaceProfiles(profs.mapNotNull { (k, o) ->
                             val id = k.removePrefix("prof:").toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
                             if (o.optBoolean("deleted")) return@mapNotNull null
-                            Prefs.Profile(id, o.optString("name").ifBlank { "Perfil" }, o.optBoolean("kids"), o.optString("avatar"), o.optInt("listFrom", -1))
+                            Prefs.Profile(id, o.optString("name").ifBlank { "Perfil" }, o.optBoolean("kids"), o.optString("avatar"), o.optInt("listFrom", -1), o.optBoolean("mc", false))
                         })
                     }
                     val raw = JSONObject()

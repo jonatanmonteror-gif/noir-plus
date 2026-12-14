@@ -78,7 +78,7 @@ object Sync {
             "settings" -> {
                 val m = mutableMapOf<String, Pair<JSONObject, Long?>>()
                 Store.profiles().forEach { p ->
-                    m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) Store.name else p.name).put("kids", p.kids).put("avatar", p.avatar).put("listFrom", p.listFrom), null)
+                    m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) Store.name else p.name).put("kids", p.kids).put("avatar", p.avatar).put("listFrom", p.listFrom).put("mc", p.myContent), null)
                 }
                 // Los ajustes de la tele y el móvil se devuelven tal cual llegaron: nunca se borran del servidor
                 val raw = runCatching { JSONObject(Store.str("syncSettingsRaw", "{}")) }.getOrDefault(JSONObject())
@@ -102,10 +102,11 @@ object Sync {
                         profs.firstOrNull { it.first == "prof:0" }?.second?.let { o ->
                             o.optString("name").let { n -> if (n != Store.name) Store.name = n }
                             o.optString("avatar").let { a -> if (a != Store.mainAvatar) Store.mainAvatar = a }
+                            if (o.has("mc")) o.optBoolean("mc", Store.mainMyContent).let { v -> if (v != Store.mainMyContent) Store.mainMyContent = v }
                         }
                         Store.replaceProfiles(profs.mapNotNull { (k, o) ->
                             val id = k.removePrefix("prof:").toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
-                            Store.Profile(id, o.optString("name").ifBlank { "Perfil" }, o.optBoolean("kids"), o.optString("avatar"), o.optInt("listFrom", -1))
+                            Store.Profile(id, o.optString("name").ifBlank { "Perfil" }, o.optBoolean("kids"), o.optString("avatar"), o.optInt("listFrom", -1), o.optBoolean("mc", false))
                         })
                     }
                 }
