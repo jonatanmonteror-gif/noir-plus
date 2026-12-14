@@ -218,15 +218,19 @@ class Prefs(ctx: Context) {
         Sync.request()
     }
 
-    /** Código de hogar: aparatos con el MISMO código comparten perfiles/continuar-viendo/favoritos (independiente de la lista).
-     *  En blanco = comportamiento de siempre (comparte por la lista). */
+    /** Modelo "Netflix": los perfiles van con la LISTA. Este código casi siempre está en blanco
+     *  (= sigue a la lista); existe solo por si en el futuro se quisiera agrupar a mano. */
     var homeCode: String
         get() = sp.getString("homeCode", "") ?: ""
         set(v) { sp.edit().putString("homeCode", v.trim()).apply(); bump(); Sync.request() }
 
-    /** Deja este aparato con SUS propios perfiles: lo desengancha (código único) y borra los perfiles de más. */
-    fun isolateDevice() {
-        homeCode = "solo-" + java.util.UUID.randomUUID().toString().take(8)
+    /** Limpia este aparato para que use los perfiles de SU lista: borra los perfiles que quedaron
+     *  de otra lista y re-ancla la sincronización a la lista actual. Útil en una tele donde
+     *  aparecieron perfiles de otra persona. No afecta a los otros aparatos. */
+    fun resetProfilesToList() {
+        homeCode = ""                                   // seguir la lista (Netflix)
+        val sv = server
+        if (sv.isNotBlank()) sp.edit().putString(pk("syncServer"), sv).apply()  // re-anclar a la lista actual
         tombstoneProfiles(extraProfiles().map { it.id })
         writeProfiles(emptyList())
         profileId = 0

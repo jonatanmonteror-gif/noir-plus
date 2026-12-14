@@ -85,17 +85,14 @@ fun SettingsScreen() {
                 color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
             Field("Nombre de este aparato", devName) { devName = it.take(40) }
             if (devName.trim() != Sync.deviceName) NButton("Guardar nombre", primary = true) { Sync.deviceName = devName }
-            var home by remember { mutableStateOf(Store.homeCode) }
-            Field("Código de hogar", home) { home = it.take(24) }
-            if (home.trim() != Store.homeCode) NButton("Guardar código", primary = true) { Store.homeCode = home.trim() }
-            Text("Pon el MISMO código en los aparatos que quieras que compartan perfiles, «continuar viendo» y Mi lista (p. ej. este PC y tu móvil). Otro código, o en blanco, = van por su cuenta.",
+            Text("Los perfiles van con la lista (como en Netflix): si metes la misma lista en el PC y en el móvil, salen los mismos perfiles. Una lista distinta tiene los suyos.",
                 color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
             var isoC by remember { mutableStateOf(false) }
-            if (!isoC) NButton("Perfiles solo de este aparato") { isoC = true }
+            if (!isoC) NButton("Limpiar perfiles de este aparato") { isoC = true }
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("¿Seguro? Este PC pasará a ser independiente y se borrarán los perfiles que no sean de aquí. No afecta a tus otros aparatos.", color = Col.Sub, fontSize = 13.sp, lineHeight = 18.sp)
+                Text("¿Seguro? Se borrarán los perfiles que no sean de la lista de este PC y volverá a usar los de su propia lista. No afecta a tus otros aparatos.", color = Col.Sub, fontSize = 13.sp, lineHeight = 18.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NButton("Sí, dejar solo los míos", primary = true) { Store.isolateDevice(); home = Store.homeCode; isoC = false }
+                    NButton("Sí, limpiar", primary = true) { Store.resetProfilesToList(); isoC = false }
                     NButton("Cancelar") { isoC = false }
                 }
             }

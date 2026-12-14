@@ -246,14 +246,16 @@ object Store {
         Sync.request()
     }
 
-    /** Código de hogar: aparatos con el MISMO código comparten (independiente de la lista). En blanco = por lista. */
+    /** Modelo "Netflix": los perfiles van con la LISTA. Casi siempre en blanco (= sigue a la lista). */
     var homeCode: String
         get() = o.optString("homeCode", "")
         set(v) { o.put("homeCode", v.trim()); save(); Sync.request() }
 
-    /** Deja este aparato con SUS propios perfiles: lo desengancha (código único) y borra los perfiles de más. */
-    fun isolateDevice() {
-        homeCode = "solo-" + java.util.UUID.randomUUID().toString().take(8)
+    /** Limpia este aparato para que use los perfiles de SU lista: borra los perfiles que quedaron
+     *  de otra lista y re-ancla la sincronización a la lista actual. No afecta a los otros aparatos. */
+    fun resetProfilesToList() {
+        homeCode = ""
+        if (server.isNotBlank()) { o.put(pk("syncServer"), server); save() }
         writeProfiles(emptyList())
         profileId = 0
         Sync.request()
