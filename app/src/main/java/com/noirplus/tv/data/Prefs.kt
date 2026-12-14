@@ -123,11 +123,11 @@ class Prefs(ctx: Context) {
     /** "Mi contenido": URL del índice de tus vídeos (R2, etc.). */
     var myContentUrl: String
         get() = s("myContentUrl")
-        set(v) { sp.edit().putString("myContentUrl", v.trim()).apply(); bump() }
+        set(v) { sp.edit().putString("myContentUrl", v.trim()).apply(); bump(); Sync.request() }
     /** "Mi contenido" activado en ESTE aparato (de serie, no). Lo controla el panel por dispositivo. */
     var myContentOn: Boolean
         get() = sp.getBoolean("myContentOn", false)
-        set(v) { sp.edit().putBoolean("myContentOn", v).apply(); bump() }
+        set(v) { sp.edit().putBoolean("myContentOn", v).apply(); bump(); Sync.request() }
 
     var liveFormat: String
         get() = s("liveFormat").ifEmpty { "m3u8" }
@@ -218,17 +218,10 @@ class Prefs(ctx: Context) {
         Sync.request()
     }
 
-    /** Modelo "Netflix": los perfiles van con la LISTA. Este código casi siempre está en blanco
-     *  (= sigue a la lista); existe solo por si en el futuro se quisiera agrupar a mano. */
-    var homeCode: String
-        get() = sp.getString("homeCode", "") ?: ""
-        set(v) { sp.edit().putString("homeCode", v.trim()).apply(); bump(); Sync.request() }
-
     /** Limpia este aparato para que use los perfiles de SU lista: borra los perfiles que quedaron
      *  de otra lista y re-ancla la sincronización a la lista actual. Útil en una tele donde
      *  aparecieron perfiles de otra persona. No afecta a los otros aparatos. */
     fun resetProfilesToList() {
-        homeCode = ""                                   // seguir la lista (Netflix)
         val sv = server
         if (sv.isNotBlank()) sp.edit().putString(pk("syncServer"), sv).apply()  // re-anclar a la lista actual
         tombstoneProfiles(extraProfiles().map { it.id })

@@ -73,8 +73,7 @@ object Sync {
     /** Se sincronizan todos los perfiles (y la lista de perfiles), sea cual sea el que está en uso. */
     fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null
 
-    private fun identity() = prefs.homeCode.takeIf { it.isNotBlank() }?.let { SyncCore.homeIdentity(it) }
-        ?: SyncCore.identity(prefs.type, prefs.syncServer, prefs.user, prefs.pass, prefs.m3u)
+    private fun identity() = SyncCore.identity(prefs.type, prefs.syncServer, prefs.user, prefs.pass, prefs.m3u)
 
     // ---------- Datos locales ----------
     private val local = object : SyncLocal {
@@ -93,6 +92,12 @@ object Sync {
                 prefs.syncProfiles().forEach { p ->
                     m["prof:${p.id}"] = Pair(JSONObject().put("name", if (p.id == 0) prefs.name else p.name).put("kids", p.kids).put("avatar", p.avatar).put("listFrom", p.listFrom).put("mc", p.myContent), null)
                 }
+                // "Mi contenido" va con la lista: se sincroniza siempre (no depende del interruptor de ajustes).
+                // Solo lo envía quien lo tiene puesto, para que un aparato en blanco no borre el enlace de los demás.
+                if (prefs.myContentUrl.isNotBlank()) {
+                    add("mcUrl", prefs.myContentUrl)
+                    add("mcOn", prefs.myContentOn)
+                }
                 if (section("settings")) {
                     if (prefs.has("defaultSort")) add("sort", prefs.str("defaultSort"))
                     if (prefs.has("autoNext")) add("autoNext", prefs.autoNext)
@@ -102,7 +107,7 @@ object Sync {
                 }
                 // Lo que no se usa aquí (o con la opción apagada) se devuelve tal cual llegó: nunca se borra del servidor
                 val raw = runCatching { JSONObject(prefs.str("syncSettingsRaw", "{}")) }.getOrDefault(JSONObject())
-                val known = setOf("sort", "autoNext", "hidden", "locked", "pin")
+                val known = setOf("sort", "autoNext", "hidden", "locked", "pin", "mcUrl", "mcOn")
                 for (k in raw.keys()) if (!m.containsKey(k) && !k.startsWith("prof:") && !(section("settings") && k in known)) raw.optJSONObject(k)?.let { m[k] = Pair(it, null) }
                 m
             }
@@ -133,6 +138,11 @@ object Sync {
                     val raw = JSONObject()
                     for ((k, o) in items) if (!k.startsWith("prof:")) raw.put(k, o)
                     prefs.putStr("syncSettingsRaw", raw.toString())
+                    // "Mi contenido" (enlace y on/off) va con la lista: se aplica siempre.
+                    for ((k, o) in items) when (k) {
+                        "mcUrl" -> o.optString("v").let { if (it != prefs.myContentUrl) prefs.myContentUrl = it }
+                        "mcOn" -> o.optBoolean("v").let { if (it != prefs.myContentOn) prefs.myContentOn = it }
+                    }
                     if (section("settings")) for ((k, o) in items) {
                     fun set(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }.toSet()
                     when (k) {

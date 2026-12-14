@@ -119,11 +119,11 @@ object Store {
     /** "Mi contenido": enlace del índice de tus vídeos (R2, etc.). */
     var myContentUrl: String
         get() = s("myContentUrl")
-        set(v) { o.put("myContentUrl", v.trim()); save() }
+        set(v) { o.put("myContentUrl", v.trim()); save(); Sync.request() }
     /** "Mi contenido" activado en ESTE aparato (de serie, no). Lo controla el panel por dispositivo. */
     var myContentOn: Boolean
         get() = o.optBoolean("myContentOn", false)
-        set(v) { o.put("myContentOn", v); save() }
+        set(v) { o.put("myContentOn", v); save(); Sync.request() }
 
     /** Tamaño de los subtítulos en el reproductor (escala de VLC). */
     var subScale: Int
@@ -246,15 +246,9 @@ object Store {
         Sync.request()
     }
 
-    /** Modelo "Netflix": los perfiles van con la LISTA. Casi siempre en blanco (= sigue a la lista). */
-    var homeCode: String
-        get() = o.optString("homeCode", "")
-        set(v) { o.put("homeCode", v.trim()); save(); Sync.request() }
-
     /** Limpia este aparato para que use los perfiles de SU lista: borra los perfiles que quedaron
      *  de otra lista y re-ancla la sincronización a la lista actual. No afecta a los otros aparatos. */
     fun resetProfilesToList() {
-        homeCode = ""
         if (server.isNotBlank()) { o.put(pk("syncServer"), server); save() }
         writeProfiles(emptyList())
         profileId = 0

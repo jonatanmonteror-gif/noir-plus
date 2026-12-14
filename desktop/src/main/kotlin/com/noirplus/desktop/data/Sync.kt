@@ -65,8 +65,7 @@ object Sync {
         request(0)
     }
 
-    private fun identity() = Store.homeCode.takeIf { it.isNotBlank() }?.let { SyncCore.homeIdentity(it) }
-        ?: SyncCore.identity(Store.type, Store.syncServer, Store.user, Store.pass, Store.m3u)
+    private fun identity() = SyncCore.identity(Store.type, Store.syncServer, Store.user, Store.pass, Store.m3u)
     /** Se sincronizan todos los perfiles (y la lista de perfiles), sea cual sea el que está en uso. */
     fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null
 
@@ -84,6 +83,11 @@ object Sync {
                 // Los ajustes de la tele y el móvil se devuelven tal cual llegaron: nunca se borran del servidor
                 val raw = runCatching { JSONObject(Store.str("syncSettingsRaw", "{}")) }.getOrDefault(JSONObject())
                 for (k in raw.keys()) if (!k.startsWith("prof:")) raw.optJSONObject(k)?.let { m[k] = Pair(it, null) }
+                // "Mi contenido" va con la lista: solo lo envía quien lo tiene puesto (no borra el de los demás).
+                if (Store.myContentUrl.isNotBlank()) {
+                    m["mcUrl"] = Pair(JSONObject().put("v", Store.myContentUrl), null)
+                    m["mcOn"] = Pair(JSONObject().put("v", Store.myContentOn), null)
+                }
                 m
             }
             else -> emptyMap()
@@ -98,6 +102,11 @@ object Sync {
                     val raw = JSONObject()
                     for ((k, o) in items) if (!k.startsWith("prof:")) raw.put(k, o)
                     Store.putStr("syncSettingsRaw", raw.toString())
+                    // "Mi contenido" (enlace y on/off) va con la lista: se aplica siempre.
+                    for ((k, o) in items) when (k) {
+                        "mcUrl" -> o.optString("v").let { if (it != Store.myContentUrl) Store.myContentUrl = it }
+                        "mcOn" -> o.optBoolean("v").let { if (it != Store.myContentOn) Store.myContentOn = it }
+                    }
                     val profs = items.filter { it.first.startsWith("prof:") }
                     if (profs.isNotEmpty()) {
                         profs.firstOrNull { it.first == "prof:0" }?.second?.let { o ->
