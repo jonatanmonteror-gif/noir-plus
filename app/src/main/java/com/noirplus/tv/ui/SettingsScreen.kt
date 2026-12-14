@@ -685,7 +685,7 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     var avatar by remember { mutableStateOf(cur?.avatar ?: "") }
     var mc by remember { mutableStateOf(cur?.myContent ?: false) }
     var confirmDel by remember { mutableStateOf(false) }
-    var listFrom by remember { mutableStateOf(-1) }  // -1 = lista nueva; id de otro perfil = compartir su lista
+    val listFrom = 0  // los perfiles van con la lista del aparato (modelo Netflix): comparten la lista principal
     val nameFr = remember { androidx.compose.ui.focus.FocusRequester() }
     val initFr = remember { androidx.compose.ui.focus.FocusRequester() }
     // Al CREAR un perfil nuevo sí ponemos el foco en el nombre (para escribirlo); al EDITAR uno
@@ -696,12 +696,12 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
     }
     fun save() {
         if (cur == null) {
-            // Perfil nuevo: se crea y se entra en él. Lista nueva -> alta con QR; comparte la de otro -> a Inicio.
+            // Perfil nuevo: usa la lista del aparato (comparte la principal) y entra en él.
             val newId = prefs.addProfile(name, kids, avatar, listFrom)
             prefs.setMyContent(newId, mc)
             onClose()
             switchProfile(newId)
-            nav.reset(if (listFrom >= 0) Screen.Main else Screen.Setup)
+            nav.reset(Screen.Main)
         } else {
             prefs.updateProfile(id, name, kids); if (avatar != cur.avatar) prefs.setAvatar(id, avatar); prefs.setMyContent(id, mc)
             if (id == prefs.profileId) Memo.clear()
@@ -725,25 +725,17 @@ private fun ProfileDialog(id: Int, onClose: () -> Unit) {
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { }),
                 modifier = Modifier.fillMaxWidth().focusRequester(nameFr), colors = fieldColors(),
             )
-            if (cur == null) {
-                // Solo perfiles con lista PROPIA (usuario/contraseña reales); no se puede basar en uno que ya comparte otra.
-                val bases = remember(prefs.changes.intValue) { prefs.profiles().filter { p -> p.listFrom == -1 && prefs.withProfile(p.id) { prefs.hasAccount() } } }
-                Text("Lista", color = Col.Sub, fontSize = 12.sp)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Toggle("Lista nueva", listFrom == -1) { listFrom = -1 }
-                    bases.forEach { b -> Toggle("Usar la de ${b.name}", listFrom == b.id) { listFrom = b.id } }
-                }
-                Text(if (listFrom == -1) "Se añadirá una lista nueva (con el QR)." else "Comparte la lista del perfil elegido, con su propio «Continuar viendo» y Mi lista.",
-                    color = Col.Sub, fontSize = 11.sp, lineHeight = 15.sp)
-            }
             if (id != 0) {
                 Text("Perfil infantil", color = Col.Sub, fontSize = 12.sp)
                 Toggle(if (kids) "Sí, es infantil" else "No, perfil normal", kids) { kids = !kids }
                 if (kids) Text("Sin Adultos, sin carpetas con PIN y sin +18.", color = Col.Sub, fontSize = 11.sp)
             }
-            Text("Mi contenido", color = Col.Sub, fontSize = 12.sp)
-            Toggle(if (mc) "Sí, ve «Mi contenido»" else "No lo ve", mc) { mc = !mc }
-            Text("Si está en Sí, este perfil ve la pestaña con tus vídeos propios.", color = Col.Sub, fontSize = 11.sp)
+            // "Mi contenido" solo se ofrece en aparatos donde está configurado (tu enlace).
+            if (prefs.myContentOn && prefs.myContentUrl.isNotBlank()) {
+                Text("Mi contenido", color = Col.Sub, fontSize = 12.sp)
+                Toggle(if (mc) "Sí, ve «Mi contenido»" else "No lo ve", mc) { mc = !mc }
+                Text("Si está en Sí, este perfil ve la pestaña con tus vídeos propios.", color = Col.Sub, fontSize = 11.sp)
+            }
             if (cur != null) {
                 val hasList = prefs.withProfile(id) { prefs.hasAccount() }
                 Text(if (hasList) "Lista configurada en este aparato." else "Este perfil aún no tiene lista en este aparato.",

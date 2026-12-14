@@ -144,12 +144,12 @@ fun ProfilesSettings() {
     var avatar by remember { mutableStateOf("") }
     var mc by remember { mutableStateOf(false) }
     var confirmDel by remember { mutableStateOf(false) }
-    var listFrom by remember { mutableStateOf(-1) }  // -1 = lista nueva; id de otro perfil = compartir su lista
+    val listFrom = 0  // los perfiles van con la lista del aparato (Netflix): comparten la lista principal
     fun edit(id: Int) {
         val p = Store.profiles().firstOrNull { it.id == id }
-        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; avatar = p?.avatar ?: ""; mc = p?.myContent ?: false; confirmDel = false; listFrom = -1
+        editing = id; name = if (id == 0 && Store.name.isBlank()) "" else p?.name ?: ""; kids = p?.kids ?: false; avatar = p?.avatar ?: ""; mc = p?.myContent ?: false; confirmDel = false
     }
-    Text("Cada perfil tiene su propia lista (p. ej. una para ti y otra para tu padre) y su propio «Continuar viendo» y Mi lista. Al abrir la app eliges con cuál entras. El infantil no ve la temática Adultos ni las carpetas +18. Los perfiles se sincronizan con tus otros aparatos; la lista de cada uno se añade en cada aparato.",
+    Text("Los perfiles van con la lista de este aparato (como en Netflix): comparten la misma lista, cada uno con su «Continuar viendo» y Mi lista. El infantil no ve la temática Adultos ni las carpetas +18. Se sincronizan con tus otros aparatos que tengan la misma lista.",
         color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Store.profiles().forEach { p ->
@@ -192,19 +192,12 @@ fun ProfilesSettings() {
                             .clickable { avatar = a }.pointerHoverIcon(PointerIcon.Hand))
                 }
             }
-            if (!exists) {
-                // Solo perfiles con lista PROPIA (usuario/contraseña reales); no se puede basar en uno que ya comparte otra.
-                val bases = remember(Store.changes.intValue) { Store.profiles().filter { p -> p.listFrom == -1 && Store.withProfile(p.id) { Store.hasAccount } } }
-                Text("Lista", color = Col.Sub, fontSize = 12.sp)
-                Seg(listOf("Lista nueva" to "-1") + bases.map { it.name to it.id.toString() }, { listFrom.toString() }) { listFrom = it.toInt() }
-                Text(if (listFrom == -1) "Se añadirá una lista nueva (con el QR)." else "Compartirá la lista del perfil elegido, con su propio «Continuar viendo» y Mi lista.",
-                    color = Col.Sub, fontSize = 11.sp)
-            }
             if (id != 0) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Perfil infantil", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Seg(listOf("Sí" to "1", "No" to "0"), { if (kids) "1" else "0" }) { kids = it == "1" }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // "Mi contenido" solo se ofrece donde está configurado (tu enlace).
+            if (Store.myContentOn && Store.myContentUrl.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Ve «Mi contenido»", color = Col.Text, fontSize = 14.sp)
                     Text("Si está en Sí, este perfil ve la pestaña con tus vídeos propios.", color = Col.Sub, fontSize = 11.sp)
@@ -229,7 +222,7 @@ fun ProfilesSettings() {
                         if (id == Store.profileId) Repo.dataVersion.intValue++
                         editing = null
                     } else {
-                        // Perfil nuevo: se crea y se entra en él. Lista nueva -> el PC pide el alta (QR); comparte -> directo.
+                        // Perfil nuevo: usa la lista del aparato (comparte la principal) y entra en él.
                         val newId = Store.addProfile(name, kids, avatar, listFrom)
                         Store.setMyContent(newId, mc)
                         editing = null
