@@ -65,7 +65,8 @@ object Sync {
         request(0)
     }
 
-    private fun identity() = SyncCore.identity(Store.type, Store.syncServer, Store.user, Store.pass, Store.m3u)
+    private fun identity() = Store.homeCode.takeIf { it.isNotBlank() }?.let { SyncCore.homeIdentity(it) }
+        ?: SyncCore.identity(Store.type, Store.syncServer, Store.user, Store.pass, Store.m3u)
     /** Se sincronizan todos los perfiles (y la lista de perfiles), sea cual sea el que está en uso. */
     fun active(): Boolean = enabled && url.isNotEmpty() && identity() != null
 

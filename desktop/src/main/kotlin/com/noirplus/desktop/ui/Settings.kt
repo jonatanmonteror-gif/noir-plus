@@ -85,6 +85,20 @@ fun SettingsScreen() {
                 color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
             Field("Nombre de este aparato", devName) { devName = it.take(40) }
             if (devName.trim() != Sync.deviceName) NButton("Guardar nombre", primary = true) { Sync.deviceName = devName }
+            var home by remember { mutableStateOf(Store.homeCode) }
+            Field("Código de hogar", home) { home = it.take(24) }
+            if (home.trim() != Store.homeCode) NButton("Guardar código", primary = true) { Store.homeCode = home.trim() }
+            Text("Pon el MISMO código en los aparatos que quieras que compartan perfiles, «continuar viendo» y Mi lista (p. ej. este PC y tu móvil). Otro código, o en blanco, = van por su cuenta.",
+                color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
+            var isoC by remember { mutableStateOf(false) }
+            if (!isoC) NButton("Perfiles solo de este aparato") { isoC = true }
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("¿Seguro? Este PC pasará a ser independiente y se borrarán los perfiles que no sean de aquí. No afecta a tus otros aparatos.", color = Col.Sub, fontSize = 13.sp, lineHeight = 18.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NButton("Sí, dejar solo los míos", primary = true) { Store.isolateDevice(); home = Store.homeCode; isoC = false }
+                    NButton("Cancelar") { isoC = false }
+                }
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Sincronizar este aparato", color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Seg(listOf("Sí" to "1", "No" to "0"), { if (Sync.enabled) "1" else "0" }) { Sync.enabled = it == "1" }

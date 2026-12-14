@@ -37,6 +37,11 @@ object SyncCore {
         else -> null
     }
 
+    /** Identidad por "código de hogar": los aparatos con el mismo código comparten (independiente de la lista). */
+    fun homeIdentity(code: String): Pair<String, String>? = code.trim().lowercase().takeIf { it.isNotBlank() }?.let {
+        sha256("noir|home|$it") to sha256("noir-token|home|$it")
+    }
+
     /** JSON con las claves ordenadas: la misma información da siempre la misma huella. */
     fun canon(v: Any?): String = when (v) {
         null, JSONObject.NULL -> "null"

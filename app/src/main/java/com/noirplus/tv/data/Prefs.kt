@@ -218,6 +218,21 @@ class Prefs(ctx: Context) {
         Sync.request()
     }
 
+    /** Código de hogar: aparatos con el MISMO código comparten perfiles/continuar-viendo/favoritos (independiente de la lista).
+     *  En blanco = comportamiento de siempre (comparte por la lista). */
+    var homeCode: String
+        get() = sp.getString("homeCode", "") ?: ""
+        set(v) { sp.edit().putString("homeCode", v.trim()).apply(); bump(); Sync.request() }
+
+    /** Deja este aparato con SUS propios perfiles: lo desengancha (código único) y borra los perfiles de más. */
+    fun isolateDevice() {
+        homeCode = "solo-" + java.util.UUID.randomUUID().toString().take(8)
+        tombstoneProfiles(extraProfiles().map { it.id })
+        writeProfiles(emptyList())
+        profileId = 0
+        Sync.request()
+    }
+
     fun setAvatar(id: Int, avatar: String) {
         if (id == 0) mainAvatar = avatar else writeProfiles(extraProfiles().map { if (it.id == id) it.copy(avatar = avatar) else it })
         Sync.request()

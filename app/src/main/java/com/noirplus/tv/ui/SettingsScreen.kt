@@ -133,7 +133,8 @@ fun SettingsContent() {
     var pinDialog by remember { mutableStateOf<String?>(null) } // "set", "unlock", "remove"
     var nameDialog by remember { mutableStateOf(false) }
     var profDialog by remember { mutableStateOf<Int?>(null) } // id del perfil, -1 = nuevo
-    var syncDialog by remember { mutableStateOf<String?>(null) } // "url", "name"
+    var syncDialog by remember { mutableStateOf<String?>(null) } // "url", "name", "home"
+    var isoConfirm by remember { mutableStateOf(false) }
     var myContentDialog by remember { mutableStateOf(false) }
     var notesList by remember { mutableStateOf<List<com.noirplus.tv.data.Updater.Notes>?>(null) }
     LaunchedEffect(Unit) { Sync.request(0) }
@@ -379,6 +380,14 @@ fun SettingsContent() {
                 Column {
                     LinkRow("Nombre de este aparato", Sync.deviceName, key = "sync-name") { syncDialog = "name" }
                 }
+                Column {
+                    LinkRow("Código de hogar", prefs.homeCode.ifBlank { "(sin código)" }, key = "home") { syncDialog = "home" }
+                }
+                Note("Pon el MISMO código en los aparatos que quieras que compartan perfiles, «continuar viendo» y Mi lista (p. ej. tu tele y tu móvil). Los aparatos con otro código, o sin código, van por su cuenta. En blanco = se comparte según la lista, como antes.")
+                Column {
+                    LinkRow("Perfiles solo de este aparato", "", key = "iso") { isoConfirm = true }
+                }
+                Note("Deja este aparato independiente y borra los perfiles que no sean de aquí (útil si aparecieron perfiles de otra persona).")
                 ChoiceRow("Sincronizar este aparato", listOf("Sí", "No"), if (Sync.enabled) 0 else 1, "sync-on") { Sync.enabled = it == 0 }
                 if (Sync.enabled) {
                     ChoiceRow("Continuar viendo", listOf("Sí", "No"), if (Sync.section("progress")) 0 else 1, "sync-p") { Sync.setSection("progress", it == 0) }
@@ -509,8 +518,15 @@ fun SettingsContent() {
         syncDialog?.let { which ->
             if (which == "url") NameDialog(Sync.url.removePrefix("https://"), title = "Dirección del servidor (tu dominio)", maxLen = 200, url = true,
                 onCancel = { syncDialog = null }) { Sync.setUrl(it); syncDialog = null }
+            else if (which == "home") NameDialog(prefs.homeCode, title = "Código de hogar", maxLen = 24,
+                onCancel = { syncDialog = null }) { prefs.homeCode = it; syncDialog = null }
             else NameDialog(Sync.deviceName, title = "Nombre de este aparato", maxLen = 40, onCancel = { syncDialog = null }) { Sync.deviceName = it; syncDialog = null }
         }
+        if (isoConfirm) ConfirmDialog(
+            title = "¿Perfiles solo de este aparato?",
+            body = "Este aparato pasará a ser independiente y se borrarán los perfiles que no sean de aquí. El «continuar viendo» y Mi lista de este aparato se quedan. No afecta a tus otros aparatos.",
+            confirm = "Sí, dejar solo los míos",
+            onCancel = { isoConfirm = false }) { prefs.isolateDevice(); isoConfirm = false }
         if (myContentDialog) {
             NameDialog(prefs.myContentUrl, title = "Enlace de tus vídeos", maxLen = 300, url = true,
                 onCancel = { myContentDialog = false }) { prefs.myContentUrl = it; myContentDialog = false }
@@ -594,6 +610,25 @@ fun PinDialog(title: String, onCancel: () -> Unit, onDone: (String) -> String?) 
                 DialogButton("Aceptar", primary = true, modifier = Modifier.weight(1f)) {
                     err = if (pin.length != 4) "Tienen que ser 4 cifras" else onDone(pin)
                 }
+                DialogButton("Cancelar", modifier = Modifier.weight(1f)) { onCancel() }
+            }
+        }
+    }
+}
+
+/** Ventanita de confirmación (sí/no) con un texto explicativo. */
+@Composable
+private fun ConfirmDialog(title: String, body: String, confirm: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    androidx.activity.compose.BackHandler { onCancel() }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(16.dp)).background(Col.Surface2).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(title, color = Col.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(body, color = Col.Sub, fontSize = 13.sp, lineHeight = 18.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DialogButton(confirm, primary = true, modifier = Modifier.weight(1f)) { onConfirm() }
                 DialogButton("Cancelar", modifier = Modifier.weight(1f)) { onCancel() }
             }
         }
