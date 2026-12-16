@@ -41,6 +41,12 @@ object Tmdb {
     private val names = ConcurrentHashMap<String, Pair<Long, List<String>>>()
     @Volatile private var dirty = false
 
+    // --- Carátula de respaldo (TMDB) para cuando el proveedor no trae imagen ---
+    private val posters = ConcurrentHashMap<String, String>()   // item.key -> URL ("" = buscada y sin resultado esta sesión)
+    private var postersFile: File? = null
+    @Volatile private var postersDirty = false
+    private val posterGate = Semaphore(6)   // no saturar TMDB cuando una pantalla pide muchas a la vez
+
     fun init(ctx: android.content.Context) {
         file = File(ctx.filesDir, "tmdb_platforms.json")
         genreFile = File(ctx.filesDir, "tmdb_genres.json")
@@ -56,6 +62,11 @@ object Tmdb {
                 names[k] = t to (0 until (arr?.length() ?: 0)).map { arr!!.optString(it) }
             }
         }
+        postersFile = File(ctx.filesDir, "tmdb_posters.json")
+        runCatching {
+            val o = JSONObject(postersFile!!.readText())
+            for (k in o.keys()) { val u = o.optString(k); if (u.isNotBlank()) posters[k] = u }
+        }
     }
 
     private fun remember(key: String, list: List<Provider>) {
@@ -64,13 +75,23 @@ object Tmdb {
     }
 
     fun save() {
-        val f = file ?: return
-        if (!dirty) return
-        dirty = false
-        runCatching {
-            val o = JSONObject()
-            for ((k, v) in names) o.put(k, JSONObject().put("t", v.first).put("p", org.json.JSONArray(v.second)))
-            f.writeText(o.toString())
+        val f = file
+        if (f != null && dirty) {
+            dirty = false
+            runCatching {
+                val o = JSONObject()
+                for ((k, v) in names) o.put(k, JSONObject().put("t", v.first).put("p", org.json.JSONArray(v.second)))
+                f.writeText(o.toString())
+            }
+        }
+        val pf = postersFile
+        if (pf != null && postersDirty) {
+            postersDirty = false
+            runCatching {
+                val o = JSONObject()
+                for ((k, v) in posters) if (v.isNotEmpty()) o.put(k, v)
+                pf.writeText(o.toString())
+            }
         }
     }
 
@@ -351,6 +372,35 @@ object Tmdb {
             logosLoaded = true
         }
         return logos[group]
+    }
+
+    /** Carátula de respaldo (TMDB) cuando el proveedor no trae imagen. Se busca una vez por título y se guarda. */
+    suspend fun poster(item: Item): String? {
+        if (!configured() || item.kind == Kind.LIVE) return null
+        posters[item.key]?.let { return it.ifEmpty { null } }
+        return posterGate.withPermit {
+            posters[item.key]?.let { return@withPermit it.ifEmpty { null } }   // otra tarjeta pudo resolverla mientras esperábamos
+            val type = if (item.kind == Kind.SERIES) "tv" else "movie"
+            var path: String? = null
+            val id = item.tmdb?.takeIf { it.isNotBlank() && it != "0" }
+            if (id != null) path = get("/$type/$id")?.str("poster_path")
+            if (path == null) {
+                val (q, year) = clean(item.name)
+                if (q.isNotBlank()) {
+                    val yp = year?.let { if (type == "tv") "&first_air_date_year=$it" else "&year=$it" } ?: ""
+                    path = get("/search/$type", "query=${enc(q)}&include_adult=false$yp")
+                        ?.optJSONArray("results")?.optJSONObject(0)?.str("poster_path")
+                    if (path == null && year != null) {
+                        path = get("/search/$type", "query=${enc(q)}&include_adult=false")
+                            ?.optJSONArray("results")?.optJSONObject(0)?.str("poster_path")
+                    }
+                }
+            }
+            val url = path?.let { "https://image.tmdb.org/t/p/w500$it" } ?: ""
+            posters[item.key] = url
+            if (url.isNotEmpty()) postersDirty = true
+            url.ifEmpty { null }
+        }
     }
 
     // --- Tráiler en español (YouTube) ---

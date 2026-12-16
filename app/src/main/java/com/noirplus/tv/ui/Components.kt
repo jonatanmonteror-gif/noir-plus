@@ -467,12 +467,20 @@ fun PosterCard(
                 Modifier.align(Alignment.Center).padding(10.dp),
                 color = Col.Sub, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 4,
             )
-            if (item.image != null) {
+            // Si el proveedor no trae carátula (o el enlace falla), se usa la de TMDB como respaldo.
+            var providerBroken by remember(item.key) { mutableStateOf(false) }
+            val needFallback = item.kind != Kind.LIVE && (item.image.isNullOrBlank() || providerBroken)
+            val fallback by produceState<String?>(null, item.key, needFallback) {
+                value = if (needFallback) runCatching { com.noirplus.tv.data.Tmdb.poster(item) }.getOrNull() else null
+            }
+            val model = if (item.image.isNullOrBlank() || providerBroken) fallback else item.image
+            if (model != null) {
                 AsyncImage(
-                    model = item.image,
+                    model = model,
                     contentDescription = item.name,
                     contentScale = if (item.kind == Kind.LIVE) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().then(if (item.kind == Kind.LIVE) Modifier.padding(14.dp) else Modifier),
+                    onError = { if (!item.image.isNullOrBlank() && model == item.image) providerBroken = true },
                 )
             }
             Box(Modifier.matchParentSize().border(1.dp, if (focused) Color.Transparent else Col.Hairline, CardShape))
