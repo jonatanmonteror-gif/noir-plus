@@ -6,7 +6,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -146,6 +148,58 @@ object Tmdb {
             }
             if (m.isNotEmpty()) logos = m
             m[group]
+        }
+    }
+
+    // --- Carátula de respaldo (TMDB) cuando el proveedor no trae imagen ---
+    private const val POSTER_KEY = "b5a63bce5d9e66d0a925f9736bd5d403"
+    private val posterGate = Semaphore(6)
+    private val posters = ConcurrentHashMap<String, String>()   // item.key -> URL ("" = buscada y sin resultado esta sesión)
+    private val posterFile by lazy { File(dir, "posters.tsv") }
+    @Volatile private var postersLoaded = false
+
+    private fun loadPosters() {
+        if (postersLoaded) return
+        postersLoaded = true
+        runCatching { if (posterFile.exists()) posterFile.forEachLine { l -> val p = l.split('\t'); if (p.size == 2 && p[1].isNotEmpty()) posters[p[0]] = p[1] } }
+    }
+
+    private fun tmdbGet(path: String, query: String): org.json.JSONObject? {
+        val url = "https://api.themoviedb.org/3/$path?api_key=$POSTER_KEY&$query"
+        val req = Request.Builder().url(url).header("User-Agent", "NoirPlus-Desktop").build()
+        return runCatching { Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) org.json.JSONObject(r.body!!.string()) else null } }.getOrNull()
+    }
+
+    /** Carátula de respaldo (TMDB) cuando el proveedor no trae imagen. Se busca una vez por título y se guarda. */
+    suspend fun poster(item: Item): String? {
+        if (item.kind == Kind.LIVE) return null
+        return withContext(Dispatchers.IO) {
+            loadPosters()
+            posters[item.key]?.let { return@withContext it.ifEmpty { null } }
+            posterGate.withPermit {
+                posters[item.key]?.let { return@withPermit it.ifEmpty { null } }
+                val t = type(item.kind)
+                var path: String? = null
+                val id = item.tmdb?.takeIf { it.isNotBlank() && it != "0" }
+                if (id != null) path = tmdbGet("$t/$id", "language=es-ES")?.optString("poster_path")?.takeIf { it.isNotBlank() }
+                if (path == null) {
+                    val (q, year) = clean(item.name)
+                    if (q.isNotBlank()) {
+                        val enc = java.net.URLEncoder.encode(q, "UTF-8")
+                        val yp = year?.let { "&" + (if (t == "tv") "first_air_date_year" else "year") + "=" + it } ?: ""
+                        path = tmdbGet("search/$t", "language=es-ES&include_adult=false&query=$enc$yp")
+                            ?.optJSONArray("results")?.optJSONObject(0)?.optString("poster_path")?.takeIf { it.isNotBlank() }
+                        if (path == null && year != null) {
+                            path = tmdbGet("search/$t", "language=es-ES&include_adult=false&query=$enc")
+                                ?.optJSONArray("results")?.optJSONObject(0)?.optString("poster_path")?.takeIf { it.isNotBlank() }
+                        }
+                    }
+                }
+                val url = path?.let { "https://image.tmdb.org/t/p/w500$it" } ?: ""
+                posters[item.key] = url
+                if (url.isNotEmpty()) runCatching { synchronized(this@Tmdb) { posterFile.appendText("${item.key}\t$url\n") } }
+                url.ifEmpty { null }
+            }
         }
     }
 

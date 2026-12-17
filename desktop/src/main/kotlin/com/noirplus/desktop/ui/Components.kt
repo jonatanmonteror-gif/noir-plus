@@ -140,8 +140,14 @@ fun PosterCard(item: Item, width: Dp = 168.dp, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(8.dp)).background(Col.Surface2)
                 .then(if (hovered) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier),
         ) {
-            if (item.image != null) {
-                AsyncImage(item.image, item.name, contentScale = if (item.kind == Kind.LIVE) ContentScale.Fit else ContentScale.Crop,
+            // Si el proveedor no trae carátula, se usa la de TMDB como respaldo.
+            val needFallback = item.kind != Kind.LIVE && item.image.isNullOrBlank()
+            val fallback by produceState<String?>(null, item.key) {
+                value = if (needFallback) runCatching { Tmdb.poster(item) }.getOrNull() else null
+            }
+            val model = item.image?.takeIf { it.isNotBlank() } ?: fallback
+            if (model != null) {
+                AsyncImage(model, item.name, contentScale = if (item.kind == Kind.LIVE) ContentScale.Fit else ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().then(if (item.kind == Kind.LIVE) Modifier.padding(16.dp) else Modifier))
             } else {
                 Text(item.name, color = Col.Sub, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).padding(10.dp), maxLines = 4)
