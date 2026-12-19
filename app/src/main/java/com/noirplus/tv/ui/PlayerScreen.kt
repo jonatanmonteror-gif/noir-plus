@@ -275,6 +275,64 @@ fun PlayerScreen(req: PlayRequest) {
         url = n.url
     }
 
+    fun prevRequest(): PlayRequest? {
+        val c = cur
+        val pi = c.episodeIndex - 1
+        if (c.episodeIndex < 0 || pi < 0 || pi >= c.episodes.size || src == null) return null
+        val ep = c.episodes[pi]
+        return c.copy(
+            url = src.episodeUrl(ep),
+            title = "${c.seriesName ?: ""} · T${ep.season} E${ep.number}",
+            key = "EP:${ep.id}",
+            image = ep.image ?: c.image,
+            startMs = 0L,
+            episodeIndex = pi,
+        )
+    }
+
+    fun playPrev() {
+        val p = prevRequest() ?: return
+        save()
+        nextCountdown = -1
+        startApplied[0] = false
+        cur = p
+        url = p.url
+    }
+
+    // Reproductor para la VISTA (botones nativos anterior/siguiente de ExoPlayer): como la app gestiona los
+    // episodios por su cuenta (no como lista de reproducción), hay que decirle al control que esos botones
+    // existen y redirigirlos a los episodios. «Siguiente» = próximo capítulo; «Anterior» = reinicia y, si ya
+    // está al principio, capítulo anterior (como un reproductor de música).
+    val uiPlayer = remember(exo) {
+        object : androidx.media3.common.ForwardingPlayer(exo) {
+            override fun isCommandAvailable(command: Int): Boolean = when (command) {
+                androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT,
+                androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> nextRequest() != null
+                androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS,
+                androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> !cur.isLive
+                else -> super.isCommandAvailable(command)
+            }
+            override fun getAvailableCommands(): androidx.media3.common.Player.Commands {
+                val b = androidx.media3.common.Player.Commands.Builder().addAll(super.getAvailableCommands())
+                if (nextRequest() != null) {
+                    b.add(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT)
+                    b.add(androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                }
+                if (!cur.isLive) {
+                    b.add(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS)
+                    b.add(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                }
+                return b.build()
+            }
+            override fun seekToNext() { playNext() }
+            override fun seekToNextMediaItem() { playNext() }
+            override fun hasNextMediaItem(): Boolean = nextRequest() != null
+            override fun seekToPrevious() { if (currentPosition > 3000L) seekTo(0L) else playPrev() }
+            override fun seekToPreviousMediaItem() { playPrev() }
+            override fun hasPreviousMediaItem(): Boolean = prevRequest() != null
+        }
+    }
+
     fun handleKey(ev: KeyEvent): Boolean {
         val down = ev.action == KeyEvent.ACTION_DOWN
         // Preguntando «¿Seguir viendo?»: el mando va a los botones
@@ -663,7 +721,7 @@ fun PlayerScreen(req: PlayRequest) {
         AndroidView(
             factory = { c ->
                 PlayerView(c).apply {
-                    player = exo
+                    player = uiPlayer
                     useController = !req.isLive
                     keepScreenOn = true
                     setKeepContentOnPlayerReset(true)

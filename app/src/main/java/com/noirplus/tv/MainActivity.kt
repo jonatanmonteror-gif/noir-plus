@@ -15,6 +15,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Repo.init(this)
         com.noirplus.tv.data.DeviceGate.init()
+        // En el móvil la app va en vertical; el reproductor pasa a horizontal al ver y vuelve a vertical al salir.
+        if (!com.noirplus.tv.ui.isTvDevice(this) && resources.configuration.smallestScreenWidthDp < 600) {
+            requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         hideSystemBars()
         setContent { App() }
     }
