@@ -613,6 +613,30 @@ class Prefs(ctx: Context) {
         sp.edit().putString("seriesTracks", all.toString()).apply()
     }
 
+    // ---------- Intro por serie ----------
+    /** Dónde empieza y acaba la intro de una serie (ms), aprendido de lo que saltaste tú. */
+    fun introOf(parent: String): Pair<Long, Long>? = runCatching {
+        val o = JSONObject(sp.getString("intros", "{}") ?: "{}").optJSONArray(parent) ?: return null
+        o.getLong(0) to o.getLong(1)
+    }.getOrNull()
+
+    fun setIntro(parent: String, from: Long, to: Long) {
+        val all = runCatching { JSONObject(sp.getString("intros", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        all.put(parent, JSONArray().put(from).put(to))
+        sp.edit().putString("intros", all.toString()).apply()
+    }
+
+    // ---------- Buscador ----------
+    /** Últimas búsquedas de este perfil (la más reciente primero). */
+    var recentSearches: List<String>
+        get() { val a = readArr(pk("searches")); return (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }
+        set(v) { sp.edit().putString(pk("searches"), JSONArray(v.take(8)).toString()).apply(); bump() }
+
+    /** «Continuar viendo» también en la pantalla de inicio de la tele. */
+    var watchNext: Boolean
+        get() = sp.getBoolean("watchNext", true)
+        set(v) { sp.edit().putBoolean("watchNext", v).apply(); bump() }
+
     /** Canales en lista ("list", de entrada) o en cajas ("grid"). */
     var liveView: String
         get() = sp.getString("liveViewMode", "list") ?: "list"

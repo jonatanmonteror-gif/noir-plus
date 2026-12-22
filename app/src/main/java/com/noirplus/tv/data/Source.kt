@@ -2,6 +2,8 @@ package com.noirplus.tv.data
 
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,6 +26,9 @@ interface Source {
 
     /** Olvida lo descargado (de un tipo o de todo) para volver a pedirlo al servidor. */
     fun clear(kind: Kind?)
+
+    /** Descarga de nuevo una lista. Mientras tanto se sigue usando la anterior y, si falla, se queda la que había. */
+    suspend fun reload(kind: Kind)
 }
 
 fun normalizeServer(s: String): String {
@@ -91,6 +96,9 @@ class XtreamSource(
     private val cats = ConcurrentHashMap<Kind, List<Category>>()
     private val itemsCache = ConcurrentHashMap<String, List<Item>>()
     private val allCache = ConcurrentHashMap<Kind, List<Item>>()
+    // Una sola carga por lista: si varias filas la piden a la vez, esperan a la misma
+    private val catLocks = Kind.entries.associateWith { Mutex() }
+    private val allLocks = Kind.entries.associateWith { Mutex() }
     private val movies = ConcurrentHashMap<String, Details>()
     private val series = ConcurrentHashMap<String, SeriesDetails>()
 
@@ -165,10 +173,19 @@ class XtreamSource(
         Kind.SERIES -> "get_series"
     }
 
-    override suspend fun categories(kind: Kind): List<Category> {
-        cats[kind]?.let { return it }
+    override suspend fun categories(kind: Kind): List<Category> =
+        cats[kind] ?: catLocks.getValue(kind).withLock { cats[kind] ?: loadCategories(kind) }
+
+    private suspend fun loadCategories(kind: Kind): List<Category> {
         val text = cachedGet("${kind.name}-cats", api("&action=${catAction(kind)}"))
-        val list = withContext(Dispatchers.Default) {
+        val list = parseCategories(text)
+        cats[kind] = list
+        CatNames.put(kind, list)
+        return list
+    }
+
+    private suspend fun parseCategories(text: String): List<Category> =
+        withContext(Dispatchers.Default) {
             val arr = runCatching { JSONArray(text) }.getOrNull() ?: JSONArray()
             val out = ArrayList<Category>()
             for (i in 0 until arr.length()) {
@@ -178,9 +195,30 @@ class XtreamSource(
             }
             out
         }
-        cats[kind] = list
-        CatNames.put(kind, list)
-        return list
+
+    override suspend fun reload(kind: Kind) {
+        val catText = Http.get(api("&action=${catAction(kind)}"))
+        val newCats = parseCategories(catText)
+        val allText = Http.get(api("&action=${listAction(kind)}"))
+        val list = withContext(Dispatchers.Default) { parseItems(kind, allText) }
+        // Una respuesta vacía o rota del servidor no borra lo que ya había
+        if (list.isEmpty() && !allCache[kind].isNullOrEmpty()) throw Exception("El servidor ha devuelto la lista vacía")
+        if (newCats.isNotEmpty()) {
+            saveDisk("${kind.name}-cats", catText)
+            cats[kind] = newCats
+            CatNames.put(kind, newCats)
+        }
+        saveDisk("${kind.name}-all", allText)
+        allCache[kind] = list
+        itemsCache.keys.filter { it.startsWith("${kind.name}:") }.forEach { itemsCache.remove(it) }
+        if (kind == Kind.MOVIE) movies.clear()
+        if (kind == Kind.SERIES) series.clear()
+    }
+
+    private suspend fun saveDisk(name: String, text: String) = withContext(Dispatchers.IO) {
+        val f = diskDir?.let { java.io.File(it, "$name.json") } ?: return@withContext
+        runCatching { val tmp = java.io.File(f.path + ".new"); tmp.writeText(text); f.delete(); tmp.renameTo(f) }
+        Unit
     }
 
     private fun parseItems(kind: Kind, text: String): List<Item> {
@@ -229,11 +267,12 @@ class XtreamSource(
     override suspend fun all(kind: Kind): List<Item> {
         // Perfil infantil: hacen falta los nombres de las carpetas para quitar las de adultos
         if (Repo.prefs.isKids && cats[kind] == null) runCatching { categories(kind) }
-        allCache[kind]?.let { return it }
-        val text = cachedGet("${kind.name}-all", api("&action=${listAction(kind)}"))
-        val list = withContext(Dispatchers.Default) { parseItems(kind, text) }
-        allCache[kind] = list
-        return list
+        return allCache[kind] ?: allLocks.getValue(kind).withLock {
+            allCache[kind] ?: run {
+                val text = cachedGet("${kind.name}-all", api("&action=${listAction(kind)}"))
+                withContext(Dispatchers.Default) { parseItems(kind, text) }.also { allCache[kind] = it }
+            }
+        }
     }
 
     override suspend fun movieDetails(item: Item): Details? {
@@ -346,13 +385,24 @@ class XtreamSource(
 class M3uSource(private val url: String) : Source {
     @Volatile
     private var data: Map<Kind, List<Item>>? = null
+    private var loadedAt = 0L
+    private val lock = Mutex()
 
-    private suspend fun load(): Map<Kind, List<Item>> {
-        data?.let { return it }
+    private suspend fun load(): Map<Kind, List<Item>> = data ?: lock.withLock { data ?: download() }
+
+    override suspend fun reload(kind: Kind) {
+        lock.withLock {
+            // Es un único archivo: al actualizar todo no se baja tres veces
+            if (data == null || System.currentTimeMillis() - loadedAt > 60_000L) download()
+        }
+    }
+
+    private suspend fun download(): Map<Kind, List<Item>> {
         val text = Http.get(url.trim())
         if (!text.contains("#EXTINF")) throw Exception("La URL no contiene una lista M3U válida")
         val parsed = withContext(Dispatchers.Default) { parse(text) }
         data = parsed
+        loadedAt = System.currentTimeMillis()
         return parsed
     }
 

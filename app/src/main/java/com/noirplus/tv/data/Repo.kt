@@ -58,6 +58,8 @@ object Repo {
     /** Cada 30 minutos como mucho: al abrir (o volver a) la app y mientras está abierta, actualiza en segundo plano. */
     suspend fun autoRefreshIfDue() {
         if (source == null || autoBusy) return
+        // Viendo algo no se descargan listas: quitaría red y procesador al vídeo. Se hace al salir.
+        if (DeviceGate.playing.isNotEmpty()) return
         if (System.currentTimeMillis() - prefs.lastListRefresh < 30 * 60_000L) return
         autoBusy = true
         try { runCatching { checkServer() }; refresh(null) } finally { autoBusy = false }
@@ -134,13 +136,11 @@ object Repo {
         val list = kinds ?: Kind.entries.toList()
         // Lo «nuevo» es lo que tu proveedor ha añadido desde la actualización anterior
         val since = prefs.lastListRefresh
-        Platforms.clear()
-        if (kinds == null) src.clear(null) else list.forEach { src.clear(it) }
         for (k in list) {
             onStep(RefreshStep(k, null))
             var newCount: Int? = null
             val r = runCatching {
-                src.categories(k)
+                src.reload(k)
                 val all = src.all(k)
                 if (since > 0) newCount = all.count { (if (it.added > 100_000_000_000L) it.added else it.added * 1000) > since }
                 all.size
@@ -148,6 +148,7 @@ object Repo {
             r.exceptionOrNull()?.let { ErrorLog.note("Actualizar lista (${k.name})", it) }
             onStep(RefreshStep(k, r.getOrNull(), r.exceptionOrNull()?.let { friendlyError(it) }, newCount))
         }
+        Platforms.clear()
         if (kinds == null) prefs.lastListRefresh = System.currentTimeMillis()
         loadedAt = System.currentTimeMillis()
         dataVersion.intValue = dataVersion.intValue + 1

@@ -183,6 +183,7 @@ fun SettingRow(label: String, note: String? = null, control: @Composable () -> U
 /** Control segmentado (tipo iOS): opciones excluyentes en una cápsula. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, keyPrefix: String, onSelect: (Int) -> Unit) {
+    val tv = LocalDims.current.tv
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Col.Bg.copy(alpha = 0.55f)).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -196,13 +197,15 @@ fun Segmented(options: List<String>, selected: Int, keyPrefix: String, onSelect:
                     Modifier.fillMaxWidth()
                         .background(
                             when {
+                                tv && focused -> Color.White
+                                tv && sel -> Color.White.copy(alpha = 0.34f)
                                 sel -> Color.White
                                 focused -> Color.White.copy(alpha = 0.22f)
                                 else -> Color.Transparent
                             }
                         )
                         .padding(vertical = 7.dp),
-                    color = if (sel) Color.Black else Col.Text,
+                    color = if (if (tv) focused else sel) Color.Black else Col.Text,
                     fontSize = 13.sp,
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
                     textAlign = TextAlign.Center,
@@ -248,6 +251,7 @@ fun ChoiceRow(label: String, options: List<String>, selected: Int, keyPrefix: St
 /** Tipografías de subtítulos: cada opción se muestra con su propia letra. */
 @Composable
 fun FontPicker(selected: Int, keyPrefix: String, onSelect: (Int) -> Unit) {
+    val tv = LocalDims.current.tv
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -259,12 +263,14 @@ fun FontPicker(selected: Int, keyPrefix: String, onSelect: (Int) -> Unit) {
                     n,
                     Modifier.background(
                         when {
+                            tv && f -> Color.White
+                            tv && sel -> Color.White.copy(alpha = 0.34f)
                             sel -> Color.White
                             f -> Color.White.copy(alpha = 0.22f)
                             else -> Color.White.copy(alpha = 0.08f)
                         }
                     ).padding(horizontal = 12.dp, vertical = 7.dp),
-                    color = if (sel) Color.Black else Col.Text,
+                    color = if (if (tv) f else sel) Color.Black else Col.Text,
                     fontFamily = subFontFamily(i),
                     fontSize = 14.sp,
                     maxLines = 1,

@@ -156,7 +156,13 @@ fun GuideContent() {
         val list = rows.map { it.ch.item }
         val ch = list[i]
         nav.push(Screen.Player(PlayRequest(url = src.streamUrl(ch), title = ch.name, key = ch.key, image = ch.image,
-            isLive = true, channels = list, channelIndex = i)))
+            isLive = true, channels = list, channelIndex = i, channelNumbers = rows.map { it.number })))
+    }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun remind(r: GuideRow, p: Epg.Prog) {
+        val on = com.noirplus.tv.data.ProgramReminders.toggle(r.ch.item, r.number, p.title, p.start)
+        android.widget.Toast.makeText(ctx, if (on) "Te avisaré a las ${hhmm(p.start)} si Noir+ está abierta" else "Aviso quitado",
+            android.widget.Toast.LENGTH_SHORT).show()
     }
     // Sin quitarle el foco a las pestañas: se entra en la parrilla bajando con el mando
     val firstFr = remember { FocusRequester() }
@@ -209,7 +215,12 @@ fun GuideContent() {
                                 onFocus = { p -> picked = r to p },
                                 onClick = { p ->
                                     // Móvil: el primer toque enseña la ficha; el segundo (o «Ver canal») lo pone
-                                    if (d.tv || picked?.second === p) play(i) else picked = r to p
+                                    when {
+                                        !d.tv && picked?.second !== p -> picked = r to p
+                                        // Aún no ha empezado: OK pone o quita el aviso
+                                        p.start > now -> remind(r, p)
+                                        else -> play(i)
+                                    }
                                 })
                         }
                     }
@@ -260,6 +271,8 @@ private fun ProgStrip(
             val w = (perMin * ((b - a) / 60_000L).toFloat()).coerceAtLeast(8.dp)
             val airing = p.airing(now)
             val past = p.end <= now
+            val changes = Repo.prefs.changes.intValue
+            val bell = remember(changes, p) { p.start > now && com.noirplus.tv.data.ProgramReminders.has(r.ch.item, p.start) }
             Focusable(
                 Modifier.offset(x = x).width(w).fillMaxHeight().padding(end = 3.dp)
                     .then(if (airing && firstFr != null) Modifier.focusRequester(firstFr) else Modifier),
@@ -279,7 +292,7 @@ private fun ProgStrip(
                     if (w > 26.dp) Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).weight(1f)) {
                         Text(p.title, color = if (focused) Color.Black else if (past) Col.Sub else Col.Text, fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(hhmm(p.start) + if (airing) "  ·  ahora" else "", color = if (focused) Color.Black.copy(alpha = 0.6f) else Col.Sub,
+                        Text(hhmm(p.start) + (if (airing) "  ·  ahora" else "") + (if (bell) "  ·  aviso puesto" else ""), color = if (focused) Color.Black.copy(alpha = 0.6f) else Col.Sub,
                             fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                         if (airing) Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(50))
                             .background(if (focused) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f))) {
@@ -341,8 +354,9 @@ private fun GuideHero(sel: Pair<GuideRow, Epg.Prog>?, now: Long, compact: Boolea
             }
             if (compact && onPlay != null) Column(Modifier.padding(start = 8.dp).align(Alignment.CenterVertically)) {
                 ActionButton(if (airing) "▶  Ver" else "▶  Canal", primary = true) { onPlay() }
+                if (!airing && p.start > now) Text("Toca otra vez el\nprograma: aviso", color = Col.Sub, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
             }
-            if (!compact) Text("OK para ver el canal", color = Col.Sub, fontSize = 11.sp,
+            if (!compact) Text(if (p.start > now) "OK: avísame cuando empiece" else "OK para ver el canal", color = Col.Sub, fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.Bottom).padding(start = 12.dp))
         }
     }

@@ -1,5 +1,10 @@
 package com.noirplus.tv.data
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+
 /**
  * Listas "virtuales" de Películas/Series además de las carpetas del proveedor:
  * por plataforma (Netflix, Disney+…), fuera de plataformas y por género. Todo sale de tu propia lista,
@@ -63,8 +68,74 @@ object Library {
         res
     }
 
+    // ---------- Resultados guardados ----------
+    // Cruzar tu lista entera con los catálogos cuesta mucho en la tele. Cada fila se calcula una vez y se
+    // guarda hasta que cambien las listas, el perfil, las carpetas ocultas o el día.
+    private class Hit(val stamp: String, val at: Long, val list: List<Item>)
+    private val hits = java.util.concurrent.ConcurrentHashMap<String, Hit>()
+    /** En la tele, las filas se calculan de una en una (en orden), para que la primera salga cuanto antes. */
+    private val gate by lazy { Semaphore(if (Repo.prefs.isLowEnd) 1 else 3) }
+
+    private fun baseStamp(): String {
+        val p = Repo.prefs
+        return listOf(Repo.dataVersion.intValue, p.profileId, p.isKids, p.hidden.hashCode(), p.locked.hashCode(),
+            p.unlocked || p.pin.isEmpty(), System.identityHashCode(Repo.source), ymdDaysAgo(0)).joinToString("|")
+    }
+
+    private fun stamp(catId: String): String = baseStamp() + when {
+        catId.startsWith(GENRE) -> "|g" + Tmdb.genreVersion.intValue
+        catId == RECO -> "|r" + Repo.prefs.changes.intValue
+        else -> ""
+    }
+
+    /** Lo ya calculado de una fila, al momento (para pintar sin esperar al volver atrás), o null. */
+    fun peek(kind: Kind, catId: String): List<Item>? {
+        val h = hits["$kind|$catId"] ?: return null
+        val same = if (catId == RECO) h.stamp.startsWith(baseStamp()) else h.stamp == stamp(catId)
+        return h.list.takeIf { same && it.isNotEmpty() }
+    }
+
     /** Títulos de una carpeta real o virtual. */
-    suspend fun items(kind: Kind, catId: String): List<Item> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    suspend fun items(kind: Kind, catId: String): List<Item> {
+        val key = "$kind|$catId"
+        val st = stamp(catId)
+        fun saved() = hits[key]?.takeIf { it.stamp == st && (it.list.isNotEmpty() || System.currentTimeMillis() - it.at < 60_000L) }?.list
+        saved()?.let { return it }
+        // Las descargas se esperan fuera del turno, para no parar a las demás filas
+        prefetch(kind, catId)
+        return gate.withPermit { saved() ?: compute(kind, catId).also { hits[key] = Hit(st, System.currentTimeMillis(), it) } }
+    }
+
+    private suspend fun prefetch(kind: Kind, catId: String) {
+        if (kind == Kind.LIVE || !Tmdb.configured()) return
+        try {
+            when {
+                catId == TREND -> Tmdb.catalog(kind, Tmdb.TRENDING)
+                catId == RECO -> { Tmdb.allCatalogs(Kind.MOVIE); Tmdb.allCatalogs(Kind.SERIES); Tmdb.catalog(kind, Tmdb.TRENDING) }
+                catId.startsWith(PLAT) -> {
+                    val g = catId.removePrefix(PLAT)
+                    Tmdb.catalog(kind, g)
+                    Platforms.priority.takeWhile { it != g }.forEach { Tmdb.catalog(kind, it) }
+                }
+                catId == NO_PLAT || catId.startsWith(GENRE) || catId.startsWith(REL) -> Tmdb.allCatalogs(kind)
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) {}
+    }
+
+    /** Fechas de estreno de toda la lista, calculadas una vez para todos los tramos de Estrenos. */
+    private class Dated(val item: Item, val first: Int, val latest: Int)
+    private var datedStamp = HashMap<Kind, String>()
+    private val dated = HashMap<Kind, List<Dated>>()
+    private val datedLock = Mutex()
+    private suspend fun datedAll(kind: Kind): List<Dated> = datedLock.withLock {
+        val st = baseStamp() + "|c" + Tmdb.catalogsVersion.intValue
+        dated[kind]?.takeIf { datedStamp[kind] == st } ?: visibleAll(kind)
+            .filter { !it.image.isNullOrBlank() }
+            .map { Dated(it, Tmdb.firstReleaseDate(it), Tmdb.releaseDate(it)) }
+            .also { dated[kind] = it; datedStamp[kind] = st }
+    }
+
+    private suspend fun compute(kind: Kind, catId: String): List<Item> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val src = Repo.source ?: return@withContext emptyList()
         when {
             catId == com.noirplus.tv.ui.ALL_ID -> visibleAll(kind)
@@ -76,7 +147,7 @@ object Library {
                 // Lo último estrenado primero (por fecha de estreno, no por cuándo lo añadió el proveedor)
                 visibleAll(kind).asSequence().map { Tmdb.prep(it) }
                     .filter { p -> c.match(p) != null && higher.none { it.match(p) != null } }
-                    .mapNotNull { p -> c.match(p)?.let { _ -> p to Tmdb.releaseDate(p.item) } }
+                    .map { p -> p to Tmdb.releaseDate(p.item) }
                     .distinctBy { it.first.key }
                     .sortedByDescending { it.second }
                     .map { it.first.item }.toList()
@@ -101,7 +172,7 @@ object Library {
                 }
                 // Mientras TMDB aún no sabe los géneros de lo que terminaste, mostramos lo que está
                 // en tendencia (sin lo ya visto) para que la fila no salga vacía; luego se afina por gustos.
-                if (weight.isEmpty()) return@withContext items(kind, TREND).filter { it.key !in seen }.take(40)
+                if (weight.isEmpty()) return@withContext compute(kind, TREND).filter { it.key !in seen }.take(40)
                 val cats = Tmdb.allCatalogs(kind).values
                 visibleAll(kind).asSequence()
                     .filter { it.key !in seen && !it.image.isNullOrBlank() }
@@ -123,36 +194,30 @@ object Library {
                 if (kind != Kind.LIVE && Tmdb.configured()) runCatching { Tmdb.allCatalogs(kind) }
                 val spec = catId.removePrefix(REL)
                 // Solo las que tienen carátula, para que Estrenos no salga con huecos
-                val base = visibleAll(kind).filter { !it.image.isNullOrBlank() }
+                val all = datedAll(kind)
                 when {
                     // Series nuevas: estrenadas de cero (temporada 1, capítulo 1) en los últimos N días,
                     // por la fecha de estreno de la propia serie (no por el último capítulo).
                     spec.startsWith("new") -> {
                         val from = ymdDaysAgo(spec.removePrefix("new").toIntOrNull() ?: 90)
-                        base.asSequence().map { it to Tmdb.firstReleaseDate(it) }
-                            .filter { it.second >= from && it.second % 10000 != 0 }
-                            .sortedByDescending { it.second }
-                            .map { it.first }.toList()
+                        val today = ymdDaysAgo(0)
+                        all.filter { it.first in from..today && it.first % 10000 != 0 }.sortedByDescending { it.first }.map { it.item }
                     }
-                    // Tramo por fecha de estreno real: "w<desde>-<hasta>" en días.
-                    // En series cuenta el último capítulo emitido (releaseDate ya hace ese máximo).
+                    // Tramo por fecha de estreno real: "w<desde>-<hasta>" en días, sin repetir el día del borde.
+                    // En series cuenta el último capítulo emitido.
                     spec.startsWith("w") -> {
                         val r = spec.removePrefix("w").split('-')
-                        val hi = ymdDaysAgo(r.getOrNull(0)?.toIntOrNull() ?: 0)
+                        val a = r.getOrNull(0)?.toIntOrNull() ?: 0
+                        val hi = ymdDaysAgo(if (a == 0) 0 else a + 1)
                         val lo = ymdDaysAgo(r.getOrNull(1)?.toIntOrNull() ?: 7)
-                        base.asSequence().map { it to Tmdb.releaseDate(it) }
-                            .filter { it.second in lo..hi }
-                            .sortedByDescending { it.second }
-                            .map { it.first }.toList()
+                        all.filter { it.latest in lo..hi }.sortedByDescending { it.latest }.map { it.item }
                     }
                     // Compatibilidad con ids antiguos por año ("2026", "<2023")
                     else -> {
-                        val pred: (Int) -> Boolean = if (spec.startsWith("<")) {
-                            val m = spec.drop(1).toIntOrNull() ?: 0; { it in 1..m }
-                        } else {
-                            val y = spec.toIntOrNull() ?: 0; { it == y }
-                        }
-                        Tmdb.byRelease(base.filter { pred(it.year?.toIntOrNull() ?: 0) })
+                        val old = spec.startsWith("<")
+                        val y = spec.removePrefix("<").toIntOrNull() ?: 0
+                        all.filter { val iy = it.item.year?.toIntOrNull() ?: 0; if (old) iy in 1..y else iy == y }
+                            .sortedByDescending { it.latest }.map { it.item }
                     }
                 }
             }

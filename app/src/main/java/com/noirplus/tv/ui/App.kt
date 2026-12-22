@@ -226,6 +226,22 @@ fun App() {
                     delay(5 * 60_000L)
                 }
             }
+            // «Continuar viendo» elegido en la pantalla de inicio de la tele (si no hay que elegir antes el perfil)
+            val pending = com.noirplus.tv.MainActivity.pendingPlay.value
+            LaunchedEffect(pending, ProfileGate.open.value) {
+                val key = pending ?: return@LaunchedEffect
+                if (ProfileGate.open.value || !Repo.prefs.hasAccount()) return@LaunchedEffect
+                com.noirplus.tv.MainActivity.pendingPlay.value = null
+                val p = Repo.prefs.progress(key) ?: return@LaunchedEffect
+                nav.reset(Screen.Main)
+                nav.push(Screen.Player(PlayRequest(url = p.url, title = p.title, key = p.key, image = p.image, isLive = false,
+                    startMs = p.position, parent = p.parent, askResume = false)))
+            }
+            if (Repo.prefs.hasAccount() && !ProfileGate.open.value) ProgramNotice(inPlayer = top is Screen.Player)
+            // Al salir del reproductor se pone al día la fila de la pantalla de inicio de la tele
+            LaunchedEffect(top is Screen.Player, Repo.prefs.watchNext, Repo.prefs.profileId) {
+                if (top !is Screen.Player) { delay(1500); com.noirplus.tv.data.WatchNext.sync(ctx) }
+            }
             if (top == Screen.Main) WhatsNewAfterUpdate()
             if (top == Screen.Main) NewEpisodeNotice()
             CrashNotice()
