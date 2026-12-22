@@ -30,6 +30,13 @@ object Library {
     private fun List<Item>.newest() =
         sortedWith(compareByDescending<Item> { it.added }.thenByDescending { it.year?.toIntOrNull() ?: 0 })
 
+    /** Fecha (aaaammdd) de hace n días, para los tramos de Estrenos. */
+    private fun ymdDaysAgo(n: Int): Int {
+        val c = java.util.Calendar.getInstance()
+        c.add(java.util.Calendar.DAY_OF_YEAR, -n)
+        return c.get(java.util.Calendar.YEAR) * 10000 + (c.get(java.util.Calendar.MONTH) + 1) * 100 + c.get(java.util.Calendar.DAY_OF_MONTH)
+    }
+
     private val sagaCache = java.util.concurrent.ConcurrentHashMap<String, List<Item>>()
     /** Otras películas de la misma saga/colección que están en TU lista, en orden de estreno (incluye la actual). Vacío si no hay. */
     suspend fun saga(item: Item, tmdbId: String?): List<Item> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -113,16 +120,41 @@ object Library {
                     .map { it.first.item }.toList()
             }
             catId.startsWith(REL) -> {
-                // Estrenos por año de estreno (no por cuándo lo subió el proveedor)
-                val spec = catId.removePrefix(REL)
-                val pred: (Int) -> Boolean = if (spec.startsWith("<")) {
-                    val m = spec.drop(1).toIntOrNull() ?: 0; { it in 1..m }
-                } else {
-                    val y = spec.toIntOrNull() ?: 0; { it == y }
-                }
                 if (kind != Kind.LIVE && Tmdb.configured()) runCatching { Tmdb.allCatalogs(kind) }
+                val spec = catId.removePrefix(REL)
                 // Solo las que tienen carátula, para que Estrenos no salga con huecos
-                Tmdb.byRelease(visibleAll(kind).filter { pred(it.year?.toIntOrNull() ?: 0) && !it.image.isNullOrBlank() })
+                val base = visibleAll(kind).filter { !it.image.isNullOrBlank() }
+                when {
+                    // Series nuevas: estrenadas de cero (temporada 1, capítulo 1) en los últimos N días,
+                    // por la fecha de estreno de la propia serie (no por el último capítulo).
+                    spec.startsWith("new") -> {
+                        val from = ymdDaysAgo(spec.removePrefix("new").toIntOrNull() ?: 90)
+                        base.asSequence().map { it to Tmdb.firstReleaseDate(it) }
+                            .filter { it.second >= from && it.second % 10000 != 0 }
+                            .sortedByDescending { it.second }
+                            .map { it.first }.toList()
+                    }
+                    // Tramo por fecha de estreno real: "w<desde>-<hasta>" en días.
+                    // En series cuenta el último capítulo emitido (releaseDate ya hace ese máximo).
+                    spec.startsWith("w") -> {
+                        val r = spec.removePrefix("w").split('-')
+                        val hi = ymdDaysAgo(r.getOrNull(0)?.toIntOrNull() ?: 0)
+                        val lo = ymdDaysAgo(r.getOrNull(1)?.toIntOrNull() ?: 7)
+                        base.asSequence().map { it to Tmdb.releaseDate(it) }
+                            .filter { it.second in lo..hi }
+                            .sortedByDescending { it.second }
+                            .map { it.first }.toList()
+                    }
+                    // Compatibilidad con ids antiguos por año ("2026", "<2023")
+                    else -> {
+                        val pred: (Int) -> Boolean = if (spec.startsWith("<")) {
+                            val m = spec.drop(1).toIntOrNull() ?: 0; { it in 1..m }
+                        } else {
+                            val y = spec.toIntOrNull() ?: 0; { it == y }
+                        }
+                        Tmdb.byRelease(base.filter { pred(it.year?.toIntOrNull() ?: 0) })
+                    }
+                }
             }
             catId.startsWith(NEW) -> {
                 // "__new:desde-hasta" en días (p. ej. 1-7 = de ayer a hace una semana)

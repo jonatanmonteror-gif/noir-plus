@@ -535,12 +535,14 @@ fun BrowseContent(kind: Kind) {
                     }
                 }
                 "rel" -> {
-                    // Estrenos por fecha de estreno (lo más reciente primero)
-                    val y = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-                    item(key = "r0") { CategoryRow(kind, Category(Library.REL + "$y", "Estrenos $y")) { hero = it } }
-                    item(key = "r1") { CategoryRow(kind, Category(Library.REL + "${y - 1}", "Estrenos ${y - 1}")) { hero = it } }
-                    item(key = "r2") { CategoryRow(kind, Category(Library.REL + "${y - 2}", "Estrenos ${y - 2}")) { hero = it } }
-                    item(key = "r3") { CategoryRow(kind, Category(Library.REL + "<${y - 3}", "Anteriores")) { hero = it } }
+                    // Estrenos por fecha de estreno real (lo más reciente primero).
+                    // En series, los tramos cuentan el último capítulo emitido.
+                    if (kind == Kind.SERIES) {
+                        item(key = "rnew") { CategoryRow(kind, Category(Library.REL + "new90", "Series nuevas")) { hero = it } }
+                    }
+                    item(key = "rw1") { CategoryRow(kind, Category(Library.REL + "w0-7", "Estrenos de esta semana")) { hero = it } }
+                    item(key = "rw2") { CategoryRow(kind, Category(Library.REL + "w7-30", "Este mes")) { hero = it } }
+                    item(key = "rw3") { CategoryRow(kind, Category(Library.REL + "w30-90", "Últimos 3 meses")) { hero = it } }
                 }
                 "new" -> {
                     // Lo último que ha subido tu proveedor, por fecha de subida (aunque sean títulos antiguos)
