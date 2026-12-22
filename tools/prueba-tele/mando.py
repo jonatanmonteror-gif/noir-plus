@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Mueve el mando en la tele simulada y comprueba qué tiene el foco."""
+import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
+OUT, NEW = sys.argv[1], sys.argv[2] == "nueva"
+PKG = "com.noirplus.tv"
+os.makedirs(OUT, exist_ok=True); fails = []; n = 0
+def adb(*a, t=60):
+    try: return subprocess.run(["adb", *a], capture_output=True, timeout=t).stdout
+    except subprocess.TimeoutExpired: return b""
+def sh(c, t=60): return adb("shell", c, t=t).decode(errors="replace")
+def key(k, w=0.7): sh(f"input keyevent {k}"); time.sleep(w)
+U, D, L, R, OK, BACK, HOME = 19, 20, 21, 22, 23, 4, 3
+def shot(name):
+    global n; n += 1
+    b = adb("exec-out", "screencap", "-p"); open(f"{OUT}/{n:02d}-{name}.png", "wb").write(b)
+def tree():
+    for _ in range(4):
+        s = sh("uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml; rm -f /sdcard/u.xml")
+        if "<hierarchy" in s:
+            try: return ET.fromstring(s[s.index("<?xml") if "<?xml" in s else s.index("<hierarchy"):])
+            except ET.ParseError: pass
+        time.sleep(0.5)
+    return None
+def texts(t): return [e.get("text") or e.get("content-desc") for e in t.iter("node") if e.get("text") or e.get("content-desc")] if t is not None else []
+def foc():
+    t = tree()
+    if t is None: return ("?", [])
+    best = None
+    for e in t.iter("node"):
+        if e.get("focused") == "true": best = e
+    if best is None: return (None, [])
+    y = [int(v) for v in re.findall(r"\d+", best.get("bounds"))]
+    return (y, texts(best))
+def log(m): print("PRUEBA", m, flush=True)
+def check(name, ok, info=""):
+    log(f"{'BIEN' if ok else 'MAL '} {name} {info}")
+    if not ok: fails.append(name)
+def start(): sh(f"am start -n {PKG}/.MainActivity")
+def alive(): return bool(sh(f"pidof {PKG}").strip())
+def playpos():
+    return None
+
+# 1. Arranque: cuánto tarda en salir la primera carátula y si se puede bajar mientras carga
+t0 = time.time(); start(); time.sleep(2.5)
+for i in range(4): key(D, 0.4)
+f = foc(); shot("arranque"); log(f"foco tras bajar nada mas abrir ({time.time()-t0:.0f}s): {f}")
+if NEW: check("se puede bajar mientras carga", f[0] not in (None, "?") and f[0][1] > 150, str(f))
+first = None
+while time.time()-t0 < 240:
+    tx = texts(tree())
+    if any(re.search(r"\d{1,5}", x or "") and ("4K" in x or "ES|" in x) for x in tx): first = time.time()-t0; break
+    time.sleep(1)
+log(f"primera fila lista a los {first and round(first)} s"); shot("inicio-cargado")
+check("cargan las filas", first is not None)
+time.sleep(4)
+ys = []
+for i in range(7): key(D, 1.2); ys.append(foc())
+shot("inicio-bajando"); log("recorrido hacia abajo: " + " | ".join(str(x) for x in ys))
+check("baja por las filas", len({str(x[1]) for x in ys}) >= 4 and all(x[0] not in (None, "?") for x in ys))
+if NEW:
+    key(BACK, 1.2); f = foc(); shot("atras-al-menu"); check("Atras sube al menu", f[0] not in (None, "?") and f[0][1] < 150, str(f))
+    key(BACK, 0.8); shot("atras-aviso"); check("Atras en Inicio no cierra a la primera", alive() and PKG in sh("dumpsys activity activities | grep -m1 -i resumedactivity"))
+    time.sleep(3)
+    key(D, 1); shot("cabecera-botones"); f = foc(); check("botones de la cabecera", any("Reproducir" in (x or "") for x in f[1]), str(f))
+    # Peliculas
+    key(BACK, 1)
+    for i in range(12):
+        f = foc()
+        if any("Pel" in (x or "") for x in f[1]): break
+        key(R, 1.0)
+    check("llega a Peliculas", any("Pel" in (x or "") for x in f[1]), str(f)); time.sleep(3)
+    key(D, 1); f = foc(); shot("peliculas-modos"); check("baja a Plataformas/Estrenos", any("Plataformas" in (x or "") for x in f[1]), str(f))
+    key(D, 1.5); f = foc(); shot("peliculas-netflix"); check("baja a Netflix", f[0] not in (None, "?") and f[0][1] > 300, str(f))
+    key(OK, 3); shot("ficha"); key(OK, 6); shot("video")
+    key(R, 0.5); shot("video-toque"); time.sleep(2)
+    sh("input keyevent --longpress 22"); time.sleep(1); shot("video-mantener"); time.sleep(3)
+    adb("logcat", "-c"); key(HOME, 4)
+    a = sh("dumpsys media.audio_flinger | grep -c 'Active.*yes'"); st = sh(f"dumpsys audio | grep -i 'state:started' | head -3")
+    check("Home para el video", "state:started" not in st, st.strip()[:160])
+    start(); time.sleep(3); shot("vuelta-de-home"); key(BACK, 1); key(BACK, 2); f = foc(); shot("vuelta-ficha"); log(f"vuelta: {f}")
+    key(BACK, 2); f = foc(); shot("vuelta-peliculas"); check("al volver el foco sigue en su sitio", f[0] not in (None, "?") and f[0][1] > 300, str(f))
+    # Estrenos
+    key(BACK, 1); key(D, 1); key(R, 1); key(OK, 6); key(D, 3); shot("peliculas-estrenos"); f = foc()
+    check("Estrenos", f[0] not in (None, "?") and f[0][1] > 300, str(f)); log("textos: " + " / ".join(x for x in texts(tree()) if x)[:500])
+    # Series: A continuacion -> Cancelar
+    key(BACK, 1)
+    for i in range(12):
+        f = foc()
+        if f[1] == ["Series"]: break
+        key(L, 1.0)
+    time.sleep(3); key(D, 1); key(D, 2); key(OK, 4); shot("ficha-serie"); key(OK, 20); shot("a-continuacion"); key(OK, 2); shot("a-continuacion-cancelado"); time.sleep(10); shot("sigue-mismo-capitulo")
+    time.sleep(22); shot("fin-capitulo"); key(L, 1); shot("ver-ahora"); key(OK, 4); shot("siguiente-capitulo")
+    key(BACK, 1); key(BACK, 2); shot("ficha-serie-vuelta")
+    for i in range(3): key(BACK, 1.2)
+    # Directo
+    start(); time.sleep(1)
+    for i in range(12):
+        f = foc()
+        if f[1] == ["Directo"]: break
+        key(L, 1.0)
+    time.sleep(3); shot("directo"); key(D, 1); key(D, 1); shot("directo-foco"); key(OK, 5); shot("canal")
+    key(12, 0.3); shot("marcando-5"); time.sleep(4); shot("canal-5")
+    for i in range(3): key(D, 0.15)
+    time.sleep(2); shot("zapping"); key(BACK, 2)
+    # Buscador
+    key(BACK, 1)
+    for i in range(14):
+        f = foc()
+        if any("Buscar" in (x or "") for x in f[1]): break
+        key(R, 0.9)
+    shot("buscar"); key(D, 1.5); key(OK, 1.5); sh("input text lobo"); time.sleep(6); key(BACK, 2); shot("buscar-resultados")
+    log("busqueda: " + " / ".join(x for x in texts(tree()) if x)[:400])
+crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace")
+check("sin cierres", PKG not in crash and alive(), crash[:1500])
+open(f"{OUT}/logcat.txt", "wb").write(adb("logcat", "-d", t=90)[-400000:])
+log(f"FIN fallos={fails}")
