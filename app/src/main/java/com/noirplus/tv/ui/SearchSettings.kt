@@ -92,12 +92,12 @@ fun SearchContent() {
         }
     }
 
-    fun remember() {
+    fun keepQuery() {
         val q = query.trim()
         if (q.length >= 2) prefs.recentSearches = listOf(q) + prefs.recentSearches.filter { !it.equals(q, true) }
     }
     fun open(item: Item) {
-        remember()
+        keepQuery()
         if (item.kind == Kind.LIVE) {
             val lives = results?.get(Kind.LIVE).orEmpty()
             nav.push(Screen.Player(PlayRequest(url = src.streamUrl(item), title = item.name, key = item.key, image = item.image,
@@ -129,7 +129,7 @@ fun SearchContent() {
                 modifier = if (d.compact) Modifier.weight(1f) else Modifier.width(520.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    remember()
+                    keepQuery()
                     keyboard?.hide()
                     focusManager.moveFocus(FocusDirection.Down)
                 }),
