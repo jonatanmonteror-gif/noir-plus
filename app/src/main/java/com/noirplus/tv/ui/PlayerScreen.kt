@@ -180,6 +180,16 @@ fun PlayerScreen(req: PlayRequest) {
     val viewRef = remember { arrayOfNulls<PlayerView>(1) }
     val panelFr = remember { FocusRequester() }
     val changes = prefs.changes.intValue
+    // Directo: número que se está marcando con el mando y aviso si ese canal no existe
+    var typed by remember { mutableStateOf("") }
+    var noChannel by remember { mutableStateOf<String?>(null) }
+    fun numberOf(i: Int): Int = req.channelNumbers.getOrNull(i) ?: (i + 1)
+    // Avance a toques: posición a la que se va a saltar (-1 = ninguna) y segundos acumulados
+    val tap = remember { longArrayOf(-1L, 0L) }
+    // «Saltar intro»: [inicio del salto, fin, última vez, 1 = ignorar el próximo salto]
+    val intro = remember { longArrayOf(0L, 0L, 0L, 0L) }
+    var introTick by remember { mutableIntStateOf(0) }
+    var showIntro by remember { mutableStateOf(false) }
 
     val exo = remember { buildPlayer(ctx, req.isLive) }
     val activity = remember { ctx.findActivity() }
@@ -333,6 +343,30 @@ fun PlayerScreen(req: PlayRequest) {
         }
     }
 
+    fun cancelNext() {
+        nextCountdown = -1
+        earlyNextCancelled = true
+        viewRef[0]?.requestFocus()
+    }
+
+    /** Un toque de flecha: 10 s. Si se pulsa seguido se van sumando y se salta una sola vez. */
+    fun tapSeek(dir: Int) {
+        val dur = exo.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val base = if (tap[0] >= 0) tap[0] else exo.currentPosition
+        tap[0] = (base + dir * 10_000L).coerceIn(0L, (dur - 1000).coerceAtLeast(0))
+        tap[1] += dir * 10L
+        seekLabel = (if (tap[1] < 0) "« " else "» ") + "${abs(tap[1])} s  ·  ${clock(tap[0])}"
+        seekTick++
+    }
+
+    fun skipIntro() {
+        val (a, b) = cur.parent?.let { prefs.introOf(it) } ?: return
+        val p = exo.currentPosition
+        intro[3] = 1L
+        exo.seekTo(if (p in a..b) b else p + (b - a))
+        showIntro = false
+    }
+
     fun handleKey(ev: KeyEvent): Boolean {
         val down = ev.action == KeyEvent.ACTION_DOWN
         // Preguntando «¿Seguir viendo?»: el mando va a los botones
@@ -363,11 +397,25 @@ fun PlayerScreen(req: PlayRequest) {
             if (down) openPanel("all")
             return true
         }
-        if (nextCountdown >= 0 && down && (ev.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || ev.keyCode == KeyEvent.KEYCODE_ENTER)) {
-            playNext()
-            return true
+        // «A continuación»: el mando elige entre Ver ahora y Cancelar; Atrás también cancela
+        if (nextCountdown >= 0 && nextRequest() != null) {
+            when (ev.keyCode) {
+                KeyEvent.KEYCODE_BACK -> { if (!down) cancelNext(); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> return false
+            }
         }
         if (cur.isLive) {
+            // Marcar el número del canal
+            val digit = when (ev.keyCode) {
+                in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> ev.keyCode - KeyEvent.KEYCODE_0
+                in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> ev.keyCode - KeyEvent.KEYCODE_NUMPAD_0
+                else -> -1
+            }
+            if (digit >= 0 && channels.size > 1) {
+                if (down && ev.repeatCount == 0 && typed.length < 4) { noChannel = null; typed += digit }
+                return true
+            }
             when (ev.keyCode) {
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
                     if (down && channels.size > 1) index = (index - 1 + channels.size) % channels.size
@@ -418,18 +466,39 @@ fun PlayerScreen(req: PlayRequest) {
             if (fwd) androidx.media3.ui.R.id.exo_ffwd_with_amount else androidx.media3.ui.R.id.exo_rew_with_amount
         ) ?: view.findViewById(if (fwd) androidx.media3.ui.R.id.exo_ffwd else androidx.media3.ui.R.id.exo_rew)
         if (dims.tv) {
-            // Izquierda/derecha (controles ocultos): empieza a retroceder/avanzar sin parar, 5 s cada segundo,
-            // con el foco en la rueda de 10. Cada OK sobre la rueda va más rápido (10, 20, 50, 100 s). Se para con la pausa.
-            if (!view.isControllerFullyVisible && (ev.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || ev.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-                if (down && ev.repeatCount == 0) {
-                    val fwd = ev.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-                    scanDir = if (fwd) 1 else -1
-                    scanIdx = 0
-                    view.showController()
-                    view.post { seekBtn(fwd)?.requestFocus() }
+            // Izquierda/derecha: un toque salta 10 s (se suman si pulsas seguido). Mantener pulsado avanza sin parar,
+            // cada vez más rápido, y se para al soltar. seek[2] = 1 mientras se está moviendo con las flechas.
+            val arrow = ev.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || ev.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+            if (arrow && (!view.isControllerFullyVisible || seek[2] == 1L)) {
+                val dir = if (ev.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                when {
+                    down && ev.repeatCount == 0 -> {
+                        scanDir = 0
+                        seek[1] = 0L
+                        view.showController()
+                        seek[2] = 1L
+                        view.post { view.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)?.requestFocus() }
+                        tapSeek(dir)
+                    }
+                    down && ev.repeatCount >= 3 && seek[1] == 0L -> {
+                        seek[1] = 1L
+                        seek[2] = 1L
+                        scanIdx = 0
+                        scanDir = dir
+                    }
+                    !down && seek[1] == 1L -> { seek[1] = 0L; scanDir = 0 }
                 }
                 return true
             }
+            if (seek[2] == 1L && down) {
+                // OK pausa o sigue; arriba y abajo pasan a los botones de los controles
+                if (ev.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || ev.keyCode == KeyEvent.KEYCODE_ENTER) {
+                    if (ev.repeatCount == 0) { if (exo.isPlaying) exo.pause() else exo.play() }
+                    return true
+                }
+                if (ev.keyCode == KeyEvent.KEYCODE_DPAD_UP || ev.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) seek[2] = 0L
+            }
+            if (seek[2] == 1L && (ev.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || ev.keyCode == KeyEvent.KEYCODE_ENTER)) return true
             if (view.isControllerFullyVisible && (ev.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || ev.keyCode == KeyEvent.KEYCODE_ENTER)) {
                 val f = view.findFocus()
                 val fwd = when {
@@ -464,7 +533,7 @@ fun PlayerScreen(req: PlayRequest) {
                 // OK del centro: pausa / reanuda sin abrir los controles
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (down && ev.repeatCount == 0) {
-                        if (exo.isPlaying) exo.pause() else exo.play()
+                        if (showIntro) skipIntro() else if (exo.isPlaying) exo.pause() else exo.play()
                     }
                     return true
                 }
@@ -500,7 +569,13 @@ fun PlayerScreen(req: PlayRequest) {
     // Cambio de canal (zapping)
     val lastIdxHolder = remember { intArrayOf(req.channelIndex) }
     LaunchedEffect(index) {
-        if (index != lastIdxHolder[0]) { prevIndex = lastIdxHolder[0]; lastIdxHolder[0] = index }
+        if (index != lastIdxHolder[0]) {
+            // Pasando canales rápido solo se abre el último: los de en medio no gastan conexión del proveedor
+            infoVisible = true
+            delay(400)
+            prevIndex = lastIdxHolder[0]
+            lastIdxHolder[0] = index
+        }
         if (cur.isLive && channel != null && src != null) {
             val u = src.streamUrl(channel)
             if (u.isNotEmpty() && u != url) {
@@ -511,7 +586,60 @@ fun PlayerScreen(req: PlayRequest) {
         }
     }
 
+    // Número marcado: al dejar de pulsar un momento, se va a ese canal
+    LaunchedEffect(typed) {
+        if (typed.isEmpty()) return@LaunchedEffect
+        delay(if (typed.length >= 4) 500 else 1500)
+        val n = typed.toIntOrNull() ?: 0
+        val i = channels.indices.firstOrNull { numberOf(it) == n }
+        if (i != null) { index = i; infoVisible = true } else noChannel = "No hay canal $n"
+        typed = ""
+    }
+    LaunchedEffect(noChannel) { if (noChannel != null) { delay(1800); noChannel = null } }
+
+    // Se aprende la intro de cada serie: si al principio de un capítulo saltas un trozo de 25 a 150 s, la próxima vez se ofrece
+    LaunchedEffect(introTick) {
+        if (introTick == 0) return@LaunchedEffect
+        delay(8000)
+        val a = intro[0]; val b = intro[1]
+        intro[2] = 0L
+        val par = cur.parent
+        if (par != null && a in 3_000L..300_000L && b - a in 25_000L..150_000L) prefs.setIntro(par, a, b)
+    }
+    LaunchedEffect(cur.key) {
+        showIntro = false
+        val par = cur.parent
+        if (cur.isLive || par == null) return@LaunchedEffect
+        while (true) {
+            delay(700)
+            val r = prefs.introOf(par)
+            val p = exo.currentPosition
+            showIntro = r != null && nextCountdown < 0 && p >= r.first - 5_000 && p < r.second - 8_000
+        }
+    }
+
+    // Al salir con Home, apagar la tele o bloquear el móvil: se guarda y se para. El directo suelta la conexión.
+    val life = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(life) {
+        var stopped = false
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                stopped = true
+                scanDir = 0
+                save()
+                if (cur.isLive) exo.stop() else exo.pause()
+            } else if (e == androidx.lifecycle.Lifecycle.Event.ON_START && stopped) {
+                stopped = false
+                if (cur.isLive) { exo.prepare(); exo.playWhenReady = true } else viewRef[0]?.showController()
+            }
+        }
+        life.lifecycle.addObserver(obs)
+        onDispose { life.lifecycle.removeObserver(obs) }
+    }
+
     LaunchedEffect(url) {
+        tap[0] = -1L; tap[1] = 0L
+        intro[2] = 0L
         error = null
         reconnecting = false
         cues = emptyList()
@@ -549,7 +677,11 @@ fun PlayerScreen(req: PlayRequest) {
     LaunchedEffect(scanDir, scanIdx) {
         // Al parar el avance (pausa, atrás o final) se quita el aviso de velocidad
         if (scanDir == 0) { seekLabel = null; return@LaunchedEffect }
+        var turns = 0
         while (scanDir != 0) {
+            // Manteniendo la flecha, cada 3 segundos va más rápido
+            if (seek[1] == 1L && turns >= 3 && scanIdx < SCAN_STEPS.size - 1) { scanIdx++; break }
+            turns++
             val stepS = SCAN_STEPS[scanIdx.coerceIn(0, SCAN_STEPS.size - 1)]
             seekLabel = (if (scanDir > 0) "» " else "« ") + "$stepS s"
             val dur = exo.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
@@ -563,11 +695,17 @@ fun PlayerScreen(req: PlayRequest) {
             viewRef[0]?.showController()
             delay(1000)
         }
-        seekLabel = null
+        if (scanDir == 0) seekLabel = null
     }
 
     LaunchedEffect(seekTick) {
-        if (seekTick > 0) { delay(1400); seekLabel = null }
+        if (seekTick == 0) return@LaunchedEffect
+        delay(350)
+        if (tap[0] >= 0) { exo.seekTo(tap[0]); viewRef[0]?.showController() }
+        tap[0] = -1L
+        delay(1000)
+        tap[1] = 0L
+        if (scanDir == 0) seekLabel = null
     }
 
     LaunchedEffect(formatToast) {
@@ -583,6 +721,13 @@ fun PlayerScreen(req: PlayRequest) {
             delay(900)
             gesture = 0
         }
+    }
+
+    // Con «A continuación» a la vista, los controles se quitan: al acabar el capítulo salían solos y le robaban el mando
+    LaunchedEffect(nextCountdown >= 0) {
+        val v = viewRef[0] ?: return@LaunchedEffect
+        v.controllerAutoShow = nextCountdown < 0
+        if (nextCountdown >= 0) { v.hideController(); delay(80); v.hideController() }
     }
 
     // Cuenta atrás del siguiente episodio
@@ -675,6 +820,16 @@ fun PlayerScreen(req: PlayRequest) {
                     }
                     else -> { reconnecting = false; error = playError(e) }
                 }
+            }
+
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason != Player.DISCONTINUITY_REASON_SEEK || cur.isLive || cur.parent == null) return
+                if (intro[3] == 1L) { intro[3] = 0L; return }
+                val now = System.currentTimeMillis()
+                if (now - intro[2] > 8000) intro[0] = oldPosition.positionMs
+                intro[1] = newPosition.positionMs
+                intro[2] = now
+                introTick++
             }
 
             // La pausa para el avance continuo
@@ -871,10 +1026,30 @@ fun PlayerScreen(req: PlayRequest) {
         seekLabel?.let { lbl ->
             Text(
                 lbl,
-                Modifier.align(Alignment.Center).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f))
+                // Por encima de los botones del centro, para no taparlos
+                Modifier.align(Alignment.Center).padding(bottom = 170.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f))
                     .padding(horizontal = 22.dp, vertical = 10.dp),
                 color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
             )
+        }
+
+        // Número de canal que se está marcando
+        (typed.ifEmpty { null } ?: noChannel)?.let { n ->
+            Text(n, Modifier.align(Alignment.TopEnd).padding(horizontal = edge, vertical = 30.dp).clip(RoundedCornerShape(12.dp))
+                .background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 22.dp, vertical = 10.dp),
+                color = Color.White, fontSize = if (typed.isEmpty()) 18.sp else 34.sp, fontWeight = FontWeight.Bold)
+        }
+
+        // Saltar intro
+        if (showIntro && !controlsVisible) {
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(horizontal = edge, vertical = 48.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Color.White).clickable { skipIntro() }.padding(horizontal = 20.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Saltar intro", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (dims.tv) Text("   OK", color = Color.Black.copy(alpha = 0.55f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
         }
 
         // Cabecera con título cuando se ven los controles
@@ -918,13 +1093,15 @@ fun PlayerScreen(req: PlayRequest) {
                 }
                 Column {
                     Text(
-                        if (channel != null) "${index + 1}   ${channel.name}" else req.title,
+                        if (channel != null) "${numberOf(index)}   ${channel.name}" else req.title,
                         color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    // Qué están dando ahora y después en este canal
+                    LiveNow(channel, req.channelNumbers.getOrNull(index))
                     if (dims.tv) {
                         Text(
-                            if (channels.size > 1) "▲ ▼  Cambiar de canal   ·   ◀  Lista de canales   ·   ▶  Último canal   ·   OK  Mostrar/ocultar   ·   Atrás  Salir" else "Atrás  Salir",
+                            if (channels.size > 1) "0-9  Número   ·   ▲ ▼  Cambiar de canal   ·   ◀  Lista de canales   ·   ▶  Último canal   ·   OK  Mostrar/ocultar   ·   Atrás  Salir" else "Atrás  Salir",
                             color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
                         )
                     }
@@ -988,7 +1165,7 @@ fun PlayerScreen(req: PlayRequest) {
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("${i + 1}", color = if (foc) Color.Black else Col.Sub, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            Text("${numberOf(i)}", color = if (foc) Color.Black else Col.Sub, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                                 modifier = Modifier.width(42.dp))
                             Box(Modifier.size(width = 46.dp, height = 30.dp), contentAlignment = Alignment.Center) {
                                 if (ch.image != null) AsyncImage(model = ch.image, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
@@ -1058,7 +1235,7 @@ fun PlayerScreen(req: PlayRequest) {
             if (n != null) {
                 // "Cancelar" queda seleccionado de entrada: un OK rápido descarta el aviso
                 val cancelFr = remember { FocusRequester() }
-                LaunchedEffect(Unit) { delay(120); runCatching { cancelFr.requestFocus() } }
+                LaunchedEffect(Unit) { repeat(3) { delay(150); runCatching { cancelFr.requestFocus() } } }
                 // La barra del botón "Ver ahora" se va llenando según corre la cuenta atrás (estilo Netflix)
                 val fill by androidx.compose.animation.core.animateFloatAsState(
                     if (nextTotal > 0) (1f - nextCountdown.toFloat() / nextTotal).coerceIn(0f, 1f) else 0f,
@@ -1096,7 +1273,7 @@ fun PlayerScreen(req: PlayRequest) {
                                 }
                             }
                             // Descartar: no vuelve hasta que el capítulo termine del todo
-                            Focusable(shape = RoundedCornerShape(9.dp), focusScale = 1.03f, focusRequester = cancelFr, onClick = { nextCountdown = -1; earlyNextCancelled = true }) { focused ->
+                            Focusable(shape = RoundedCornerShape(9.dp), focusScale = 1.03f, focusRequester = cancelFr, onClick = { cancelNext() }) { focused ->
                                 Box(
                                     Modifier.height(40.dp).width(if (dims.compact) 108.dp else 120.dp)
                                         .clip(RoundedCornerShape(9.dp))
@@ -1442,4 +1619,29 @@ private fun clock(ms: Long): String {
     val t = ms / 1000
     return if (t >= 3600) String.format("%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
     else String.format("%d:%02d", t / 60, t % 60)
+}
+
+/** Programa de ahora (con su barrita) y el siguiente, en la banda del directo. */
+@Composable
+private fun LiveNow(channel: com.noirplus.tv.data.Item?, dial: Int?) {
+    LaunchedEffect(Unit) { runCatching { com.noirplus.tv.data.Epg.ensure() } }
+    val v = com.noirplus.tv.data.Epg.version.intValue
+    val now = remember(channel?.key) { System.currentTimeMillis() }
+    val guide = remember(channel?.key, v) {
+        channel?.let { com.noirplus.tv.data.LiveIndex.current?.channelOf(it.key) }
+            ?.let { com.noirplus.tv.data.Epg.of(it, dial?.let { d -> com.noirplus.tv.data.MovistarDial.names(d) } ?: emptyList()) }
+    } ?: return
+    val prog = guide.at(now) ?: return
+    val fmt = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale("es", "ES")) }
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("${fmt.format(java.util.Date(prog.start))}  ${prog.title}", color = Color.White, fontSize = 16.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 520.dp))
+        Box(Modifier.padding(start = 14.dp).width(110.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.25f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(prog.progress(now)).background(Color.White))
+        }
+    }
+    guide.next(now)?.let {
+        Text("Después, ${fmt.format(java.util.Date(it.start))}  ${it.title}", color = Col.Sub, fontSize = 13.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+    }
 }

@@ -433,10 +433,15 @@ private fun SeriesDetail(item: Item) {
     val trailer = rememberTrailer(item) { sd?.details?.tmdbId }
     val seasons = sd?.seasons?.keys?.toList() ?: emptyList()
     var season by rememberSaveable { mutableIntStateOf(-1) }
-    LaunchedEffect(seasons) {
-        if (seasons.isNotEmpty() && season !in seasons) season = seasons.first()
-    }
     val last = remember(changes) { prefs.lastOf(item.key) }
+    // Se abre en la temporada por la que vas (y cambia sola si has pasado a la siguiente viendo capítulos)
+    var seenLast by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(seasons, last?.key) {
+        if (seasons.isEmpty()) return@LaunchedEffect
+        val cur = last?.key?.let { k -> sd?.seasons?.entries?.firstOrNull { e -> e.value.any { "EP:${it.id}" == k } }?.key }
+        if (cur != null && seenLast != last?.key) { season = cur; seenLast = last?.key.orEmpty() }
+        else if (season !in seasons) season = seasons.first()
+    }
     val fav = remember(changes) { prefs.isFavorite(item.key) }
     val progressMap = remember(changes) { prefs.history().associateBy { it.key } }
     val episodes = sd?.seasons?.get(season) ?: emptyList()
@@ -447,6 +452,13 @@ private fun SeriesDetail(item: Item) {
         if (!d.tv) return@LaunchedEffect
         delay(if (mem.restore) 700 else 150)
         if (!hasFocus) runCatching { playFr.requestFocus() }
+    }
+
+    // Los capítulos llegan un poco después: si el foco esperaba en «Mi lista», pasa a «Ver» o «Continuar»
+    LaunchedEffect(first != null) {
+        if (!d.tv || first == null || mem.restore) return@LaunchedEffect
+        delay(60)
+        if (!hasFocus || (mem.last == "s-fav" && !com.noirplus.tv.KeyClock.arrowRecently())) runCatching { playFr.requestFocus() }
     }
 
     val queue = remember(sd) { sd?.seasons?.values?.flatten() ?: emptyList() }
@@ -583,8 +595,14 @@ private fun SeriesDetail(item: Item) {
                             SeasonChip("Temporada $s", selected = s == season, memKey = "season/$s") { season = s }
                         }
                     }
+                    val epState = rememberLazyListState()
+                    // La fila empieza en el capítulo por el que vas
+                    LaunchedEffect(season, episodes.size) {
+                        val at = episodes.indexOfFirst { "EP:${it.id}" == last?.key }
+                        if (!mem.restore) runCatching { epState.scrollToItem(at.coerceAtLeast(0)) }
+                    }
                     LazyRow(
-                        state = rememberLazyListState(),
+                        state = epState,
                         contentPadding = PaddingValues(horizontal = d.edge + 8.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {

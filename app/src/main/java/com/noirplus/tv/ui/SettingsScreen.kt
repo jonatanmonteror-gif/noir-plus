@@ -320,6 +320,8 @@ fun SettingsContent() {
                         prefs.trailerApp = apps[it]
                     }
                 }
+                if (d.tv) ChoiceRow("«Continuar viendo» en el inicio de la tele", listOf("Sí", "No"), if (prefs.watchNext) 0 else 1, "wn",
+                    note = "Lo que tienes a medias sale también en la pantalla de inicio de Android TV, si tu tele lo admite.") { prefs.watchNext = it == 0 }
                 LinkRow("Borrar «Continuar viendo»", key = "set-clearh") { prefs.clearHistory() }
             }
             },

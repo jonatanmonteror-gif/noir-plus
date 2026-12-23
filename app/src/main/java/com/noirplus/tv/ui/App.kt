@@ -147,6 +147,7 @@ fun App() {
             LocalDensity provides density,
         ) {
             val top = nav.top
+            mem.screen = keyOf(top)
             // Permiso por aparato (se comprueba al abrir y al volver a la app)
             val gate = com.noirplus.tv.data.DeviceGate.state.value
             LaunchedEffect(Repo.resumeCount.intValue) { com.noirplus.tv.data.DeviceGate.check() }
@@ -220,11 +221,28 @@ fun App() {
             // Listas: al abrir o volver a la app se actualizan si tienen más de 30 minutos (se mira cada 5 min)
             val resumes = Repo.resumeCount.intValue
             LaunchedEffect(resumes) {
-                delay(5000)
+                // En la tele se espera un poco más: primero salen las filas con lo guardado y luego se actualizan las listas
+                delay(if (isTv) 40_000 else 5000)
                 while (true) {
                     runCatching { Repo.autoRefreshIfDue() }
                     delay(5 * 60_000L)
                 }
+            }
+            // «Continuar viendo» elegido en la pantalla de inicio de la tele (si no hay que elegir antes el perfil)
+            val pending = com.noirplus.tv.MainActivity.pendingPlay.value
+            LaunchedEffect(pending, ProfileGate.open.value) {
+                val key = pending ?: return@LaunchedEffect
+                if (ProfileGate.open.value || !Repo.prefs.hasAccount()) return@LaunchedEffect
+                com.noirplus.tv.MainActivity.pendingPlay.value = null
+                val p = Repo.prefs.progress(key) ?: return@LaunchedEffect
+                nav.reset(Screen.Main)
+                nav.push(Screen.Player(PlayRequest(url = p.url, title = p.title, key = p.key, image = p.image, isLive = false,
+                    startMs = p.position, parent = p.parent, askResume = false)))
+            }
+            if (Repo.prefs.hasAccount() && !ProfileGate.open.value) ProgramNotice(inPlayer = top is Screen.Player)
+            // Al salir del reproductor se pone al día la fila de la pantalla de inicio de la tele
+            LaunchedEffect(top is Screen.Player, Repo.prefs.watchNext, Repo.prefs.profileId) {
+                if (top !is Screen.Player) { delay(1500); com.noirplus.tv.data.WatchNext.sync(ctx) }
             }
             if (top == Screen.Main) WhatsNewAfterUpdate()
             if (top == Screen.Main) NewEpisodeNotice()

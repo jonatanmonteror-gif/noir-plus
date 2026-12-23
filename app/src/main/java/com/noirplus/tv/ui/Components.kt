@@ -122,7 +122,12 @@ private val focusSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
 
 /** Recuerda qué tarjeta tenía el foco para devolverlo al volver atrás. */
 class FocusMemory {
-    var last: String? = null
+    /** Pantalla que se está viendo: cada una recuerda lo suyo (si no, el botón de la ficha borraba la carátula de la lista). */
+    var screen: String = ""
+    private val byScreen = HashMap<String, String?>()
+    var last: String?
+        get() = byScreen[screen]
+        set(v) { byScreen[screen] = v }
     var restore: Boolean = false
 }
 
@@ -393,14 +398,22 @@ fun Message(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun RowPlaceholder() {
+fun RowPlaceholder(focusKey: String? = null) {
     val d = LocalDims.current
+    // Mientras carga, en la tele la primera caja admite el foco: así se puede bajar sin esperar a que esté lista
+    val focusable = d.tv && focusKey != null
     Row(
         Modifier.fillMaxWidth().padding(horizontal = d.edge, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(d.gap),
     ) {
-        repeat(8) {
-            Box(Modifier.width(d.poster).aspectRatio(2f / 3f).clip(CardShape).background(Col.Surface))
+        repeat(8) { i ->
+            if (i == 0 && focusable) Focusable(Modifier.width(d.poster).aspectRatio(2f / 3f), key = focusKey, onClick = {}) { focused ->
+                Box(Modifier.fillMaxSize().background(if (focused) Col.Surface2 else Col.Surface), contentAlignment = Alignment.Center) {
+                    // Texto fijo y no una ruedita: animarla gastaba justo el procesador que hace falta para cargar la fila
+                    if (focused) Text("Cargando…", color = Col.Sub, fontSize = 12.sp)
+                }
+            }
+            else Box(Modifier.width(d.poster).aspectRatio(2f / 3f).clip(CardShape).background(Col.Surface))
         }
     }
 }
@@ -447,6 +460,7 @@ fun PosterCard(
     memKey: String,
     width: Dp = LocalDims.current.poster,
     fill: Boolean = false,
+    focusRequester: FocusRequester? = null,
     onFocus: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -457,7 +471,7 @@ fun PosterCard(
     val mine = remember(changes, item.key) { if (rateable) prefs.rating(item.key)?.stars else null }
     Column(if (fill) Modifier.fillMaxWidth() else Modifier.width(width)) {
         Focusable(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f), key = memKey, onFocus = onFocus,
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f), key = memKey, focusRequester = focusRequester, onFocus = onFocus,
             onLongClick = { menu(item.menuTarget()) },
             onClick = onClick,
         ) { focused ->
@@ -544,15 +558,16 @@ fun WideCard(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun PosterRow(rowId: String, items: List<Item>, onFocus: (Item) -> Unit, more: Int = 0, onSeeAll: (() -> Unit)? = null, onClick: (Item) -> Unit) {
+fun PosterRow(rowId: String, items: List<Item>, onFocus: (Item) -> Unit, more: Int = 0, onSeeAll: (() -> Unit)? = null,
+              firstFocus: FocusRequester? = null, onClick: (Item) -> Unit) {
     val d = LocalDims.current
     TvHorizontalScroll {
     LazyRow(
         contentPadding = PaddingValues(horizontal = d.edge, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(d.gap),
     ) {
-        itemsIndexed(items, key = { i, item -> "$i:${item.key}" }) { _, item ->
-            PosterCard(item, memKey = "$rowId/${item.key}", onFocus = { onFocus(item) }, onClick = { onClick(item) })
+        itemsIndexed(items, key = { i, item -> "$i:${item.key}" }) { i, item ->
+            PosterCard(item, memKey = "$rowId/${item.key}", focusRequester = if (i == 0) firstFocus else null, onFocus = { onFocus(item) }, onClick = { onClick(item) })
         }
         if (onSeeAll != null && more > 0) item(key = "more") { SeeAllCard(rowId, more, onSeeAll) }
     }
@@ -591,8 +606,21 @@ fun CategoryRow(
     val genreV = if (cat.id.startsWith(com.noirplus.tv.data.Library.GENRE)) com.noirplus.tv.data.Tmdb.genreVersion.intValue else 0
     // «Recomendados» se recalcula cuando cambian tus gustos (Mi lista, valoraciones, terminado…)
     val recoV = if (cat.id == com.noirplus.tv.data.Library.RECO) Repo.prefs.changes.intValue else 0
-    val items by produceState<List<Item>?>(null, kind, cat.id, Repo.dataVersion.intValue, genreV, recoV) {
-        value = runCatching { com.noirplus.tv.data.Library.items(kind, cat.id) }.getOrDefault(emptyList())
+    val rowId = "${kind.name}-${cat.id}"
+    val loadingKey = "$rowId/loading"
+    val mem = LocalFocusMemory.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val firstFr = remember { FocusRequester() }
+    // Si la fila ya se calculó antes, sale al momento (al volver de una ficha no se vuelve a esperar)
+    val items by produceState(com.noirplus.tv.data.Library.peek(kind, cat.id), kind, cat.id, Repo.dataVersion.intValue, genreV, recoV) {
+        val r = try { com.noirplus.tv.data.Library.items(kind, cat.id) }
+            catch (c: kotlinx.coroutines.CancellationException) { throw c }
+            catch (t: Throwable) { com.noirplus.tv.data.ErrorLog.note("Fila de Inicio o de plataforma", t); value ?: emptyList() }
+        // La fila va a desaparecer por vacía y el foco está en ella: antes se pasa a la de al lado
+        if (d.tv && r.isEmpty() && mem.last == loadingKey) {
+            if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)
+        }
+        value = r
     }
     val limit = Repo.prefs.rowLimit
     val all = items
@@ -601,8 +629,14 @@ fun CategoryRow(
         if (cat.id.startsWith(com.noirplus.tv.data.Library.PLAT)) value = com.noirplus.tv.data.Tmdb.logo(cat.id.removePrefix(com.noirplus.tv.data.Library.PLAT))
     }
     LaunchedEffect(list) {
-        val first = list?.firstOrNull()
-        if (first != null) onLoaded?.invoke(first)
+        val first = list?.firstOrNull() ?: return@LaunchedEffect
+        onLoaded?.invoke(first)
+        // El foco estaba esperando en esta fila: pasa a la primera carátula
+        if (d.tv && mem.last == loadingKey) repeat(40) {
+            runCatching { firstFr.requestFocus() }
+            if (mem.last != loadingKey) return@LaunchedEffect
+            androidx.compose.runtime.withFrameNanos { }
+        }
     }
     // «Recomendados»: no reservar hueco mientras carga ni si queda vacía, para que no dé saltos en Inicio
     if (cat.id == com.noirplus.tv.data.Library.RECO && list.isNullOrEmpty()) return
@@ -619,9 +653,9 @@ fun CategoryRow(
             onSeeAll = if (!d.tv && !list.isNullOrEmpty()) ({ nav.push(Screen.Category(kind, cat)) }) else null,
         )
         Crossfade(targetState = list, animationSpec = tween(if (d.tv) 0 else 350), label = "row") { l ->
-            if (l == null) RowPlaceholder()
-            else PosterRow("${kind.name}-${cat.id}", l, onFocus, more = (all?.size ?: 0) - l.size,
-                onSeeAll = { nav.push(Screen.Category(kind, cat)) }) { nav.push(Screen.Detail(it)) }
+            if (l == null) RowPlaceholder(loadingKey)
+            else PosterRow(rowId, l, onFocus, more = (all?.size ?: 0) - l.size,
+                onSeeAll = { nav.push(Screen.Category(kind, cat)) }, firstFocus = firstFr) { nav.push(Screen.Detail(it)) }
         }
     }
 }
@@ -656,7 +690,7 @@ const val ALL_ID = "__all"
  * TV/tablet: imagen a la derecha con degradado lateral. Móvil: imagen a lo ancho con el texto encima.
  */
 @Composable
-fun HeroArea(item0: Item?, emptyTitle: String, emptySubtitle: String) {
+fun HeroArea(item0: Item?, emptyTitle: String, emptySubtitle: String, actions: (@Composable (Item) -> Unit)? = null) {
     val d = LocalDims.current
     // En la tele la cabecera espera a que te detengas un instante en una carátula:
     // así, al recorrer una fila, no se recarga en cada paso (más fluido y sin tirones).
@@ -681,7 +715,7 @@ fun HeroArea(item0: Item?, emptyTitle: String, emptySubtitle: String) {
     val clickable = !d.tv && item != null && item.kind != Kind.LIVE
 
     Box(
-        Modifier.fillMaxWidth().height(d.heroH)
+        Modifier.fillMaxWidth().height(if (actions != null) d.heroH + 46.dp else d.heroH)
             .then(if (clickable) Modifier.clickable { item?.let { nav.push(Screen.Detail(it)) } } else Modifier)
     ) {
         Crossfade(
@@ -749,12 +783,14 @@ fun HeroArea(item0: Item?, emptyTitle: String, emptySubtitle: String) {
                     }
                     val plot = details?.plot ?: it0.plot
                     if (plot != null) {
-                        Text(plot, color = Col.Text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = if (d.compact) 2 else 3,
+                        Text(plot, color = Col.Text.copy(alpha = 0.85f), fontSize = 13.sp, maxLines = if (d.compact || actions != null) 2 else 3,
                             lineHeight = 18.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
         }
+        // Fuera de la animación del texto: así el botón no pierde el foco al cambiar de título
+        if (actions != null && item != null) Box(Modifier.align(Alignment.BottomStart).padding(start = d.edge, bottom = 8.dp)) { actions(item) }
     }
 }
 

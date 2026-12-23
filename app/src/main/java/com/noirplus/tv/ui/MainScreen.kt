@@ -54,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -71,6 +73,7 @@ import com.noirplus.tv.data.Kind
 import com.noirplus.tv.data.PlayRequest
 import com.noirplus.tv.data.Repo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class Tab(val label: String) {
     HOME("Inicio"), MYLIST("Mi lista"), SEARCH("Buscar"), LIVE("Directo"), GUIDE("Programación"), MOVIES("Películas"), SERIES("Series"), UPCOMING("Próximos"),
@@ -110,9 +113,27 @@ private fun BigScreenMain() {
         if (!hasFocus) runCatching { requesters.getValue(tab).requestFocus() }
     }
 
+    // Atrás en la tele: del contenido al menú de arriba, del menú a Inicio, y en Inicio pide confirmar para salir
+    var menuFocus by remember { mutableStateOf(false) }
+    var exitArmed by remember { mutableStateOf(false) }
+    val backCtx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(exitArmed) { if (exitArmed) { delay(2500); exitArmed = false } }
+    androidx.activity.compose.BackHandler(enabled = d.tv && !exitArmed && !ProfileGate.open.value) {
+        when {
+            // Al subir al menú, la lista vuelve al principio: al bajar otra vez se empieza por arriba
+            !menuFocus -> { runCatching { requesters.getValue(tab).requestFocus() }; TvTabs.toTop.intValue++ }
+            tab != Tab.HOME -> { tab = Tab.HOME; runCatching { requesters.getValue(Tab.HOME).requestFocus() } }
+            else -> {
+                exitArmed = true
+                android.widget.Toast.makeText(backCtx, "Pulsa Atrás otra vez para salir", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
         Row(
-            Modifier.fillMaxWidth().padding(start = d.edge, end = d.edge, top = 16.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().onFocusChanged { menuFocus = it.hasFocus }
+                .padding(start = d.edge, end = d.edge, top = 16.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
@@ -182,11 +203,14 @@ private fun TabItem(label: String, selected: Boolean, requester: FocusRequester,
         onFocus = onFocused,
         onClick = onClick,
     ) { focused ->
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Con el foco: pastilla blanca. En la que estás (sin foco): texto blanco con la franja debajo.
+        Column(Modifier.background(if (focused) Color.White else Color.Transparent).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 label,
                 color = when {
-                    focused || selected -> Col.Text
+                    focused -> Color.Black
+                    selected -> Col.Text
                     else -> Col.Sub
                 },
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -194,8 +218,8 @@ private fun TabItem(label: String, selected: Boolean, requester: FocusRequester,
             )
             Spacer(Modifier.height(6.dp))
             Box(
-                Modifier.width(if (selected || focused) 22.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(50))
-                    .background(if (focused) Color.White else Color.White.copy(alpha = 0.75f))
+                Modifier.width(if (selected) 22.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(50))
+                    .background(if (focused) Color.Black else Color.White.copy(alpha = 0.75f))
             )
         }
     }
@@ -205,11 +229,12 @@ private fun TabItem(label: String, selected: Boolean, requester: FocusRequester,
 @Composable
 private fun TabIcon(icon: ImageVector, desc: String, selected: Boolean, requester: FocusRequester, onClick: () -> Unit, onFocused: () -> Unit) {
     Focusable(key = "tabi:$desc", focusRequester = requester, shape = RoundedCornerShape(8.dp), focusScale = 1f, onFocus = onFocused, onClick = onClick) { focused ->
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, desc, tint = if (focused || selected) Col.Text else Col.Sub, modifier = Modifier.size(24.dp))
+        Column(Modifier.background(if (focused) Color.White else Color.Transparent).padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, desc, tint = if (focused) Color.Black else if (selected) Col.Text else Col.Sub, modifier = Modifier.size(24.dp))
             Spacer(Modifier.height(6.dp))
-            Box(Modifier.width(if (selected || focused) 22.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(50))
-                .background(if (focused) Color.White else Color.White.copy(alpha = 0.75f)))
+            Box(Modifier.width(if (selected) 22.dp else 0.dp).height(3.dp).clip(RoundedCornerShape(50))
+                .background(if (focused) Color.Black else Color.White.copy(alpha = 0.75f)))
         }
     }
 }
@@ -218,6 +243,8 @@ private fun TabIcon(icon: ImageVector, desc: String, selected: Boolean, requeste
 internal object TvTabs {
     val tab = androidx.compose.runtime.mutableStateOf(Tab.HOME)
     val shown = androidx.compose.runtime.mutableStateOf(Tab.HOME)
+    /** Sube cada vez que hay que llevar la lista de la pestaña al principio. */
+    val toTop = androidx.compose.runtime.mutableIntStateOf(0)
 }
 
 // ───────────────────────────── Móvil ─────────────────────────────
@@ -431,9 +458,11 @@ fun HomeContent() {
         (m.zip(sr).flatMap { listOf(it.first, it.second) } + m.drop(sr.size) + sr.drop(m.size)).take(10)
     }
 
+    var heroFocus by remember { mutableStateOf(false) }
     HeroList({
         if (d.compact) FeaturedPager(featured)
-        else HeroArea(hero ?: cycling(featured), "Bienvenido", "Películas, series y canales en directo de tu lista")
+        else HeroArea(hero ?: cycling(featured, paused = heroFocus), "Bienvenido", "Películas, series y canales en directo de tu lista",
+            actions = if (d.tv) ({ it0 -> HeroActions(it0, Modifier.onFocusChanged { s -> heroFocus = s.hasFocus }) }) else null)
     }) {
         if (history.isNotEmpty()) {
             item(key = "history") { ContinueRow(history, "home-h") { hero = it } }
@@ -467,12 +496,69 @@ suspend fun recentOf(kind: Kind, n: Int): List<Item> {
     }
 }
 
+/** Botones de la cabecera de Inicio en la tele: actúan sobre el título que se está viendo arriba. */
+@Composable
+private fun HeroActions(item: Item, modifier: Modifier = Modifier) {
+    val prefs = Repo.prefs
+    val nav = LocalNav.current
+    val changes = prefs.changes.intValue
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    // En «Continuar viendo» la cabecera lleva la clave de lo que se dejó a medias, no una ficha
+    val resume = remember(changes, item.key) { if (item.kind == Kind.LIVE) prefs.progress(item.id) else null }
+    val fav = remember(changes, item.key) { prefs.isFavorite(item.key) }
+    fun play() {
+        if (busy) return
+        val src = Repo.source ?: return
+        if (resume != null) {
+            nav.push(Screen.Player(PlayRequest(url = resume.url, title = resume.title, key = resume.key, image = resume.image,
+                isLive = false, startMs = resume.position, parent = resume.parent)))
+            return
+        }
+        if (item.kind == Kind.MOVIE) {
+            nav.push(Screen.Player(PlayRequest(url = src.streamUrl(item), title = item.name, key = item.key, image = item.image,
+                isLive = false, startMs = prefs.progress(item.key)?.position ?: 0L)))
+            return
+        }
+        if (item.kind != Kind.SERIES) return
+        busy = true
+        scope.launch {
+            // Series: el capítulo por el que vas o, si no has empezado, el primero
+            val eps = runCatching { src.seriesDetails(item) }.getOrNull()?.seasons?.values?.flatten().orEmpty()
+            val last = prefs.lastOf(item.key)
+            val idx = eps.indexOfFirst { "EP:${it.id}" == last?.key }.coerceAtLeast(0)
+            val ep = eps.getOrNull(idx)
+            busy = false
+            if (ep == null) nav.push(Screen.Detail(item))
+            else nav.push(Screen.Player(PlayRequest(url = src.episodeUrl(ep), title = "${item.name} · T${ep.season} E${ep.number}",
+                key = "EP:${ep.id}", image = ep.image ?: item.image, isLive = false,
+                startMs = if (last?.key == "EP:${ep.id}") last.position else 0L,
+                parent = item.key, episodes = eps, episodeIndex = idx, seriesName = item.name)))
+        }
+    }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HeroButton(if (busy) "Abriendo…" else if (resume != null) "▶  Continuar" else "▶  Reproducir", "hero-play") { play() }
+        if (item.kind != Kind.LIVE) HeroButton(if (fav) "✓  En mi lista" else "+  Mi lista", "hero-fav") { prefs.toggleFavorite(item) }
+    }
+}
+
+@Composable
+private fun HeroButton(label: String, key: String, onClick: () -> Unit) {
+    Focusable(Modifier.height(32.dp), key = key, shape = RoundedCornerShape(50), focusScale = 1.03f, onClick = onClick) { f ->
+        Box(Modifier.fillMaxHeight().background(if (f) Color.White else Color.White.copy(alpha = 0.16f)).padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center) {
+            Text(label, color = if (f) Color.Black else Col.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
 /** TV: mientras no se elige nada, la cabecera va pasando sola por los destacados. */
 @Composable
-private fun cycling(items: List<Item>): Item? {
+private fun cycling(items: List<Item>, paused: Boolean = false): Item? {
     var i by remember(items) { mutableStateOf(0) }
-    LaunchedEffect(items) {
-        if (items.size < 2) return@LaunchedEffect
+    // Con el foco en «Reproducir» no se cambia de título: se pondría otro justo al pulsar
+    LaunchedEffect(items, paused) {
+        if (items.size < 2 || paused) return@LaunchedEffect
         while (true) {
             delay(7000)
             i = (i + 1) % items.size
@@ -654,27 +740,35 @@ private fun MyContentContent() {
 }
 
 /** Selector de vista de Películas/Series: por plataforma, por género o por carpetas del proveedor. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun BrowseModes(kind: Kind, mode: String, onChange: (String) -> Unit) {
     val d = LocalDims.current
     val nav = LocalNav.current
+    // Al llegar desde arriba o desde abajo, el foco va a la opción elegida (antes caía en la que quedara más cerca)
+    val selFr = remember { FocusRequester() }
     val opts = listOf("plat" to "Plataformas", "rel" to "Estrenos", "new" to "Recién subido", "genre" to "Géneros")
     Row(
-        Modifier.fillMaxWidth().padding(start = d.edge, end = d.edge, top = 6.dp),
+        Modifier.fillMaxWidth().then(if (d.tv) Modifier.focusProperties { enter = { selFr } }.focusGroup() else Modifier)
+            .padding(start = d.edge, end = d.edge, top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         opts.forEach { (k, label) ->
             val sel = k == mode
-            Focusable(Modifier.height(34.dp), key = "mode-$k", shape = RoundedCornerShape(50), focusScale = 1.06f,
+            Focusable(Modifier.height(34.dp), key = "mode-$k", shape = RoundedCornerShape(50), focusScale = 1.06f, focusRequester = if (sel) selFr else null,
                 onClick = { onChange(k) }) { focused ->
                 Box(
                     Modifier.fillMaxHeight()
-                        .background(if (sel || focused) Color.White else Color.White.copy(alpha = 0.10f))
+                        .background(when {
+                            focused || (sel && !d.tv) -> Color.White
+                            sel -> Color.White.copy(alpha = 0.34f)
+                            else -> Color.White.copy(alpha = 0.10f)
+                        })
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, color = if (sel || focused) Color.Black else Col.Text, fontSize = 13.sp,
+                    Text(label, color = if (focused || (sel && !d.tv)) Color.Black else Col.Text, fontSize = 13.sp,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }
@@ -715,6 +809,11 @@ fun Greeting(modifier: Modifier = Modifier) {
 private fun HeroList(hero: @Composable () -> Unit, content: LazyListScope.() -> Unit) {
     val d = LocalDims.current
     val state = rememberLazyListState()
+    val top = TvTabs.toTop.intValue
+    val seenTop = remember { intArrayOf(top) }
+    LaunchedEffect(top) {
+        if (d.tv && top != seenTop[0]) { seenTop[0] = top; delay(30); runCatching { state.scrollToItem(0) } }
+    }
     if (d.compact) {
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = d.bottomPad)) {
             item(key = "hero") { hero() }

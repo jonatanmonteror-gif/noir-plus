@@ -78,3 +78,20 @@ Novedades de la próxima versión de Android (tele y móvil). Una línea por pun
 - Fichas de película: si la peli pertenece a una saga (p. ej. Cars), al final de la ficha aparecen el resto de pelis de la saga que tienes en tu lista, sin título, para ir de una a otra.
 - Reproductor: la velocidad va en pasos de 0,05 (1,05 · 1,10 · 1,15 · 1,20 · 1,25 …), de 0,50× a 2,00×. Ahora también disponible en la tele (Opciones del reproductor).
 - Velocidad en la tele: nuevo ajuste (Ajustes → Reproductor) que permite acelerar/ralentizar también en la tele aunque la peli lleve audio Dolby. Al activarlo, el audio se oye en estéreo.
+
+- Tele: mientras una fila se está cargando ya se puede bajar con el mando (antes el foco se quedaba arriba). Además las filas cargan antes, y al volver de una ficha salen al momento.
+- Películas y Series: «Estrenos» va por fechas (esta semana, este mes y últimos 3 meses) en vez de por años, y en Series hay una fila de «Series nuevas».
+- Tele: el foco se ve mucho mejor. El blanco es siempre donde estás; lo que está elegido va en gris.
+- Tele: Atrás sube al menú, luego va a Inicio y ahí pide pulsar otra vez para salir. Al volver de una ficha sigues en la misma carátula.
+- Tele: en la cabecera de Inicio, botones «Reproducir» y «Mi lista» del título que estás viendo.
+- Series: la ficha se abre en la temporada y el capítulo por donde vas.
+- Tele, reproductor: un toque a izquierda o derecha salta 10 s (se suman si pulsas seguido); manteniendo pulsado avanza sin parar y se para al soltar.
+- Reproductor: «Cancelar» en «A continuación» ya cancela, y con las flechas se elige entre «Ver ahora» y «Cancelar».
+- Reproductor: al salir con Home se guarda por dónde ibas y se para el vídeo.
+- Reproductor: «Saltar intro». La primera vez que saltas la intro de una serie, la app la aprende y te la ofrece en los demás capítulos.
+- Directo: marca el número del canal con el mando, y al cambiar de canal se ve qué echan ahora y después.
+- Directo: al pasar canales rápido solo se abre el último.
+- Buscador: resultados por Películas, Series y Canales, búsquedas recientes y botón de voz.
+- Programación: OK en un programa que aún no ha empezado pone un aviso para cuando empiece (con la app abierta).
+- Tele: lo que tienes a medias sale también en «Continuar viendo» de la pantalla de inicio de la tele, si tu tele lo admite. Se quita en Ajustes → Reproducción.
+- Las listas se actualizan sin vaciar la pantalla, y nunca mientras estás viendo algo.

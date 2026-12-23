@@ -181,7 +181,8 @@ fun LiveContent() {
         nav.push(
             Screen.Player(
                 PlayRequest(url = src.streamUrl(ch), title = ch.name, key = ch.key, image = ch.image,
-                    isLive = true, channels = list, channelIndex = i)
+                    isLive = true, channels = list, channelIndex = i,
+                    channelNumbers = if (selected == MPLUS && !searching) channels.mapIndexed { n, c -> dialOf[c.key] ?: (n + 1) } else emptyList())
             )
         )
     }
@@ -463,13 +464,16 @@ private fun LiveIndex.Channel.qualityLabel(): String = when {
 @Composable
 internal fun CategoryChip(name: String, selected: Boolean, modifier: Modifier = Modifier,
                           focusRequester: FocusRequester? = null, onClick: () -> Unit) {
+    val tv = LocalDims.current.tv
     Focusable(modifier, shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = focusRequester, onClick = onClick) { focused ->
+        // En la tele el blanco es solo para el foco; la elegida va en gris claro (si no, no se sabía dónde estabas)
+        val white = focused || (selected && !tv)
         Text(
             name,
             Modifier
-                .background(if (selected || focused) Color.White else Col.Surface2)
+                .background(if (white) Color.White else if (selected) Color.White.copy(alpha = 0.34f) else Col.Surface2)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
-            color = if (selected || focused) Color.Black else Col.Text,
+            color = if (white) Color.Black else Col.Text,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,

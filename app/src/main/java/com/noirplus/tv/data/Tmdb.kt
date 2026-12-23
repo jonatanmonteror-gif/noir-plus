@@ -130,9 +130,61 @@ object Tmdb {
     class Prep(val item: Item, val key: String, val year: Int?, val tmdb: String?)
 
     private val preps = ConcurrentHashMap<String, Prep>()
-    fun prep(item: Item): Prep = preps.getOrPut(item.key + "|" + item.name) {
+    fun prep(item: Item): Prep {
+        val k = item.key + "|" + item.name
+        preps[k]?.let { p ->
+            if (p.item === item) return p
+            // La lista se ha actualizado: el título ya está limpio, pero la ficha tiene que ser la nueva
+            if (p.item.year == item.year && p.item.tmdb == item.tmdb) return Prep(item, p.key, p.year, p.tmdb).also { preps[k] = it }
+        }
         val (q, y) = clean(item.name)
-        Prep(item, titleKey(q), (item.year ?: y)?.take(4)?.toIntOrNull(), item.tmdb?.takeIf { it.isNotBlank() && it != "0" })
+        return Prep(item, titleKey(q), (item.year ?: y)?.take(4)?.toIntOrNull(), item.tmdb?.takeIf { it.isNotBlank() && it != "0" })
+            .also { preps[k] = it; prepNew.incrementAndGet() }
+    }
+
+    // Títulos ya limpios, guardados en el aparato: limpiar decenas de miles en cada arranque retrasaba la primera fila
+    private val prepNew = AtomicInteger(0)
+    private val prepRead = java.util.Collections.synchronizedSet(HashSet<Kind>())
+    private fun prepFile(kind: Kind): File? = file?.parentFile?.let { File(it, "titulos1-${kind.name}.tsv") }
+
+    /** Carga los títulos limpios de la última vez (solo se usan si el nombre no ha cambiado). */
+    fun loadPreps(kind: Kind, list: List<Item>) {
+        if (kind == Kind.LIVE || !prepRead.add(kind)) return
+        val f = prepFile(kind)?.takeIf { it.exists() } ?: return
+        runCatching {
+            val saved = HashMap<String, Pair<String, Int>>(list.size * 2)
+            f.useLines { lines ->
+                for (l in lines) { val p = l.split('\t'); if (p.size == 3) saved[p[0]] = p[1] to (p[2].toIntOrNull() ?: 0) }
+            }
+            for (i in list) {
+                val k = i.key + "|" + i.name
+                val s = saved[k] ?: continue
+                if (preps.containsKey(k)) continue
+                val year = i.year?.take(4)?.toIntOrNull() ?: s.second.takeIf { it > 0 }
+                preps[k] = Prep(i, s.first, year, i.tmdb?.takeIf { it.isNotBlank() && it != "0" })
+            }
+        }
+    }
+
+    /** Los guarda si hay bastantes nuevos. */
+    fun savePreps(kind: Kind, list: List<Item>) {
+        if (kind == Kind.LIVE || prepNew.get() < 200) return
+        prepNew.set(0)
+        bg.launch {
+            val f = prepFile(kind) ?: return@launch
+            runCatching {
+                val tmp = File(f.path + ".tmp")
+                tmp.bufferedWriter().use { w ->
+                    for (i in list) {
+                        val k = i.key + "|" + i.name
+                        val p = preps[k] ?: continue
+                        if (k.any { it == '\t' || it == '\n' || it == '\r' }) continue
+                        w.write(k); w.write("\t"); w.write(p.key); w.write("\t"); w.write((p.year ?: 0).toString()); w.write("\n")
+                    }
+                }
+                f.delete(); tmp.renameTo(f)
+            }
+        }
     }
 
     private val catalogs = ConcurrentHashMap<String, Catalog>()
@@ -292,6 +344,17 @@ object Tmdb {
     /** Se carga una plataforma cada vez (así la tele nunca se queda sin memoria). */
     private val loadLock = kotlinx.coroutines.sync.Mutex()
 
+    private val catFailed = ConcurrentHashMap<String, Long>()
+    /** Esperas cortas: una plataforma lenta no puede dejar todas las filas sin cargar. */
+    private val catClient by lazy {
+        Http.client.newBuilder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS).callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+    private object NullOut : java.io.OutputStream() {
+        override fun write(b: Int) {}
+        override fun write(b: ByteArray, off: Int, len: Int) {}
+    }
+
     /**
      * Descarga (como mucho una vez al día) el archivo ya preparado de una plataforma y lo lee línea a línea,
      * guardando solo lo imprescindible. Devuelve null si no hay archivo (sin conexión, etc.).
@@ -302,14 +365,21 @@ object Tmdb {
         val name = "cat-$type-$slug.tsv.gz"
         val f = File(dir, name)
         val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < 24L * 3600 * 1000
-        if (!fresh) runCatching {
+        // Si hace poco ha fallado, no se vuelve a esperar por ella: se usa la copia guardada
+        val failedAgo = System.currentTimeMillis() - (catFailed[name] ?: 0L)
+        if (!fresh && failedAgo > 5 * 60_000L) {
+            catFailed[name] = System.currentTimeMillis()
+            runCatching {
             val req = Request.Builder().url(CAT_URL + name).header("User-Agent", Http.UA).build()
-            Http.client.newCall(req).execute().use { r ->
+            catClient.newCall(req).execute().use { r ->
                 if (r.isSuccessful) {
                     val tmp = File(dir, "$name.tmp")
                     r.body?.byteStream()?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                    if (tmp.length() > 0) { f.delete(); tmp.renameTo(f) }
+                    // Solo se acepta si es un archivo comprimido de verdad (no una página de error)
+                    val ok = tmp.length() > 20 && runCatching { java.util.zip.GZIPInputStream(tmp.inputStream()).use { it.copyTo(NullOut) } }.isSuccess
+                    if (ok) { f.delete(); tmp.renameTo(f); catFailed.remove(name) } else tmp.delete()
                 }
+            }
             }
         }
         if (!f.exists()) return@withContext null
@@ -335,7 +405,7 @@ object Tmdb {
     private val marks = Regex("\\p{Mn}+")
     fun titleKey(s: String): String =
         marks.replace(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD), "").lowercase()
-            .replace(Regex("[^a-z0-9]+"), " ").trim()
+            .replace(RX_NOT_ALNUM, " ").trim()
 
     // --- Logos de las plataformas (para el título de cada fila) ---
     private val logos = ConcurrentHashMap<String, String>()
@@ -729,15 +799,24 @@ object Tmdb {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+    // Las expresiones se preparan una sola vez: antes se creaban de nuevo para cada título de la lista
+    // (decenas de miles de veces) y en la tele las filas tardaban muchísimo en aparecer.
+    private val RX_YEAR = Regex("""\b(19|20)\d{2}\b""")
+    private val RX_PREFIX = Regex("""^\s*[A-Za-z]{2,3}\s*[\|:\-]\s*""")
+    private val RX_BRACKETS = Regex("""[\(\[].*?[\)\]]""")
+    private val RX_QUALITY = Regex("""\b(4K|UHD|FHD|HD|SD|HDR|VOSE|VO|DUAL|LATINO|CASTELLANO)\b""", RegexOption.IGNORE_CASE)
+    private val RX_SPACES = Regex("""\s+""")
+    private val RX_NOT_ALNUM = Regex("[^a-z0-9]+")
+
     /** Título limpio para buscar: sin año, calidad, idioma ni corchetes. */
     fun clean(title: String): Pair<String, String?> {
-        val year = Regex("""\b(19|20)\d{2}\b""").find(title)?.value
+        val year = RX_YEAR.find(title)?.value
         val t = title
-            .replace(Regex("""^\s*[A-Za-z]{2,3}\s*[\|:\-]\s*"""), "")
-            .replace(Regex("""[\(\[].*?[\)\]]"""), " ")
-            .replace(Regex("""\b(19|20)\d{2}\b"""), " ")
-            .replace(Regex("""\b(4K|UHD|FHD|HD|SD|HDR|VOSE|VO|DUAL|LATINO|CASTELLANO)\b""", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("""\s+"""), " ")
+            .replace(RX_PREFIX, "")
+            .replace(RX_BRACKETS, " ")
+            .replace(RX_YEAR, " ")
+            .replace(RX_QUALITY, " ")
+            .replace(RX_SPACES, " ")
             .trim(' ', '-', '|', ':')
         return t to year
     }

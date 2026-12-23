@@ -20,7 +20,18 @@ class MainActivity : ComponentActivity() {
             requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         hideSystemBars()
+        if (savedInstanceState == null) takePlayKey(intent)
         setContent { App() }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        takePlayKey(intent)
+    }
+
+    /** Abierta desde «Continuar viendo» de la pantalla de inicio de la tele. */
+    private fun takePlayKey(i: android.content.Intent?) {
+        i?.getStringExtra(com.noirplus.tv.data.WatchNext.EXTRA_KEY)?.let { pendingPlay.value = it }
     }
 
     private var stoppedAt = 0L
@@ -29,6 +40,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         stoppedAt = System.currentTimeMillis()
         com.noirplus.tv.data.DeviceGate.foreground = false
+        com.noirplus.tv.data.WatchNext.sync(this)
         com.noirplus.tv.data.Sync.request(0)
     }
 
@@ -82,6 +94,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** El reproductor lo usa para capturar el mando (cambiar de canal, avanzar, etc.). */
         var keyHandler: ((KeyEvent) -> Boolean)? = null
+        /** Clave de «Continuar viendo» que se ha pedido abrir desde fuera de la app. */
+        val pendingPlay = androidx.compose.runtime.mutableStateOf<String?>(null)
     }
 }
 
