@@ -156,10 +156,9 @@ private fun SeriesDetail(item: Item) {
     val history = remember(changes) { Store.history() }
     val last = remember(history) { history.firstOrNull { it.parent == item.key } }
     val allEps = remember(sd) { sd?.seasons?.values?.flatten().orEmpty() }
-    // Capítulo por el que vas: la ficha se abre en su temporada y lo deja a la vista (y te sigue si avanzas viéndola)
+    // Capítulo por el que vas: la ficha se abre en su temporada y lo deja marcado (y te sigue si avanzas viéndola)
     val at = remember(allEps, last?.key) { last?.let { l -> allEps.firstOrNull { "EP:${it.id}" == l.key } } }
     var season by remember(sd) { mutableStateOf(at?.season?.takeIf { it in seasons } ?: seasons.firstOrNull() ?: 1) }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val seasonState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(sd, at?.id) {
         val e = at ?: return@LaunchedEffect
@@ -167,9 +166,6 @@ private fun SeriesDetail(item: Item) {
         season = key.key
         withFrameNanos { }; withFrameNanos { }
         runCatching { seasonState.scrollToItem((seasons.indexOf(key.key) - 2).coerceAtLeast(0)) }
-        val i = key.value.indexOfFirst { it.id == e.id }
-        val h = listState.layoutInfo.viewportSize.height
-        if (i >= 0 && h > 0) listState.scrollToItem(i + 1, -(h * 0.68f).toInt())
     }
 
     fun playEp(ep: Episode, start: Long) {
@@ -181,7 +177,7 @@ private fun SeriesDetail(item: Item) {
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(sd?.details?.backdrop ?: item.image, Modifier.fillMaxSize())
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 48.dp, top = 40.dp, end = 48.dp, bottom = 40.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, top = 40.dp, end = 48.dp, bottom = 40.dp)) {
             item {
                 Header(item, sd?.details, if (seasons.isNotEmpty()) "${seasons.size} temporada" + (if (seasons.size > 1) "s" else "") else "Serie")
                 Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

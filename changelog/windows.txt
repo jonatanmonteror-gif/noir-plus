@@ -1,4 +1,13 @@
 Novedades de la próxima versión de Windows. Una línea por punto, empezando por «- ».
+- Estrenos ya no va por años: «Estrenos de esta semana», «Este mes» y «Últimos 3 meses», por la fecha real (en series cuenta también el capítulo nuevo).
+- Series tiene una fila «Series nuevas»: las que han empezado desde el capítulo 1 en los últimos 3 meses.
+- La ficha de una serie se abre en la temporada por la que vas y te marca el capítulo.
+- «Saltar intro»: sáltala tú una vez en una serie y Noir+ te pone el botón en el resto de capítulos (tecla I).
+- «A continuación»: Intro pone ya el siguiente capítulo y Esc lo cancela sin salirte del vídeo. Si vuelves atrás, la cuenta se para.
+- Buscar separa Películas, Series y Canales, pone antes lo que más se parece y guarda tus últimas búsquedas.
+- Directo: se ve lo que echan ahora y lo de después, también dentro del reproductor, y puedes teclear el número del canal.
+- Avisos de programas: en Programación, haz clic en uno que aún no ha empezado y Noir+ te avisa cuando empiece.
+- Las listas se actualizan sin quitarte lo que estás mirando, y nunca mientras ves algo. Lo ya cargado sale al momento al volver.
 - Próximos estrenos en 2 o 3 columnas (se elige en Ajustes → Próximos estrenos y se queda guardado), agrupados por día y con mejores márgenes.
 - En cada estreno, el botón «Tráiler» va encima del de «Avísame» / «Ver ahora».
 - Las cajas de Próximos son algo más altas para que los títulos largos quepan en dos líneas.
