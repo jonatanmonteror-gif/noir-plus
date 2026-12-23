@@ -7,6 +7,7 @@ Salida: un archivo pequeño por plataforma y tipo: cat-movie-netflix.tsv.gz, cat
 Formato (una línea por título, separado por tabuladores, ligero de leer en la tele):
     id <TAB> aaaammdd <TAB> géneros separados por comas <TAB> títulos normalizados separados por | [<TAB> último capítulo aaaammdd]
 La 5.ª columna solo en series: fecha del último capítulo emitido (para que una temporada nueva cuente como estreno).
+La 7.ª, solo en series: fecha en que empezó la temporada en curso, si no es la primera (etiqueta «Nueva temporada»). La 6.ª va a 0.
 """
 import gzip, json, os, re, sys, time, unicodedata, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -110,14 +111,19 @@ def build(kind):
                 for tid, d in zip(todo, ex.map(lambda t: get(f"/tv/{t}", {}), todo)):
                     la = ((d or {}).get("last_episode_to_air") or {}).get("air_date") or (d or {}).get("last_air_date") or ""
                     LAST[tid] = int(la.replace("-", "")[:8]) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", la) else 0
+                    sn = ((d or {}).get("last_episode_to_air") or {}).get("season_number") or 0
+                    sd = next((x.get("air_date") or "" for x in (d or {}).get("seasons") or [] if x.get("season_number") == sn), "") if sn > 1 else ""
+                    SEASON[tid] = int(sd.replace("-", "")[:8]) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", sd) else 0
             for tid, row in seen.items():
                 row.append(LAST.get(tid, 0))
+                row.append(SEASON.get(tid, 0))
             print(f"{typ} {g}: {len(recent)} series con capítulos recientes", flush=True)
         out[g] = list(seen.values())
         print(f"{typ} {g}: {pages} páginas, {len(seen)} títulos", flush=True)
     return out
 
 LAST = {}
+SEASON = {}
 
 def trending(kind):
     """Lo más visto ahora en plataformas en España (popularidad), en orden: para «Tendencias» en el inicio."""
@@ -157,6 +163,8 @@ if __name__ == "__main__":
                 line = f"{tid}\t{date}\t{','.join(str(x) for x in genres)}\t{'|'.join(titles)}"
                 if len(row) > 4 and row[4]:
                     line += f"\t{row[4]}"
+                    if len(row) > 5 and row[5]:
+                        line += f"\t0\t{row[5]}"
                 lines.append(line)
             raw = ("\n".join(lines) + "\n").encode("utf-8")
             with gzip.open(name, "wb", compresslevel=9) as f:
