@@ -38,6 +38,7 @@ jobs:
         run: |
           [ -n "${{ matrix.ref }}" ] && { rm -rf desktop; git checkout -q ${{ matrix.ref }} -- desktop; }
           grep -rl "https://jonatanmontero.es" desktop/src/main/kotlin | xargs sed -i 's#https://jonatanmontero.es#http://localhost:8080#g'
+          grep -rlE "api.themoviedb.org|image.tmdb.org" desktop/src/main/kotlin | xargs sed -i 's#https://api.themoviedb.org/3#http://localhost:8080/tmdb#g; s#https://image.tmdb.org/t/p#http://localhost:8080/img#g'
           cd desktop && gradle createDistributable --no-daemon 2>&1 | grep -v "^w:" | tail -60; exit ${PIPESTATUS[0]}
       - name: Probar en un PC simulado
         run: |
@@ -47,6 +48,7 @@ jobs:
           ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=24 -f lavfi -i sine=300 -t 50 -pix_fmt yuv420p -c:v libx264 -preset ultrafast -g 48 -c:a aac -movflags +faststart corto.mp4
           ffmpeg -v error -i largo.mp4 -t 120 -c copy -bsf:v h264_mp4toannexb seg0.ts
           ffmpeg -v error -f lavfi -i color=c=0x335577:s=342x513 -frames:v 1 p.png
+          bash $GITHUB_WORKSPACE/tools/prueba-tele/imagenes.sh
           BASE=http://localhost:8080 python3 $GITHUB_WORKSPACE/tools/prueba-tele/servidor.py /tmp/w > /tmp/w/servidor.log 2>&1 &
           sleep 6
           timeout 900 xvfb-run -a -s "-screen 0 1600x900x24" python3 $GITHUB_WORKSPACE/tools/prueba-pc/prueba.py ${{ matrix.nombre }} || true
@@ -97,13 +99,14 @@ jobs:
           cp -r tools/prueba-tele /tmp/prueba
           [ -n "${{ matrix.ref }}" ] && { rm -rf app; git checkout -q ${{ matrix.ref }} -- app; }
           grep -rl "https://jonatanmontero.es" app/src/main/java | xargs sed -i 's#https://jonatanmontero.es#http://10.0.2.2:8080#g'
+          grep -rlE "api.themoviedb.org|image.tmdb.org" app/src/main/java | xargs sed -i 's#https://api.themoviedb.org/3#http://10.0.2.2:8080/tmdb#g; s#https://image.tmdb.org/t/p#http://10.0.2.2:8080/img#g'
           gradle :app:assembleDebug --no-daemon -q 2>&1 | grep -v "^w:" | tail -20
           ls -la app/build/outputs/apk/debug
       - name: Probar en una tele simulada
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          sudo apt-get install -y -q ffmpeg >/dev/null 2>&1
+          sudo apt-get install -y -q ffmpeg imagemagick fonts-dejavu-core >/dev/null 2>&1
           export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator
           export ANDROID_AVD_HOME=$HOME/.android/avd ANDROID_USER_HOME=$HOME/.android; mkdir -p $ANDROID_AVD_HOME
           mkdir -p /tmp/w && cd /tmp/w
@@ -112,6 +115,7 @@ jobs:
           ffmpeg -v error -i largo.mp4 -t 120 -c copy -bsf:v h264_mp4toannexb -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename 'seg%d.ts' live.m3u8
           sed -i 's#^seg#http://10.0.2.2:8080/seg#' live.m3u8
           ffmpeg -v error -f lavfi -i color=c=0x335577:s=342x513 -frames:v 1 p.png
+          bash /tmp/prueba/imagenes.sh
           python3 /tmp/prueba/servidor.py /tmp/w > /tmp/w/servidor.log 2>&1 &
           IMG="system-images;android-31;android-tv;x86"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true

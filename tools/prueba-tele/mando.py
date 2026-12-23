@@ -40,16 +40,20 @@ def alive(): return bool(sh(f"pidof {PKG}").strip())
 def sounding():
     pid = sh(f"pidof {PKG}").strip()
     return any("state:started" in l and pid in l for l in sh("dumpsys audio | grep -i 'state:'").splitlines())
-def goto(label, k=R):
-    """Va con el mando a una pestaña: sube al menú, a Inicio y desde ahí a la derecha."""
-    for _ in range(6):
+MENU = ["Mi Noir+", "Buscar", "Inicio", "Series", "Películas", "Directo", "Programación", "Próximos", "Ajustes"]
+def in_menu(f): return f[0] not in (None, "?") and f[0][0] < 40 and any(x in MENU for x in f[1])
+def goto(label):
+    """Abre el menú lateral con Atrás, busca la sección con arriba/abajo y entra con OK."""
+    for _ in range(5):
+        if in_menu(foc()): break
+        key(BACK, 1.2)
+    if not in_menu(foc()): return False
+    for _ in range(9): key(U, 0.15)
+    time.sleep(0.6)
+    for _ in range(10):
         f = foc()
-        if f[0] not in (None, "?") and f[0][1] < 150 and any(x == "Inicio" for x in f[1]): break
-        key(BACK, 1.5)
-    for _ in range(14):
-        f = foc()
-        if any(label == (x or "") for x in f[1]): time.sleep(2.5); return True
-        key(k, 0.9)
+        if label in f[1]: key(OK, 3.5); return True
+        key(D, 0.4)
     return False
 
 # 0. Tiempos, igual para las dos versiones y sin tocar el mando: recién instalada y con las listas ya guardadas
@@ -91,19 +95,20 @@ for i in range(7):
 shot("inicio-bajando"); log("recorrido hacia abajo: " + " | ".join(str(x) for x in ys))
 check("baja por las filas", len({str(x[1]) for x in ys if x[1]}) >= 4 and all(x[0] not in (None, "?") for x in ys))
 if NEW:
-    key(BACK, 1.2); f = foc(); shot("atras-al-menu"); check("Atras sube al menu", f[0] not in (None, "?") and f[0][1] < 150, str(f))
+    key(BACK, 1.2); f = foc(); shot("atras-al-menu"); check("Atras abre el menu", in_menu(f) and "Inicio" in f[1], str(f))
     key(BACK, 0.8); shot("atras-aviso"); check("Atras en Inicio no cierra a la primera", alive() and PKG in sh("dumpsys activity activities | grep -m1 -i resumedactivity"))
     time.sleep(3)
-    key(D, 1); shot("cabecera-botones"); f = foc(); check("botones de la cabecera", any("Reproducir" in (x or "") for x in f[1]), str(f))
+    key(R, 1.5); shot("portada"); f = foc(); check("derecha cierra el menu y deja en Reproducir", any("Reproducir" in (x or "") for x in f[1]), str(f))
+    key(L, 1.2); f = foc(); shot("izquierda-menu"); check("izquierda abre el menu", in_menu(f), str(f))
+    key(D, .5); key(D, .5); f = foc(); check("se mueve por el menu", in_menu(f) and "Películas" in f[1], str(f)); shot("menu-peliculas")
+    key(R, 1.2); f = foc(); check("derecha vuelve sin cambiar de seccion", any("Reproducir" in (x or "") for x in f[1]), str(f))
+    key(R, .5); key(R, .5); f = foc(); check("llega a Ver ficha", "Ver ficha" in f[1], str(f)); key(R, 2.5); shot("siguiente-destacado"); f = foc(); check("sigue en Ver ficha", "Ver ficha" in f[1], str(f))
+    key(D, 1.5); shot("primera-fila"); key(R, .5); key(R, .5); a_ = foc(); key(L, .5); key(L, .8); a0 = foc(); key(L, 1.2); f = foc(); shot("menu-desde-fila")
+    check("izquierda en la primera caratula abre el menu", in_menu(f), str(f)); key(R, 1.2); f = foc(); check("y derecha vuelve a la misma", f == a0 and a_ != a0, f"{a0} {f}")
+    key(D, 1); key(D, 1); key(L, 1.2); f = foc(); check("tambien desde filas de abajo", in_menu(f), str(f)); key(R, 1.2)
     # Peliculas
-    key(BACK, 1)
-    for i in range(12):
-        f = foc()
-        if any("Pel" in (x or "") for x in f[1]): break
-        key(R, 1.0)
-    check("llega a Peliculas", any("Pel" in (x or "") for x in f[1]), str(f)); time.sleep(3)
-    key(D, 1); f = foc(); shot("peliculas-modos"); check("se abre en Estrenos", any("Estrenos" in (x or "") for x in f[1]), str(f))
-    key(D, 3); shot("abre-en-estrenos"); key(BACK, 1.5); key(D, 1); key(R, 1); key(OK, 6)
+    check("llega a Peliculas", goto("Películas")); time.sleep(1.5); f = foc(); shot("abre-en-estrenos"); check("se abre en Estrenos", any("Estrenos" in (x or "") for x in f[1]), str(f))
+    key(R, 1); key(OK, 6)
     key(D, 1.5); f = foc(); shot("peliculas-netflix"); check("baja a Netflix", f[0] not in (None, "?") and f[0][1] > 300, str(f))
     key(OK, 3); shot("ficha"); key(OK, 6); shot("video")
     key(R, 0.5); shot("video-toque"); time.sleep(2)
@@ -113,8 +118,8 @@ if NEW:
     start(); time.sleep(3); shot("vuelta-de-home"); key(BACK, 1); key(BACK, 2); f = foc(); shot("vuelta-ficha"); log(f"vuelta: {f}")
     key(BACK, 2); f = foc(); shot("vuelta-peliculas"); check("al volver el foco sigue en su sitio", f[0] not in (None, "?") and f[0][1] > 300, str(f))
     # Estrenos
-    for k_ in (BACK, D): key(k_, 1.5); log(f"  tecla {k_}: {foc()}")
-    f = foc(); check("tras Atras, bajar lleva a las opciones", any("Plataformas" in (x or "") for x in f[1]), str(f))
+    for k_ in (BACK, R): key(k_, 1.5); log(f"  tecla {k_}: {foc()}")
+    f = foc(); check("tras Atras, se vuelve a las opciones", any("Plataformas" in (x or "") for x in f[1]), str(f))
     key(L, 1); log(f"  izquierda: {foc()}"); key(OK, 6); key(D, 3); shot("peliculas-estrenos"); f = foc()
     check("Estrenos", f[0] not in (None, "?") and f[0][1] > 300, str(f)); log("textos: " + " / ".join(x for x in texts(tree()) if x)[:500])
     # Pulsaciones al azar por las filas: el foco no puede desaparecer nunca
@@ -126,7 +131,7 @@ if NEW:
             if f[0] is None: lost.append("".join(path)); log(f"  FOCO PERDIDO tras {lost[-1]}")
     shot("al-azar"); check("60 pulsaciones al azar sin perder el foco", not lost, str(foc()))
     # Series
-    check("llega a Series", goto("Series")); key(D, 1); key(D, 2); key(OK, 4); f = foc(); shot("ficha-serie")
+    check("llega a Series", goto("Series")); key(D, 2); key(OK, 4); f = foc(); shot("ficha-serie")
     check("la ficha abre en Ver", any("T1 E1" in (x or "") for x in f[1]), str(f))
     key(OK, 5); shot("capitulo-1"); time.sleep(19); shot("a-continuacion"); key(OK, 2); shot("a-continuacion-cancelado")
     time.sleep(9); shot("sigue-mismo-capitulo"); check("Cancelar no pasa de capitulo", sounding())
@@ -136,7 +141,7 @@ if NEW:
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
     check("llega a Mi Noir+", goto("Mi Noir+")); time.sleep(2); shot("mi-noir"); tx = " / ".join(x for x in texts(tree()) if x)
     check("Mi Noir+ junta lo tuyo", "Continuar viendo" in tx, tx[:400])
-    key(D, 1.5); sh("input keyevent --longpress 23"); time.sleep(1.5); shot("menu-continuar"); tx = " / ".join(x for x in texts(tree()) if x)
+    sh("input keyevent --longpress 23"); time.sleep(1.5); shot("menu-continuar"); tx = " / ".join(x for x in texts(tree()) if x)
     check("ofrece Ir a la ficha", "Ir a la ficha" in tx, tx[-200:]); key(OK, 4); shot("ficha-desde-continuar")
     tx = " / ".join(x for x in texts(tree()) if x); check("abre la ficha", "Tráiler" in tx, tx[:300]); key(BACK, 2)
     check("vuelve a Inicio", goto("Inicio")); tx = " / ".join(x for x in texts(tree()) if x); shot("inicio-etiquetas"); check("boton Ver ficha", "Ver ficha" in tx)
@@ -146,23 +151,16 @@ if NEW:
     shot("etiquetas"); check("etiquetas en las caratulas", len(seen) >= 2, str(seen))
     # Directo
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
-    check("llega a Directo", goto("Directo")); shot("directo"); key(D, 1); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")
+    check("llega a Directo", goto("Directo")); shot("directo"); log(f"directo: {foc()}"); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")
     check("el canal se reproduce", sounding())
     key(12, 0.3); shot("marcando-5"); time.sleep(4); shot("canal-5")
     for i in range(3): key(D, 0.1)
     time.sleep(2.5); shot("zapping"); key(BACK, 2)
     # Buscador
-    for _ in range(4):
-        f = foc()
-        if f[0] not in (None, "?") and f[0][1] < 150: break
-        key(BACK, 1.3)
-    for i in range(14):
-        f = foc()
-        if any("Buscar" in (x or "") for x in f[1]): break
-        key(R, 0.9)
-    time.sleep(1); key(D, 1.5); sh("input text lobo"); time.sleep(8); shot("buscar-teclado"); key(BACK, 2); shot("buscar-resultados")
+    check("llega a Buscar", goto("Buscar")); log(f"buscar: {foc()}"); sh("input text lobo"); time.sleep(8); shot("buscar-teclado"); key(BACK, 2); shot("buscar-resultados")
     tx = " / ".join(x for x in texts(tree()) if x); log("busqueda: " + tx[:300]); check("busca por tipo", "Películas" in tx and "Series" in tx and "Lobo" in tx)
-    # Ajustes: que se abre y se ve el foco
+    check("llega a Ajustes", goto("Ajustes")); f = foc(); shot("ajustes"); check("foco en Ajustes", f[0] not in (None, "?") and not in_menu(f), str(f))
+    check("llega a Proximos", goto("Próximos")); f = foc(); shot("proximos"); log(f"proximos: {f}")
 crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace")
 check("sin cierres", PKG not in crash and alive(), crash[:1500])
 open(f"{OUT}/logcat.txt", "wb").write(adb("logcat", "-d", t=90)[-400000:])

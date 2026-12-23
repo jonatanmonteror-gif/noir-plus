@@ -76,6 +76,17 @@ class H(BaseHTTPRequestHandler):
                 s = q.get("series_id")
                 return self.out(J({"info": {"plot": "Serie inventada."}, "episodes": {str(t): [{"id": f"{s}{t}{e}", "title": f"Capitulo {e}", "season": t, "episode_num": e, "container_extension": "mp4", "info": {}} for e in range(1, 9)] for t in range(1, 4)}}))
             return self.out(b"[]")
+        # TMDB inventado: imagen grande y logo (uno de cada cuatro no tiene logo, y otro lo tiene negro)
+        if u.path.startswith("/tmdb/"):
+            m = u.path.split("/")
+            if u.path.endswith("/images"):
+                k = int(m[-2]) % 4 if m[-2].isdigit() else 0
+                return self.out(J({"backdrops": [{"iso_639_1": None, "file_path": f"/b{k}.jpg"}], "logos": [] if k == 3 else [{"iso_639_1": "es", "file_path": f"/l{k}.png"}]}))
+            return self.out(b"{}")
+        if u.path.startswith("/img/"):
+            f = os.path.join(W, os.path.basename(u.path))
+            if os.path.exists(f): return self.out(open(f, "rb").read(), "image/png" if f.endswith("png") else "image/jpeg")
+            return self.out(PNG, "image/png")
         if "dl.php" in u.path:
             n = q.get("f", "").split("/")[-1]
             if n in FILES: return self.out(FILES[n], "application/gzip")

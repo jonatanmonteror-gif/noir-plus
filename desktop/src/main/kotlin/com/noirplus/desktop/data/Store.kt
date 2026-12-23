@@ -138,6 +138,11 @@ object Store {
         q.put(k, v); save()
     }
 
+    /** Animaciones: 2 completas, 1 suaves, 0 ninguna. */
+    var animLevel: Int
+        get() = o.optInt("animLevel", 2).coerceIn(0, 2)
+        set(v) { o.put("animLevel", v); save() }
+
     /** Ventana: "full" (pantalla completa, por defecto) o "window". El antiguo modo inmersivo pasa a pantalla completa. */
     var windowMode: String
         get() = s("windowMode").takeIf { it == "window" } ?: "full"

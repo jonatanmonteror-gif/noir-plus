@@ -1,4 +1,8 @@
 Novedades de la próxima versión de Windows. Una línea por punto, empezando por «- ».
+- Inicio nuevo a pantalla completa, con la imagen y el logo original de cada título, y las filas subiendo por encima al bajar.
+- La ficha de películas y series, también con imagen a pantalla completa. Al bajar por los capítulos la imagen se apaga para leer bien.
+- Animaciones ligeras: en Ajustes eliges completas, suaves o ninguna.
+- Arreglado: al cancelar «A continuación», a veces pasaba igualmente al capítulo siguiente.
 - «Mi Noir+» sustituye a la pestaña «Mi lista»: junta lo que tienes a medias, tu lista, tus avisos y lo que has visto hace poco.
 - Etiquetas en las carátulas: «Estreno», «Nueva temporada» y «Nuevo capítulo».
 - Continuar viendo: con el clic derecho ya puedes «Ir a la ficha».

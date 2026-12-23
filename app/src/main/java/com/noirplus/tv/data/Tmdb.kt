@@ -503,6 +503,68 @@ object Tmdb {
         }
     }
 
+    // --- Imagen grande y logo del título (portada y fichas) ---
+    class Art(val backdrop: String?, val logo: String?)
+    private val arts = ConcurrentHashMap<String, Art>()
+    private val artGate = Semaphore(2)
+    @Volatile private var artsLoaded = false
+    private fun artFile() = file?.parentFile?.let { File(it, "imagenes.tsv") }
+    private fun loadArts() {
+        if (artsLoaded) return
+        synchronized(arts) {
+            if (artsLoaded) return
+            runCatching {
+                val f = artFile()
+                // Cada 60 días se empieza de cero: salen imágenes nuevas y el archivo no crece sin fin
+                if (f != null && f.exists()) {
+                    if (f.length() > 2_000_000 || System.currentTimeMillis() - f.lastModified() > 60L * 24 * 3600 * 1000) f.delete()
+                    else f.forEachLine { l -> val p = l.split('\t'); if (p.size == 3) arts[p[0]] = Art(p[1].ifEmpty { null }, p[2].ifEmpty { null }) }
+                }
+            }
+            artsLoaded = true
+        }
+    }
+    /** Lo ya buscado, al momento (o null si aún no se ha mirado). */
+    fun artCached(item: Item): Art? = arts[item.key]
+
+    /** Imagen sin letras y logo del título en TMDB (español, si no inglés). Se busca una vez y se guarda. */
+    suspend fun art(item: Item, hint: String? = null): Art? {
+        if (!configured() || item.kind == Kind.LIVE) return null
+        withContext(Dispatchers.IO) { loadArts() }
+        arts[item.key]?.let { return it }
+        return artGate.withPermit {
+            arts[item.key]?.let { return@withPermit it }
+            val type = if (item.kind == Kind.SERIES) "tv" else "movie"
+            val p = prep(item)
+            var id = hint?.takeIf { it.isNotBlank() && it != "0" } ?: p.tmdb
+                ?: catalogs.entries.firstNotNullOfOrNull { (k, c) -> if (k.startsWith("$type:")) c.match(p) else null }
+            if (id == null) {
+                val (q, y) = clean(item.name)
+                if (q.isBlank()) return@withPermit null
+                val yp = y?.let { if (type == "tv") "&first_air_date_year=$it" else "&year=$it" } ?: ""
+                val r = get("/search/$type", "query=${enc(q)}&include_adult=false$yp") ?: return@withPermit null
+                id = r.optJSONArray("results")?.optJSONObject(0)?.str("id")
+            }
+            val o = id?.let { get("/$type/$it/images", "include_image_language=es,en,null") ?: return@withPermit null }
+            fun pick(list: String, langs: List<String?>): String? {
+                val a = o?.optJSONArray(list) ?: return null
+                val all = (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                    .map { (if (it.isNull("iso_639_1")) null else it.optString("iso_639_1")) to it.optString("file_path") }
+                    .filter { it.second.isNotBlank() && !it.second.endsWith(".svg") }
+                return langs.firstNotNullOfOrNull { l -> all.firstOrNull { it.first == l }?.second } ?: all.firstOrNull()?.second
+            }
+            val art = Art(
+                pick("backdrops", listOf(null, "es", "en"))?.let { "https://image.tmdb.org/t/p/w1280$it" },
+                pick("logos", listOf("es", "en", null))?.let { "https://image.tmdb.org/t/p/w500$it" },
+            )
+            arts[item.key] = art
+            withContext(Dispatchers.IO) {
+                runCatching { synchronized(arts) { artFile()?.appendText("${item.key}\t${art.backdrop ?: ""}\t${art.logo ?: ""}\n") } }
+            }
+            art
+        }
+    }
+
     // --- Tráiler en español (YouTube) ---
     /**
      * Enlace al tráiler en español: primero de España, luego cualquier español; si TMDB no tiene ninguno,

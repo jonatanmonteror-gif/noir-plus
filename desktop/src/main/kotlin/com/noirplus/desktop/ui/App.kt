@@ -147,14 +147,15 @@ private fun Shell() {
             if (cur is Screen.Player) { PlayerHost.open(cur.req); nav.pop() }
         }
         Box(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxSize()) {
-            Sidebar(nav)
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = cur,
                     transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
                     label = "screen",
                 ) { s ->
+                    // El hueco del menú va dentro: así la imagen de la portada llega hasta el borde
+                    Box(Modifier.fillMaxSize().padding(start = SIDE)) {
                     when (s) {
                         Screen.Home -> HomeScreen()
                         Screen.Live -> LiveScreen()
@@ -171,12 +172,14 @@ private fun Shell() {
                         is Screen.Player -> {}
                         is Screen.UpInfo -> UpcomingInfoScreen(s.up)
                     }
+                    }
                 }
                 update?.let { r ->
                     UpdateBanner(r, Modifier.align(Alignment.BottomEnd).padding(24.dp)) { update = null }
                 }
                 NewEpisodeBanner(Modifier.align(Alignment.TopEnd).padding(24.dp))
             }
+            Sidebar(nav, over = cur == Screen.Home || cur is Screen.Detail)
         }
         PlayerHost.req?.let { r ->
             key(PlayerHost.session) {
@@ -195,13 +198,16 @@ private fun Shell() {
 }
 
 @Composable
-private fun Sidebar(nav: Nav) {
+private fun Sidebar(nav: Nav, over: Boolean) {
     val changes = Store.changes.intValue
     val root = nav.stack.first()
     fun go(s: Screen) { ScreenMemo.clear(); nav.tab(s) }
     val myContentOn = remember(changes) { Store.myContentOn && Store.myContentUrl.isNotBlank() && Store.profile.myContent }
     Column(
-        Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF070708)).padding(horizontal = 16.dp, vertical = 26.dp),
+        Modifier.width(SIDE).fillMaxHeight()
+            // Encima de una portada o una ficha, el menú deja ver la imagen
+            .background(if (over) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xB3050506), Color.Transparent))
+                else androidx.compose.ui.graphics.SolidColor(Color(0xFF070708))).padding(horizontal = 16.dp, vertical = 26.dp),
     ) {
         Box(Modifier.padding(start = 10.dp, bottom = 22.dp)) { Logo(30) }
         // Cambio rápido de perfil: avatar + nombre del perfil en uso; al pulsar, "¿Quién está viendo?"

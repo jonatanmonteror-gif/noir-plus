@@ -37,8 +37,7 @@ private fun Header(item: Item, d: Details?, extra: String?) {
     val nav = LocalNav.current
     Text("‹  Volver", color = Col.Sub, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { nav.pop() }
         .pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 10.dp, vertical = 6.dp))
-    Text(item.name, color = Col.Text, fontSize = 44.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold, lineHeight = 48.sp,
-        maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+    TitleArt(item.name, rememberArt(item, d?.tmdbId), maxW = 460.dp, maxH = 118.dp, fontSize = 44, modifier = Modifier.padding(top = 14.dp))
     // Fecha de estreno en lugar de la duración (TMDB; si no, la del proveedor)
     LaunchedEffect(item.kind) { if (item.kind != Kind.LIVE) runCatching { Tmdb.allCatalogs(item.kind) } }
     val tv = Tmdb.version.intValue
@@ -101,7 +100,7 @@ private fun MovieDetail(item: Item) {
         image = item.image, isLive = false, startMs = start, askResume = false)))
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(details?.backdrop ?: item.image, Modifier.fillMaxSize())
+        DetailBackdrop(item, details)
         Column(Modifier.fillMaxSize().padding(start = 48.dp, top = 40.dp, end = 48.dp)) {
             Header(item, details, "Película")
             Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -173,8 +172,11 @@ private fun SeriesDetail(item: Item) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(sd?.details?.backdrop ?: item.image, Modifier.fillMaxSize())
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, top = 40.dp, end = 48.dp, bottom = 40.dp)) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        DetailBackdrop(item, sd?.details) {
+            if (listState.firstVisibleItemIndex > 0) 0.72f else (listState.firstVisibleItemScrollOffset / 700f).coerceIn(0f, 0.72f)
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 48.dp, top = 40.dp, end = 48.dp, bottom = 40.dp)) {
             item {
                 Header(item, sd?.details, if (seasons.isNotEmpty()) "${seasons.size} temporada" + (if (seasons.size > 1) "s" else "") else "Serie")
                 Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -155,7 +155,7 @@ fun Field(label: String, value: String, password: Boolean = false, onDone: (() -
 
 // ───────────────────────── Inicio ─────────────────────────
 
-private fun greeting(): String = when (java.time.LocalTime.now().hour) {
+fun greeting(): String = when (java.time.LocalTime.now().hour) {
     in 6..13 -> "Buenos días"
     in 14..20 -> "Buenas tardes"
     else -> "Buenas noches"
@@ -167,44 +167,21 @@ fun HomeScreen() {
     val changes = Store.changes.intValue
     val dv = Repo.dataVersion.intValue
     val history = remember(changes) { Store.history() }
-    val movies by produceState(emptyList<Item>(), dv) {
-        value = Repo.recent(Kind.MOVIE, 20)
+    // La portada enseña lo que más se está viendo ahora (tiene buenas imágenes); si no se sabe, lo último añadido
+    val featured by produceState(emptyList<Item>(), dv) {
+        val top = kotlinx.coroutines.withTimeoutOrNull(6000) {
+            runCatching {
+                val m = Library.items(Kind.MOVIE, Library.TREND).take(5); val sr = Library.items(Kind.SERIES, Library.TREND).take(5)
+                (0 until 5).flatMap { listOfNotNull(sr.getOrNull(it), m.getOrNull(it)) }
+            }.getOrNull()
+        }
+        value = if (top != null && top.size >= 4) top.take(8) else {
+            val m = Repo.recent(Kind.MOVIE, 5); val sr = Repo.recent(Kind.SERIES, 5)
+            (0 until 5).flatMap { listOfNotNull(m.getOrNull(it), sr.getOrNull(it)) }.take(8)
+        }
         if (Startup.listsAt == 0L) Startup.listsAt = System.currentTimeMillis()
     }
-    val series by produceState(emptyList<Item>(), dv) { value = Repo.recent(Kind.SERIES, 20) }
-    var heroIndex by remember { mutableIntStateOf(0) }
-    val featured = remember(movies, series) { (movies.take(5).zip(series.take(5)).flatMap { listOf(it.first, it.second) }).ifEmpty { movies + series } }
-    LaunchedEffect(featured) { while (featured.isNotEmpty()) { delay(9000); heroIndex = (heroIndex + 1) % featured.size } }
-    val hero = featured.getOrNull(heroIndex)
-    val heroDetails by produceState<Details?>(null, hero?.key) {
-        value = hero?.let { h -> runCatching { if (h.kind == Kind.MOVIE) Repo.source?.movieDetails(h) else Repo.source?.seriesDetails(h)?.details }.getOrNull() }
-    }
-
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-        item(key = "hero") {
-            Box(Modifier.fillMaxWidth().height(460.dp)) {
-                androidx.compose.animation.Crossfade(heroDetails?.backdrop ?: hero?.image, animationSpec = androidx.compose.animation.core.tween(900), label = "hero") { url ->
-                    Backdrop(url, Modifier.fillMaxSize())
-                }
-                Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 30.dp).widthIn(max = 620.dp)) {
-                    Text(greeting() + (Store.name.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""), color = Col.Sub, fontSize = 16.sp,
-                        fontFamily = Playfair)
-                    if (hero != null) {
-                        Text(hero.name, color = Col.Text, fontSize = 42.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 46.sp, modifier = Modifier.padding(top = 6.dp))
-                        val meta = listOfNotNull(hero.year ?: heroDetails?.year, heroDetails?.genre, heroDetails?.duration).joinToString("  ·  ")
-                        if (meta.isNotBlank()) Text(meta, color = Col.Sub, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
-                        (heroDetails?.plot ?: hero.plot)?.let {
-                            Text(it, color = Col.Text.copy(alpha = 0.85f), fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                                lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
-                        }
-                        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            NButton("Ver ficha", primary = true) { nav.push(Screen.Detail(hero)) }
-                        }
-                    }
-                }
-            }
-        }
+    CineHome(featured) {
         if (history.isNotEmpty()) item(key = "h") { ContinueRow(history) }
         // Recomendados para ti: solo si hay de dónde sacar gusto; las filas vacías no se muestran
         if (Store.favorites().isNotEmpty() || history.isNotEmpty() || Store.watched().isNotEmpty()) {
