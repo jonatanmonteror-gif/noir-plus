@@ -185,7 +185,7 @@ private fun SeriesDetail(item: Item) {
                     if (last != null) NButton("▶  Continuar · " + last.title.substringAfterLast("· "), primary = true) {
                         nav.push(Screen.Player(PlayRequest(url = last.url, title = last.title, key = last.key, image = last.image, isLive = false,
                             startMs = last.position, parent = item.key, episodes = allEps,
-                            episodeIndex = allEps.indexOfFirst { "EP:${it.id}" == last.key }, seriesName = item.name)))
+                            episodeIndex = allEps.indexOfFirst { "EP:${it.id}" == last.key }, seriesName = item.name, askResume = false)))
                     } else if (first != null) NButton("▶  Ver T${first.season} E${first.number}", primary = true) { playEp(first, 0) }
                     NButton(if (fav) "✓  En mi lista" else "+  Mi lista") { Store.toggleFavorite(item) }
                     NButton("Tráiler") {
