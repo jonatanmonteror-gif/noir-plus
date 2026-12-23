@@ -127,6 +127,19 @@ fun NButton(text: String, primary: Boolean = false, modifier: Modifier = Modifie
     }
 }
 
+/** Filas donde la etiqueta sobra (p. ej. películas en Estrenos: lo serían todas). */
+val LocalNoBadge = staticCompositionLocalOf { false }
+
+/** «Estreno», «Nueva temporada» o «Nuevo capítulo», abajo en la carátula. */
+@Composable
+private fun NewBadge(item: Item, modifier: Modifier) {
+    if (item.kind == Kind.LIVE || LocalNoBadge.current) return
+    val v = Tmdb.version.intValue
+    val label = remember(item.key, item.added, v) { Tmdb.newsLabel(item) } ?: return
+    Text(label, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = modifier.clip(RoundedCornerShape(5.dp)).background(Color.White).padding(horizontal = 9.dp, vertical = 3.dp))
+}
+
 /** Carátula vertical con título debajo. */
 @Composable
 fun PosterCard(item: Item, width: Dp = 168.dp, onClick: () -> Unit) {
@@ -152,6 +165,7 @@ fun PosterCard(item: Item, width: Dp = 168.dp, onClick: () -> Unit) {
             } else {
                 Text(item.name, color = Col.Sub, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).padding(10.dp), maxLines = 4)
             }
+            NewBadge(item, Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp))
             // Nota de IMDb (se busca sola la primera vez que aparece la tarjeta)
             val iv = Imdb.version.intValue
             LaunchedEffect(item.key) { kotlinx.coroutines.delay(500); Imdb.score(item) }

@@ -205,28 +205,7 @@ fun HomeScreen() {
                 }
             }
         }
-        if (history.isNotEmpty()) item(key = "h") {
-            SectionTitle("Continuar viendo")
-            Text("Clic derecho en uno para volver a empezar o quitarlo.", color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(start = 40.dp, bottom = 6.dp))
-            ScrollRow(history, { it.key }) { p ->
-                // Clic derecho: volver a empezar o quitarlo de la fila
-                androidx.compose.foundation.ContextMenuArea(items = {
-                    listOf(
-                        androidx.compose.foundation.ContextMenuItem("Volver a empezar") {
-                            Store.removeProgress(p.key)
-                            nav.push(Screen.Player(PlayRequest(url = p.url, title = p.title, key = p.key, image = p.image, isLive = false,
-                                startMs = 0, parent = p.parent)))
-                        },
-                        androidx.compose.foundation.ContextMenuItem("Quitar de Continuar viendo") { Store.removeProgress(p.key) },
-                    )
-                }) {
-                    WideCard(p.title, p.image, p.fraction) {
-                        nav.push(Screen.Player(PlayRequest(url = p.url, title = p.title, key = p.key, image = p.image, isLive = false,
-                            startMs = p.position, parent = p.parent)))
-                    }
-                }
-            }
-        }
+        if (history.isNotEmpty()) item(key = "h") { ContinueRow(history) }
         // Recomendados para ti: solo si hay de dónde sacar gusto; las filas vacías no se muestran
         if (Store.favorites().isNotEmpty() || history.isNotEmpty() || Store.watched().isNotEmpty()) {
             item(key = "rm") {
@@ -238,18 +217,60 @@ fun HomeScreen() {
                 if (rec.isNotEmpty()) { SectionTitle("Series recomendadas para ti") { nav.tab(Screen.Series) }; ScrollRow(rec, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } } }
             }
         }
-        if (movies.isNotEmpty()) item(key = "m") {
-            SectionTitle("Películas recién llegadas") { nav.tab(Screen.Movies) }
-            ScrollRow(movies, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }
-        }
-        if (series.isNotEmpty()) item(key = "s") {
-            SectionTitle("Series recién llegadas") { nav.tab(Screen.Series) }
-            ScrollRow(series, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }
-        }
-        val favs = Store.favorites()
-        if (favs.isNotEmpty()) item(key = "f") {
-            SectionTitle("Mi lista") { nav.tab(Screen.MyList) }
-            ScrollRow(favs, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }
+        // Las mismas filas que en la tele. «Mi lista» está en «Mi Noir+». Las vacías no se muestran.
+        items(HOME_ROWS, key = { (k, c) -> "hr:$k:${c.id}" }) { (k, c) -> CategoryRow(k, c) }
+    }
+}
+
+private val HOME_ROWS: List<Pair<Kind, Category>> = listOf(
+    Kind.MOVIE to Category(Library.TREND, "Películas en tendencia"),
+    Kind.SERIES to Category(Library.NEW + "0-14", "Series con capítulos nuevos"),
+    Kind.MOVIE to Category(Library.NEW + "0-14", "Películas recién llegadas"),
+    Kind.SERIES to Category(Library.TREND, "Series en tendencia"),
+    Kind.SERIES to Category(Library.PLAT + "Netflix", "Series de Netflix"),
+    Kind.MOVIE to Category(Library.PLAT + "Netflix", "Películas de Netflix"),
+    Kind.SERIES to Category(Library.PLAT + "Max", "Series de Max"),
+    Kind.MOVIE to Category(Library.PLAT + "Prime Video", "Películas de Prime Video"),
+    Kind.SERIES to Category(Library.PLAT + "Prime Video", "Series de Prime Video"),
+    Kind.MOVIE to Category(Library.PLAT + "Disney+", "Películas de Disney+"),
+    Kind.SERIES to Category(Library.PLAT + "Apple TV+", "Series de Apple TV+"),
+    Kind.SERIES to Category(Library.PLAT + "Movistar Plus+", "Series de Movistar Plus+"),
+    Kind.MOVIE to Category(Library.PLAT + "Movistar Plus+", "Películas de Movistar Plus+"),
+    Kind.MOVIE to Category(Library.PLAT + "SkyShowtime", "Películas de SkyShowtime"),
+    Kind.MOVIE to Category(Library.PLAT + "Filmin", "Películas de Filmin"),
+)
+
+/** Tiene ficha (película o serie de tu lista; tus propios vídeos no). */
+fun hasFicha(p: com.noirplus.desktop.data.Progress) = (p.parent ?: p.key).let { it.startsWith("MOVIE:") || it.startsWith("SERIES:") }
+
+/** La ficha de algo de «Continuar viendo»: la película, o la serie del capítulo. */
+suspend fun fichaOf(p: com.noirplus.desktop.data.Progress): Item? {
+    if (!hasFicha(p)) return null
+    val k = p.parent ?: p.key
+    val kind = if (k.startsWith("SERIES:")) Kind.SERIES else Kind.MOVIE
+    // Si ya no está en la lista, al menos se abre con lo que se guardó
+    return runCatching { Repo.source?.all(kind)?.firstOrNull { it.key == k } }.getOrNull()
+        ?: Item(id = k.substringAfter(':'), name = p.title.substringBefore(" · T"), image = p.image, kind = kind)
+}
+
+/** «Continuar viendo» (Inicio y Mi Noir+). Clic derecho: ficha, volver a empezar o quitar. */
+@Composable
+fun ContinueRow(history: List<Progress>) {
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    Column {
+        SectionTitle("Continuar viendo")
+        Text("Clic derecho en uno para ir a su ficha, volver a empezar o quitarlo.", color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(start = 40.dp, bottom = 6.dp))
+        ScrollRow(history, { it.key }) { p ->
+            fun play(at: Long) = nav.push(Screen.Player(PlayRequest(url = p.url, title = p.title, key = p.key, image = p.image, isLive = false,
+                startMs = at, parent = p.parent)))
+            androidx.compose.foundation.ContextMenuArea(items = {
+                listOfNotNull(
+                    if (hasFicha(p)) androidx.compose.foundation.ContextMenuItem("Ir a la ficha") { scope.launch { fichaOf(p)?.let { nav.push(Screen.Detail(it)) } } } else null,
+                    androidx.compose.foundation.ContextMenuItem("Volver a empezar") { Store.removeProgress(p.key); play(0) },
+                    androidx.compose.foundation.ContextMenuItem("Quitar de Continuar viendo") { Store.removeProgress(p.key) },
+                )
+            }) { WideCard(p.title, p.image, p.fraction) { play(p.position) } }
         }
     }
 }
@@ -338,7 +359,9 @@ fun CategoryRow(kind: Kind, cat: Category) {
         }
         SectionTitle(pretty.main + (pretty.year?.let { " ($it)" } ?: ""), logo = logo) { nav.push(Screen.Category(kind, cat)) }
         if (l == null) Box(Modifier.fillMaxWidth().height(290.dp))
-        else ScrollRow(l.take(20), { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }
+        else CompositionLocalProvider(LocalNoBadge provides (cat.id.startsWith(Library.REL + "new") || (kind == Kind.MOVIE && cat.id.startsWith(Library.REL)))) {
+            ScrollRow(l.take(20), { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }
+        }
     }
 }
 
@@ -454,27 +477,71 @@ fun liveRequest(ch: Item, list: List<Item>, numbers: List<Int> = emptyList()): P
         channels = list, channelIndex = list.indexOfFirst { it.key == ch.key }.coerceAtLeast(0), channelNumbers = numbers)
 }
 
-// ───────────────────────── Mi lista ─────────────────────────
+// ───────────────────────── Mi Noir+ ─────────────────────────
 
+/** Lo tuyo en un solo sitio: lo que tienes a medias, tu lista, tus avisos y lo que has visto. */
 @Composable
 fun MyListScreen() {
     val nav = LocalNav.current
     val changes = Store.changes.intValue
+    val history = remember(changes) { Store.history() }
     val favs = remember(changes) { Store.favorites() }
+    val programs = remember(changes) { ProgramReminders.all().filter { it.start > System.currentTimeMillis() - 15 * 60_000L } }
+    val ups = remember(changes) { Upcoming.reminders().sortedBy { it.date } }
+    val seenKeys = remember(changes) { Store.watched() }
+    val seen by produceState(emptyList<Item>(), seenKeys, Repo.dataVersion.intValue) {
+        val src = Repo.source
+        value = if (src == null || seenKeys.isEmpty()) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val want = seenKeys.toSet()
+            val by = listOf(Kind.MOVIE, Kind.SERIES).flatMap { k -> runCatching { src.all(k) }.getOrDefault(emptyList()).filter { it.key in want } }.associateBy { it.key }
+            seenKeys.mapNotNull { by[it] }.take(40)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
-        Text("Mi lista", color = Col.Text, fontSize = 34.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 40.dp, top = 24.dp, bottom = 12.dp))
-        if (favs.isEmpty()) Message("Aún no has añadido nada. Usa «+ Mi lista» en cualquier ficha.")
-        else LazyVerticalGrid(
-            columns = GridCells.Adaptive(170.dp),
-            contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 8.dp, bottom = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            itemsIndexed(favs, key = { _, it -> it.key }) { _, it ->
-                PosterCard(it, width = 170.dp) { if (it.kind == Kind.LIVE) nav.push(Screen.Player(liveRequest(it, favs))) else nav.push(Screen.Detail(it)) }
+        Text("Mi Noir+", color = Col.Text, fontSize = 34.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 40.dp, top = 24.dp, bottom = 4.dp))
+        if (history.isEmpty() && favs.isEmpty() && programs.isEmpty() && ups.isEmpty() && seenKeys.isEmpty())
+            Message("Aquí saldrá lo tuyo: lo que tengas a medias, tu lista, tus avisos y lo que hayas visto.")
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+            if (history.isNotEmpty()) item(key = "h") { ContinueRow(history) }
+            listOf("Mi lista · Películas" to Kind.MOVIE, "Mi lista · Series" to Kind.SERIES, "Mi lista · Canales" to Kind.LIVE).forEach { (t, k) ->
+                val l = favs.filter { it.kind == k }
+                if (l.isNotEmpty()) item(key = "f$k") {
+                    SectionTitle("$t (${l.size})")
+                    ScrollRow(l, { it.key }) { PosterCard(it) { if (k == Kind.LIVE) nav.push(Screen.Player(liveRequest(it, l))) else nav.push(Screen.Detail(it)) } }
+                }
+            }
+            if (programs.isNotEmpty() || ups.isNotEmpty()) item(key = "a") {
+                SectionTitle("Mis avisos (${programs.size + ups.size})")
+                Text("Clic derecho en uno para quitarlo.", color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(start = 40.dp, bottom = 6.dp))
+                ScrollRow(programs.map { it as Any } + ups, { a -> if (a is ProgramReminders.Reminder) a.id else Upcoming.remindKey(a as Upcoming.Up) }) { a ->
+                    androidx.compose.foundation.ContextMenuArea(items = {
+                        listOf(androidx.compose.foundation.ContextMenuItem("Quitar aviso") {
+                            if (a is ProgramReminders.Reminder) ProgramReminders.remove(a) else Upcoming.toggleReminder(a as Upcoming.Up)
+                        })
+                    }) {
+                        if (a is ProgramReminders.Reminder) WideCard(programWhen(a.start) + " · " + a.title + " · " + a.channel.name, a.channel.image, 0f) {
+                            nav.push(Screen.Player(liveRequest(a.channel, listOf(a.channel))))
+                        } else (a as Upcoming.Up).let { up ->
+                            WideCard(up.name + " · " + Upcoming.label(up) + (if (up.date > 0) " · ${up.date % 100}/${up.date / 100 % 100}" else ""), up.backdrop ?: up.poster, 0f) { nav.push(Screen.UpInfo(up)) }
+                        }
+                    }
+                }
+            }
+            if (seen.isNotEmpty()) item(key = "v") {
+                SectionTitle("Visto hace poco")
+                ScrollRow(seen, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }
             }
         }
     }
+}
+
+/** «Hoy 22:00», «Mañana 09:30» o «24/12 22:00». */
+private fun programWhen(t: Long): String {
+    val d = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault())
+    val n = java.time.LocalDate.now()
+    val word = when (d.toLocalDate()) { n -> "Hoy"; n.plusDays(1) -> "Mañana"; else -> "${d.dayOfMonth}/${d.monthValue}" }
+    return word + String.format(" %02d:%02d", d.hour, d.minute)
 }
 
 // ───────────────────────── Mi contenido ─────────────────────────

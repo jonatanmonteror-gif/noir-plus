@@ -232,7 +232,7 @@ private fun Sidebar(nav: Nav) {
         NavItem(Icons.Outlined.Tv, Icons.Filled.Tv, "Series", root == Screen.Series) { go(Screen.Series) }
         if (myContentOn) NavItem(Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary, "Mi contenido", root == Screen.MyContent) { go(Screen.MyContent) }
         NavItem(Icons.Outlined.Event, Icons.Filled.Event, "Próximos", root == Screen.Upcoming) { go(Screen.Upcoming) }
-        NavItem(Icons.Outlined.BookmarkBorder, Icons.Filled.Bookmark, "Mi lista", root == Screen.MyList) { go(Screen.MyList) }
+        NavItem(Icons.Outlined.BookmarkBorder, Icons.Filled.Bookmark, "Mi Noir+", root == Screen.MyList) { go(Screen.MyList) }
         NavItem(Icons.Outlined.Search, Icons.Filled.Search, "Buscar", root == Screen.Search) { go(Screen.Search) }
         Spacer(Modifier.weight(1f))
         NavItem(Icons.Outlined.Settings, Icons.Filled.Settings, "Ajustes", root == Screen.Settings) { go(Screen.Settings) }

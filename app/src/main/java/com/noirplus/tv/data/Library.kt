@@ -36,7 +36,7 @@ object Library {
         sortedWith(compareByDescending<Item> { it.added }.thenByDescending { it.year?.toIntOrNull() ?: 0 })
 
     /** Fecha (aaaammdd) de hace n días, para los tramos de Estrenos. */
-    private fun ymdDaysAgo(n: Int): Int {
+    fun daysAgo(n: Int): Int {
         val c = java.util.Calendar.getInstance()
         c.add(java.util.Calendar.DAY_OF_YEAR, -n)
         return c.get(java.util.Calendar.YEAR) * 10000 + (c.get(java.util.Calendar.MONTH) + 1) * 100 + c.get(java.util.Calendar.DAY_OF_MONTH)
@@ -79,7 +79,7 @@ object Library {
     private fun baseStamp(): String {
         val p = Repo.prefs
         return listOf(Repo.dataVersion.intValue, p.profileId, p.isKids, p.hidden.hashCode(), p.locked.hashCode(),
-            p.unlocked || p.pin.isEmpty(), System.identityHashCode(Repo.source), ymdDaysAgo(0)).joinToString("|")
+            p.unlocked || p.pin.isEmpty(), System.identityHashCode(Repo.source), daysAgo(0)).joinToString("|")
     }
 
     private fun stamp(catId: String): String = baseStamp() + when {
@@ -211,8 +211,8 @@ object Library {
                     // Series nuevas: estrenadas de cero (temporada 1, capítulo 1) en los últimos N días,
                     // por la fecha de estreno de la propia serie (no por el último capítulo).
                     spec.startsWith("new") -> {
-                        val from = ymdDaysAgo(spec.removePrefix("new").toIntOrNull() ?: 90)
-                        val today = ymdDaysAgo(0)
+                        val from = daysAgo(spec.removePrefix("new").toIntOrNull() ?: 90)
+                        val today = daysAgo(0)
                         all.filter { it.first in from..today && it.first % 10000 != 0 }.sortedByDescending { it.first }.map { it.item }
                     }
                     // Tramo por fecha de estreno real: "w<desde>-<hasta>" en días, sin repetir el día del borde.
@@ -220,8 +220,8 @@ object Library {
                     spec.startsWith("w") -> {
                         val r = spec.removePrefix("w").split('-')
                         val a = r.getOrNull(0)?.toIntOrNull() ?: 0
-                        val hi = ymdDaysAgo(if (a == 0) 0 else a + 1)
-                        val lo = ymdDaysAgo(r.getOrNull(1)?.toIntOrNull() ?: 7)
+                        val hi = daysAgo(if (a == 0) 0 else a + 1)
+                        val lo = daysAgo(r.getOrNull(1)?.toIntOrNull() ?: 7)
                         all.filter { it.latest in lo..hi }.sortedByDescending { it.latest }.map { it.item }
                     }
                     // Compatibilidad con ids antiguos por año ("2026", "<2023")

@@ -1,4 +1,8 @@
 Novedades de la próxima versión de Windows. Una línea por punto, empezando por «- ».
+- «Mi Noir+» sustituye a la pestaña «Mi lista»: junta lo que tienes a medias, tu lista, tus avisos y lo que has visto hace poco.
+- Etiquetas en las carátulas: «Estreno», «Nueva temporada» y «Nuevo capítulo».
+- Continuar viendo: con el clic derecho ya puedes «Ir a la ficha».
+- Inicio tiene las mismas filas que la tele: tendencias, capítulos nuevos y lo de cada plataforma.
 - Películas y Series se abren siempre en Estrenos. El orden de arriba es: Estrenos, Plataformas, Géneros y Recién subido.
 - Series con muchas temporadas: ahora se ven todas (antes la fila se cortaba y no se podía seguir con el ratón). Lo mismo con los filtros por plataforma y género y las carpetas de Programación.
 - Estrenos ya no va por años: «Estrenos de esta semana», «Este mes» y «Últimos 3 meses», por la fecha real (en series cuenta también el capítulo nuevo).
