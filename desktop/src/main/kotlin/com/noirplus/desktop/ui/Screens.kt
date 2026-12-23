@@ -155,7 +155,7 @@ fun Field(label: String, value: String, password: Boolean = false, onDone: (() -
 
 // ───────────────────────── Inicio ─────────────────────────
 
-private fun greeting(): String = when (java.time.LocalTime.now().hour) {
+fun greeting(): String = when (java.time.LocalTime.now().hour) {
     in 6..13 -> "Buenos días"
     in 14..20 -> "Buenas tardes"
     else -> "Buenas noches"

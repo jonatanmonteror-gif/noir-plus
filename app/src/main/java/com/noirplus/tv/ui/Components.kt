@@ -877,8 +877,7 @@ class EdgeSpec(private val keylinePx: Float) : BringIntoViewSpec {
 }
 
 /** Envuelve una fila horizontal de la tele con el desplazamiento suave por bordes. */
-@OptIn(ExperimentalFoundationApi::class)
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvHorizontalScroll(content: @Composable () -> Unit) {
     val d = LocalDims.current
