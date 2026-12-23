@@ -213,14 +213,45 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         }
     }
 
-    fun load(r: PlayRequest) {
+    var loadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // Número de canal que se está tecleando
+    var typed by remember { mutableStateOf("") }
+    // Intro de la serie: se aprende de lo que saltas tú, y luego se ofrece en el resto de capítulos
+    var introTick by remember { mutableIntStateOf(0) }
+    val intro = remember(req.parent, introTick) { req.parent?.takeIf { !req.isLive }?.let { Store.introOf(it) } }
+    var introDone by remember(req.key) { mutableStateOf(false) }
+    var jumpFrom by remember(req.key) { mutableLongStateOf(-1L) }
+    var jumpTo by remember(req.key) { mutableLongStateOf(0L) }
+    var jumpAt by remember(req.key) { mutableLongStateOf(0L) }
+    /** Un salto hecho por ti (los seguidos cuentan como uno solo). */
+    fun noteJump(delta: Long? = null, target: Long? = null) {
+        if (req.isLive || req.parent == null) return
+        val now = System.currentTimeMillis()
+        val chained = jumpFrom >= 0 && now - jumpAt < 8_000
+        val here = if (chained) maxOf(time, jumpTo) else time
+        if (!chained) jumpFrom = time
+        jumpTo = target ?: (here + (delta ?: 0))
+        jumpAt = now
+    }
+    LaunchedEffect(jumpAt) {
+        if (jumpAt == 0L) return@LaunchedEffect
+        val parent = req.parent ?: return@LaunchedEffect
+        delay(8_000)
+        // Un salto de 25 s a 2 min y medio, en los primeros 5 minutos: eso es la intro
+        if (jumpFrom in 3_000..300_000 && jumpTo - jumpFrom in 25_000..150_000) { Store.setIntro(parent, jumpFrom, jumpTo); introTick++ }
+        jumpFrom = -1
+    }
+
+    fun load(r: PlayRequest, wait: Long = 0L) {
         error = null; ended = false; buffering = true; countdown = null; time = 0; length = 0
         // Reserva de vídeo: la normal o la que se haya puesto desde el panel para este aparato
         val mult = when (Store.bufferLevel) { "max" -> 3; "grande" -> 2; else -> 1 }
         val opts = mutableListOf(":http-user-agent=${Http.UA}", ":network-caching=${(if (r.isLive) 3000 else 1500) * mult}")
         com.noirplus.desktop.data.DeviceGate.Qos.begin()
         if (r.startMs > 0) opts += ":start-time=${r.startMs / 1000}"
-        scope.launch(Dispatchers.IO) { video.mp.media().play(r.url, *opts.toTypedArray()) }
+        // Pasando canales deprisa solo se abre el último
+        loadJob?.cancel()
+        loadJob = scope.launch(Dispatchers.IO) { if (wait > 0) delay(wait); video.mp.media().play(r.url, *opts.toTypedArray()) }
     }
 
     fun hasNext() = req.episodes.isNotEmpty() && req.episodeIndex in 0 until req.episodes.lastIndex
@@ -248,8 +279,8 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         triedAlt = false; retries = 0; reconnecting = false
         val nr = r.copy(url = url, title = ch.name, key = ch.key, image = ch.image, channelIndex = target)
         req = nr
-        load(nr)
-        toast = ch.name
+        load(nr, 350)
+        toast = (r.channelNumbers.getOrNull(target)?.let { "$it  " } ?: "") + ch.name
     }
 
     fun zap(delta: Int) {
@@ -257,6 +288,15 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         if (!r.isLive || r.channels.isEmpty()) return
         zapTo(r.channelIndex + delta)
     }
+
+    /** Va al canal con el número tecleado (el del dial, si la lista lo tiene; si no, su puesto). */
+    fun goTyped() {
+        val n = typed.toIntOrNull(); typed = ""
+        if (n == null) return
+        val i = if (req.channelNumbers.isNotEmpty()) req.channelNumbers.indexOf(n) else n - 1
+        if (i in req.channels.indices) zapTo(i) else toast = "No hay canal $n"
+    }
+    LaunchedEffect(typed) { if (typed.isNotEmpty()) { delay(1500); goTyped() } }
 
     // Salta al último canal visto (como el botón "canal anterior" de la tele)
     fun lastChannel() { if (prevIndex in req.channels.indices) zapTo(prevIndex) }
@@ -459,6 +499,8 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                 Store.markWatched(req.parent ?: req.key)
                 nextTotal = 8; countdown = 8
             }
+            // Si vuelves atrás en el vídeo (o acaba de cambiar de capítulo), la cuenta se para
+            else if (countdown != null && !ended && (length <= 0 || time < length - 35_000)) countdown = null
             if (++n % 20 == 0) saveProgress()
         }
     }
@@ -474,6 +516,11 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     }
 
     // Driver de la cuenta atrás del siguiente capítulo (sirve al aviso anticipado y al del final)
+    fun cancelNext() {
+        countdown = null; earlyCancelled = true
+        // Con el capítulo ya terminado no queda nada que ver: se vuelve a la ficha
+        if (ended) exit()
+    }
     LaunchedEffect(countdown != null) {
         if (countdown == null) return@LaunchedEffect
         while ((countdown ?: 0) > 0) { delay(1000); countdown = (countdown ?: 1) - 1 }
@@ -481,7 +528,15 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     }
 
     fun togglePause() { scope.launch(Dispatchers.IO) { video.mp.controls().pause() } }
-    fun seekBy(ms: Long) { if (!req.isLive) scope.launch(Dispatchers.IO) { video.mp.controls().skipTime(ms) }; toast = if (ms > 0) "+${ms / 1000} s" else "${ms / 1000} s" }
+    fun seekBy(ms: Long) { if (!req.isLive) noteJump(delta = ms); if (!req.isLive) scope.launch(Dispatchers.IO) { video.mp.controls().skipTime(ms) }; toast = if (ms > 0) "+${ms / 1000} s" else "${ms / 1000} s" }
+    val introShown = intro != null && !introDone && askAt == 0L && countdown == null && length > 0 && time >= intro.first - 5_000 && time < intro.second - 8_000
+    fun skipIntro() {
+        val (a, b) = intro ?: return
+        introDone = true
+        // Dentro de la intro, a su final; si empieza un poco más tarde, se salta lo que dura
+        val to = (if (time >= a) b else time + (b - a)).coerceAtMost((length - 5_000).coerceAtLeast(0))
+        scope.launch(Dispatchers.IO) { video.mp.controls().setTime(to) }
+    }
     fun setVol(v: Int) { volume = v.coerceIn(0, 150); video.mp.audio().setVolume(volume); Store.volume = volume; toast = "Volumen $volume%" }
     fun toggleFull() {
         com.noirplus.desktop.WinScreen.toggle()
@@ -510,8 +565,26 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             }
             return@KeyHandler true
         }
+        // «A continuación»: Intro (tecla) la pone ya y Esc la cancela (sin salir del vídeo)
+        if (countdown != null) when (e.key) {
+            Key.Enter, Key.NumPadEnter -> { countdown = null; playNext(); return@KeyHandler true }
+            Key.Escape, Key.Backspace -> { cancelNext(); return@KeyHandler true }
+            else -> {}
+        }
+        // Número de canal con el teclado
+        if (req.isLive && req.channels.isNotEmpty()) {
+            val d = e.utf16CodePoint.toChar()
+            if (d in '0'..'9') { typed = (typed + d).takeLast(4); return@KeyHandler true }
+            if (typed.isNotEmpty()) when (e.key) {
+                Key.Enter, Key.NumPadEnter -> { goTyped(); return@KeyHandler true }
+                Key.Backspace -> { typed = typed.dropLast(1); return@KeyHandler true }
+                Key.Escape -> { typed = ""; return@KeyHandler true }
+                else -> {}
+            }
+        }
         lastMove = System.currentTimeMillis()
         when (e.key) {
+            Key.I -> { if (introShown) skipIntro(); true }
             Key.Spacebar, Key.K -> { togglePause(); true }
             Key.DirectionRight -> { if (req.isLive) zap(1) else seekBy(10_000); true }
             Key.DirectionLeft -> { if (req.isLive) zap(-1) else seekBy(-10_000); true }
@@ -616,7 +689,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                     }
                     Column(Modifier.padding(start = 16.dp)) {
                         Text(req.title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (req.isLive) Text("EN DIRECTO  ·  ← → cambiar de canal  ·  L último canal  ·  B favorito", color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        if (req.isLive) Text("EN DIRECTO  ·  ← → o su número: cambiar de canal  ·  L último canal  ·  B favorito", color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
                 // Abajo: barra de tiempo y botones
@@ -631,7 +704,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                             value = dragging ?: (time.toFloat() / length).coerceIn(0f, 1f),
                             onValueChange = { dragging = it; lastMove = System.currentTimeMillis() },
                             onValueChangeFinished = {
-                                dragging?.let { f -> scope.launch(Dispatchers.IO) { video.mp.controls().setTime((f * length).toLong()) } }
+                                dragging?.let { f -> noteJump(target = (f * length).toLong()); scope.launch(Dispatchers.IO) { video.mp.controls().setTime((f * length).toLong()) } }
                                 dragging = null
                             },
                             colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
@@ -642,6 +715,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                             Text("-" + fmtTime(length - time), color = Col.Sub, fontSize = 13.sp)
                         }
                     }
+                    if (req.isLive) LiveNow(req)
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!req.isLive) RoundIcon(Icons.Filled.Replay10, "−10 s") { seekBy(-10_000) }
                         else RoundIcon(Icons.Filled.SkipPrevious, "Canal anterior") { zap(-1) }
@@ -704,6 +778,19 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
             }
         }
 
+        if (introShown && !epListOpen && menu == null) Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = if (showControls) 190.dp else 60.dp)
+                .clip(RoundedCornerShape(10.dp)).background(Color.White).clickable { skipIntro() }.pointerHoverIcon(PointerIcon.Hand)
+                .padding(horizontal = 22.dp, vertical = 12.dp),
+        ) { Text("Saltar intro", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        if (typed.isNotEmpty()) {
+            val i = typed.toIntOrNull()?.let { n -> if (req.channelNumbers.isNotEmpty()) req.channelNumbers.indexOf(n) else n - 1 } ?: -1
+            Column(Modifier.align(Alignment.TopEnd).padding(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.75f))
+                .padding(horizontal = 22.dp, vertical = 12.dp), horizontalAlignment = Alignment.End) {
+                Text(typed, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                req.channels.getOrNull(i)?.let { Text(it.name, color = Col.Sub, fontSize = 14.sp, maxLines = 1) }
+            }
+        }
         toast?.let {
             Text(it, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 90.dp).clip(RoundedCornerShape(50))
@@ -803,7 +890,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                         Box(
                             Modifier.height(42.dp).width(132.dp).clip(RoundedCornerShape(9.dp))
                                 .background(Color.White.copy(alpha = 0.10f)).pointerHoverIcon(PointerIcon.Hand)
-                                .clickable { countdown = null; earlyCancelled = true },
+                                .clickable { cancelNext() },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("Cancelar", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -812,6 +899,34 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
                 }
             }
         }
+    }
+}
+
+/** Lo que echan ahora (con lo que lleva) y lo siguiente en el canal que se está viendo. */
+@Composable
+private fun LiveNow(req: PlayRequest) {
+    LaunchedEffect(Unit) { Epg.ensure() }
+    val v = Epg.version.intValue
+    val now by produceState(System.currentTimeMillis()) { while (true) { delay(20_000); value = System.currentTimeMillis() } }
+    val guide = remember(req.key, v) {
+        LiveIndex.current?.channelOf(req.key)?.let { Epg.of(it, req.channelNumbers.getOrNull(req.channelIndex)?.let { n -> MovistarDial.names(n) } ?: emptyList()) }
+    } ?: return
+    val cur = guide.at(now)
+    val next = guide.next(now)
+    if (cur == null && next == null) return
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        if (cur != null) {
+            Text(cur.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(hhmm(cur.start), color = Col.Sub, fontSize = 12.sp)
+                Box(Modifier.padding(horizontal = 10.dp).width(240.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.22f))) {
+                    Box(Modifier.fillMaxWidth(cur.progress(now)).fillMaxHeight().background(Color.White))
+                }
+                Text(hhmm(cur.end), color = Col.Sub, fontSize = 12.sp)
+            }
+        }
+        if (next != null) Text("Después  ${hhmm(next.start)}  ${next.title}", color = Col.Sub, fontSize = 13.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

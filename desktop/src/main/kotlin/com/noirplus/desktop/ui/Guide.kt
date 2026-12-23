@@ -136,8 +136,12 @@ fun GuideScreen() {
     val shown = hovered ?: rows.firstOrNull()?.let { r -> r.epg.at(now)?.let { r to it } }
     val play: (Int) -> Unit = { i ->
         val list = rows.map { it.ch.item }
-        nav.push(Screen.Player(liveRequest(list[i], list)))
+        nav.push(Screen.Player(liveRequest(list[i], list, rows.map { it.number })))
     }
+    // Avisos puestos (canal@hora): se marcan en la parrilla
+    val reminded = remember(changes) { ProgramReminders.all().map { it.id }.toSet() }
+    fun rid(r: GuideRow, p: Epg.Prog) = r.ch.item.key + "@" + p.start
+    fun remind(r: GuideRow, p: Epg.Prog) = ProgramReminders.toggle(r.ch.item, r.number, p.title, p.start)
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -148,7 +152,9 @@ fun GuideScreen() {
             Spacer(Modifier.width(8.dp))
             GChip("Después  ▶", false) { scope.launch { hs.animateScrollTo(hs.value + xOf(start + 2 * 3600_000L)) } }
         }
-        GuideHero(shown, now) { shown?.let { s -> rows.indexOf(s.first).takeIf { it >= 0 }?.let(play) } }
+        GuideHero(shown, now, shown?.let { rid(it.first, it.second) in reminded } == true, { shown?.let { (r, p) -> remind(r, p) } }) {
+            shown?.let { s -> rows.indexOf(s.first).takeIf { it >= 0 }?.let(play) }
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 32.dp, end = 32.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             folders.forEach { (id, label) -> GChip(label, id == folder) { folder = id; hovered = null } }
@@ -186,7 +192,10 @@ fun GuideScreen() {
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f))
                         }
                         Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hs)) {
-                            Strip(r, start, end, perMin, totalW, now, onHover = { p -> hovered = r to p }) { play(i) }
+                            // Clic: lo que está en antena se ve; lo que aún no ha empezado pone (o quita) un aviso
+                            Strip(r, start, end, perMin, totalW, now, { rid(r, it) in reminded }, onHover = { p -> hovered = r to p }) { p ->
+                                if (p.start > System.currentTimeMillis()) { hovered = r to p; remind(r, p) } else play(i)
+                            }
                         }
                     }
                 }
@@ -207,7 +216,7 @@ private fun GChip(label: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Strip(r: GuideRow, start: Long, end: Long, perMin: Dp, totalW: Dp, now: Long, onHover: (Epg.Prog) -> Unit, onClick: () -> Unit) {
+private fun Strip(r: GuideRow, start: Long, end: Long, perMin: Dp, totalW: Dp, now: Long, reminded: (Epg.Prog) -> Boolean, onHover: (Epg.Prog) -> Unit, onClick: (Epg.Prog) -> Unit) {
     val progs = remember(r, start) { r.epg.progs.filter { it.end > start && it.start < end } }
     Box(Modifier.width(totalW).fillMaxHeight()) {
         progs.forEach { p ->
@@ -221,13 +230,13 @@ private fun Strip(r: GuideRow, start: Long, end: Long, perMin: Dp, totalW: Dp, n
                 Modifier.offset(x = perMin * ((a - start) / 60_000L).toFloat()).width(w).fillMaxHeight().padding(end = 3.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(when { h -> Color.White; airing -> Col.Surface2; else -> Col.Surface.copy(alpha = if (past) 0.55f else 1f) })
-                    .hoverable(src).clickable(interactionSource = src, indication = null) { onClick() }.pointerHoverIcon(PointerIcon.Hand),
+                    .hoverable(src).clickable(interactionSource = src, indication = null) { onClick(p) }.pointerHoverIcon(PointerIcon.Hand),
             ) {
                 Box(Modifier.width(3.dp).fillMaxHeight().background(kindColor(p.kind).copy(alpha = if (past && !h) 0.4f else 1f)))
                 if (w > 26.dp) Column(Modifier.padding(horizontal = 8.dp, vertical = 7.dp).weight(1f)) {
                     Text(p.title, color = if (h) Color.Black else if (past) Col.Sub else Col.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(hhmm(p.start) + if (airing) "  ·  ahora" else "", color = if (h) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 11.sp,
+                    Text(hhmm(p.start) + if (airing) "  ·  ahora" else if (reminded(p)) "  ·  aviso puesto" else "", color = if (h) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 11.sp,
                         maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                     if (airing) Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(50))
                         .background(if (h) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.12f))) {
@@ -240,9 +249,9 @@ private fun Strip(r: GuideRow, start: Long, end: Long, perMin: Dp, totalW: Dp, n
 }
 
 @Composable
-private fun GuideHero(sel: Pair<GuideRow, Epg.Prog>?, now: Long, onPlay: () -> Unit) {
+private fun GuideHero(sel: Pair<GuideRow, Epg.Prog>?, now: Long, reminded: Boolean, onRemind: () -> Unit, onPlay: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(186.dp).padding(horizontal = 32.dp, vertical = 14.dp)) {
-        if (sel == null) { Text("Pasa el ratón por un programa para ver su ficha", color = Col.Sub, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center)); return@Box }
+        if (sel == null) { Text("Pasa el ratón por un programa para ver su ficha. Clic en uno que aún no ha empezado: te avisamos.", color = Col.Sub, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center)); return@Box }
         val (r, p) = sel
         val airing = p.airing(now)
         Row(Modifier.fillMaxSize()) {
@@ -270,7 +279,10 @@ private fun GuideHero(sel: Pair<GuideRow, Epg.Prog>?, now: Long, onPlay: () -> U
                 if (p.desc.isNotEmpty()) Text(p.desc, color = Col.Text.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp).widthIn(max = 900.dp))
             }
-            NButton(if (airing) "▶  Ver ahora" else "▶  Ver canal", primary = true, modifier = Modifier.align(Alignment.CenterVertically)) { onPlay() }
+            Column(Modifier.align(Alignment.CenterVertically).width(180.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NButton(if (airing) "▶  Ver ahora" else "▶  Ver canal", primary = true, modifier = Modifier.fillMaxWidth()) { onPlay() }
+                if (p.start > now) NButton(if (reminded) "Quitar aviso" else "Avisarme", modifier = Modifier.fillMaxWidth()) { onRemind() }
+            }
         }
     }
 }

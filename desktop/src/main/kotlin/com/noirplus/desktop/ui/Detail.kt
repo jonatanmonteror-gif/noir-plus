@@ -153,10 +153,20 @@ private fun SeriesDetail(item: Item) {
     }
     val fav = remember(changes) { Store.isFavorite(item) }
     val seasons = sd?.seasons?.keys?.toList().orEmpty()
-    var season by remember(sd) { mutableStateOf(seasons.firstOrNull() ?: 1) }
     val history = remember(changes) { Store.history() }
     val last = remember(history) { history.firstOrNull { it.parent == item.key } }
     val allEps = remember(sd) { sd?.seasons?.values?.flatten().orEmpty() }
+    // Capítulo por el que vas: la ficha se abre en su temporada y lo deja marcado (y te sigue si avanzas viéndola)
+    val at = remember(allEps, last?.key) { last?.let { l -> allEps.firstOrNull { "EP:${it.id}" == l.key } } }
+    var season by remember(sd) { mutableStateOf(at?.season?.takeIf { it in seasons } ?: seasons.firstOrNull() ?: 1) }
+    val seasonState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(sd, at?.id) {
+        val e = at ?: return@LaunchedEffect
+        val key = sd?.seasons?.entries?.firstOrNull { (_, l) -> l.any { it.id == e.id } } ?: return@LaunchedEffect
+        season = key.key
+        withFrameNanos { }; withFrameNanos { }
+        runCatching { seasonState.scrollToItem((seasons.indexOf(key.key) - 2).coerceAtLeast(0)) }
+    }
 
     fun playEp(ep: Episode, start: Long) {
         val idx = allEps.indexOf(ep)
@@ -175,7 +185,7 @@ private fun SeriesDetail(item: Item) {
                     if (last != null) NButton("▶  Continuar · " + last.title.substringAfterLast("· "), primary = true) {
                         nav.push(Screen.Player(PlayRequest(url = last.url, title = last.title, key = last.key, image = last.image, isLive = false,
                             startMs = last.position, parent = item.key, episodes = allEps,
-                            episodeIndex = allEps.indexOfFirst { "EP:${it.id}" == last.key }, seriesName = item.name)))
+                            episodeIndex = allEps.indexOfFirst { "EP:${it.id}" == last.key }, seriesName = item.name, askResume = false)))
                     } else if (first != null) NButton("▶  Ver T${first.season} E${first.number}", primary = true) { playEp(first, 0) }
                     NButton(if (fav) "✓  En mi lista" else "+  Mi lista") { Store.toggleFavorite(item) }
                     NButton("Tráiler") {
@@ -193,7 +203,7 @@ private fun SeriesDetail(item: Item) {
                         errorMsg?.let { Text(it, color = Col.Sub, fontSize = 13.sp) }
                         NButton("Reintentar") { attempt++ }
                     }
-                    else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    else -> LazyRow(state = seasonState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(seasons) { s ->
                             val sel = s == season
                             Text("Temporada $s", color = if (sel) Color.Black else Col.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -206,19 +216,19 @@ private fun SeriesDetail(item: Item) {
             }
             items(sd?.seasons?.get(season).orEmpty(), key = { it.id }) { ep ->
                 val p = history.firstOrNull { it.key == "EP:${ep.id}" }
-                EpisodeRow(ep, item, p) { playEp(ep, p?.position ?: 0L) }
+                EpisodeRow(ep, item, p, ep.id == at?.id) { playEp(ep, p?.position ?: 0L) }
             }
         }
     }
 }
 
 @Composable
-private fun EpisodeRow(ep: Episode, series: Item, progress: Progress?, onClick: () -> Unit) {
+private fun EpisodeRow(ep: Episode, series: Item, progress: Progress?, current: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     Row(
         Modifier.fillMaxWidth().widthIn(max = 980.dp).padding(vertical = 5.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (hovered) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+            .background(Color.White.copy(alpha = if (hovered) 0.10f else if (current) 0.06f else 0f))
             .hoverable(src).clickable(interactionSource = src, indication = null) { onClick() }.pointerHoverIcon(PointerIcon.Hand).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -234,6 +244,7 @@ private fun EpisodeRow(ep: Episode, series: Item, progress: Progress?, onClick: 
         Column(Modifier.padding(start = 18.dp).weight(1f)) {
             val t = cleanEpTitle(ep.title, series.name).ifBlank { "Episodio ${ep.number}" }
             Text("${ep.number}. $t", color = Col.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (current) Text("Vas por aquí", color = Color(0xFFE8B04F), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 3.dp))
             ep.duration?.let { Text(it, color = Col.Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp)) }
             ep.plot?.let { Text(it, color = Col.Sub, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp)) }

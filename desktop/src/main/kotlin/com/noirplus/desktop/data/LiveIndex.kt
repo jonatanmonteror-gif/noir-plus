@@ -44,6 +44,20 @@ object LiveIndex {
         val themes: List<Theme> get() = THEMES.filter { t -> channels.any { it.theme == t.id } }
     }
 
+    private val RX_EMPTY = Regex("""\(\s*\)|\[\s*]""")
+    private val RX_SPACES = Regex("""\s{2,}""")
+
+    /** Lo último construido: Directo y Programación usan el mismo índice mientras no cambien los canales. */
+    private var lastItems: List<Item>? = null
+    private var lastOverrides: Map<String, String>? = null
+    private var lastIndex: Index? = null
+
+    @Synchronized
+    fun build(items: List<Item>, catName: (String) -> String?, overrides: Map<String, String>): Index {
+        lastIndex?.let { if (lastItems === items && lastOverrides == overrides) return it.also { i -> current = i } }
+        return buildNow(items, catName, overrides).also { lastItems = items; lastOverrides = overrides; lastIndex = it }
+    }
+
     @Volatile
     var current: Index? = null
         private set
@@ -245,7 +259,7 @@ object LiveIndex {
      * Construye el índice: [catName] da el nombre de la carpeta del proveedor de cada canal (ayuda a saber país y temática),
      * [overrides] son las temáticas elegidas a mano (clave del canal → temática).
      */
-    fun build(items: List<Item>, catName: (String) -> String?, overrides: Map<String, String>): Index {
+    private fun buildNow(items: List<Item>, catName: (String) -> String?, overrides: Map<String, String>): Index {
         data class Parsed(val item: Item, val country: String?, val name: String, val base: String, val q: Int, val cat: String, val order: Int, val raw: String)
 
         val parsed = ArrayList<Parsed>(items.size)
@@ -261,12 +275,12 @@ object LiveIndex {
             val low = norm(cat).let { c -> c.contains("bajas conexiones") || c.contains("baja calidad") || c.contains("low") }
             val q = if (low) 5 else quality(rest)
             val clean = rest.replace(QUALITY, " ").replace(JUNK, " ")
-                .replace(Regex("""\(\s*\)|\[\s*]"""), " ")
-                .replace(Regex("""\s{2,}"""), " ").trim(' ', '-', ':', '.', '–')
+                .replace(RX_EMPTY, " ")
+                .replace(RX_SPACES, " ").trim(' ', '-', ':', '.', '–')
             val name = clean.ifBlank { it.name.trim() }
             val base = groupKey(name)
-            val raw = rest.replace(JUNK, " ").replace(Regex("""\(\s*\)|\[\s*]"""), " ")
-                .replace(Regex("""\s{2,}"""), " ").trim(' ', '-', ':', '.', '–').ifBlank { name }
+            val raw = rest.replace(JUNK, " ").replace(RX_EMPTY, " ")
+                .replace(RX_SPACES, " ").trim(' ', '-', ':', '.', '–').ifBlank { name }
             parsed += Parsed(it, country, name, base, q, cat, i, raw)
         }
 

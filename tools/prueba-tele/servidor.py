@@ -9,7 +9,7 @@ N_MOV, N_SER = 30000, 9000
 PAL = "sombra rio fuego casa noche mar viento reina lobo ciudad invierno secreto camino luz guerra jardin espejo tren isla piedra".split()
 def ymd(t): return time.strftime("%Y%m%d", time.localtime(t))
 def title(i): return f"{PAL[i%20].capitalize()} {PAL[(i//20)%20]} {PAL[(i//400)%20]} {i}"
-BASE = "http://10.0.2.2:8080"
+BASE = os.environ.get("BASE", "http://10.0.2.2:8080")
 movies = [{"stream_id": i+1, "name": f"ES| {title(i)} ({2026-i%30}) 4K", "stream_icon": f"{BASE}/p.png", "category_id": str(i%12+1),
   "rating": "7.1", "container_extension": "mp4", "added": str(NOW-i*600), "tmdb": str(100000+i) if i%3 else ""} for i in range(N_MOV)]
 series = [{"series_id": i+1, "name": f"ES| {title(i)}", "cover": f"{BASE}/p.png", "category_id": str(i%8+1), "rating": "8",
@@ -81,6 +81,8 @@ class H(BaseHTTPRequestHandler):
             if n == "latest.json": return self.out(J({"tag": "v2.0.1", "code": 1}))
             return self.out(b"no", "text/plain", 404)
         if u.path.startswith("/movie/"): return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
+        # En el PC, la temporada 2 dura 10 minutos (para probar «Saltar intro»)
+        if u.path.startswith("/series/") and os.environ.get("BASE") and u.path.split("/")[-1].split(".")[0][-2:-1] == "2": return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
         if u.path.startswith("/series/"): return self.media(os.path.join(W, "corto.mp4"), "video/mp4")
         if u.path.startswith("/live/"):
             return self.media(os.path.join(W, "live.m3u8"), "application/vnd.apple.mpegurl") if u.path.endswith("m3u8") else self.media(os.path.join(W, "seg0.ts"), "video/mp2t")

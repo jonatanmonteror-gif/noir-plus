@@ -140,7 +140,11 @@ fun LiveScreen() {
                 Text("Clic derecho en un canal: favoritos y cambiar de temática", color = Col.Sub, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 28.dp, bottom = 6.dp))
                 val list = shown.map { it.item }
-                val open: (Int) -> Unit = { i -> nav.push(Screen.Player(liveRequest(list[i], list))) }
+                // En Movistar+ el número es el del dial; en el resto, su puesto en la lista
+                val byDial = sel == MPLUS && !searching
+                val open: (Int) -> Unit = { i ->
+                    nav.push(Screen.Player(liveRequest(list[i], list, if (byDial) shown.mapIndexed { n, c -> dialOf[c.key] ?: (n + 1) } else emptyList())))
+                }
                 @Composable
                 fun withMenu(ch: LiveIndex.Channel, content: @Composable () -> Unit) {
                     val fav = ch.alts.any { it.key in favKeys }
@@ -163,8 +167,10 @@ fun LiveScreen() {
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         itemsIndexed(shown, key = { i, it -> "$i:${it.key}" }) { i, ch ->
                             val dial = if (sel == MPLUS && !searching) dialOf[ch.key] else null
-                            val onAir = remember(ch.key, epgV, clock / 60_000) { Epg.of(ch, dial?.let { MovistarDial.names(it) } ?: emptyList())?.at(clock) }
-                            withMenu(ch) { ChannelCard(ch, dial ?: (i + 1), ch.alts.any { it.key in favKeys }, onAir, clock) { open(i) } }
+                            val guide = remember(ch.key, epgV) { Epg.of(ch, dial?.let { MovistarDial.names(it) } ?: emptyList()) }
+                            val onAir = remember(guide, clock / 60_000) { guide?.at(clock) }
+                            val later = remember(guide, clock / 60_000) { guide?.next(clock) }
+                            withMenu(ch) { ChannelCard(ch, dial ?: (i + 1), ch.alts.any { it.key in favKeys }, onAir, later, clock) { open(i) } }
                         }
                     }
                     else -> LazyVerticalGrid(
@@ -210,7 +216,7 @@ private fun ChannelBox(ch: LiveIndex.Channel, number: Int, fav: Boolean, onClick
 
 /** Canal en lista: número, logo, nombre, país. */
 @Composable
-private fun ChannelCard(ch: LiveIndex.Channel, number: Int, fav: Boolean, onAir: Epg.Prog? = null, clock: Long = 0L, onClick: () -> Unit) {
+private fun ChannelCard(ch: LiveIndex.Channel, number: Int, fav: Boolean, onAir: Epg.Prog? = null, later: Epg.Prog? = null, clock: Long = 0L, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     Row(
@@ -235,6 +241,11 @@ private fun ChannelCard(ch: LiveIndex.Channel, number: Int, fav: Boolean, onAir:
                     Box(Modifier.fillMaxWidth(onAir.progress(clock)).fillMaxHeight().background(if (hovered) Color.Black else Color.White))
                 }
             }
+        }
+        if (later != null) Column(Modifier.padding(horizontal = 14.dp).width(300.dp)) {
+            Text("Después", color = if (hovered) Color.Black.copy(alpha = 0.5f) else Col.Sub.copy(alpha = 0.7f), fontSize = 11.sp)
+            Text("${hhmm(later.start)}  ${later.title}", color = if (hovered) Color.Black.copy(alpha = 0.65f) else Col.Sub, fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
         }
         ch.country?.let { Text(it, color = if (hovered) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
         if (fav) Text("★", color = if (hovered) Color.Black else Color(0xFFF5C518), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
