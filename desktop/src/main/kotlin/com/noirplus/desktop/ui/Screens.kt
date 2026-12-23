@@ -342,6 +342,7 @@ fun CategoryRow(kind: Kind, cat: Category) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryScreen(kind: Kind, cat: Category) {
     val src = Repo.source ?: return Message("No hay ninguna lista configurada")
@@ -396,15 +397,13 @@ fun CategoryScreen(kind: Kind, cat: Category) {
             }
         }
         if (canPlat || canGenre) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(bottom = 6.dp)) {
-                if (canPlat) items(Tmdb.platforms, key = { "fp:$it" }) { p ->
-                    PickChip(p, p in plats) { plats = if (p in plats) plats - p else plats + p }
-                }
+            if (canPlat) FlowRow(Modifier.padding(start = 40.dp, end = 40.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tmdb.platforms.forEach { p -> PickChip(p, p in plats) { plats = if (p in plats) plats - p else plats + p } }
             }
-            if (canGenre) LazyRow(contentPadding = PaddingValues(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(bottom = 10.dp)) {
-                items(Tmdb.genreNames(kind).entries.toList(), key = { "fg:${it.key}" }) { g ->
+            if (canGenre) FlowRow(Modifier.padding(start = 40.dp, end = 40.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tmdb.genreNames(kind).entries.forEach { g ->
                     PickChip(g.value, g.key in genres) { genres = if (g.key in genres) genres - g.key else genres + g.key }
                 }
             }
