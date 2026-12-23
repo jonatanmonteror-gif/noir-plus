@@ -86,12 +86,13 @@ jobs:
           <boolean name="gateOk" value="true" /><boolean name="gateLegacy" value="true" /><boolean name="accessOk" value="true" /><boolean name="seen20" value="true" /><int name="notesSeen" value="99999" /></map>
           X
           adb push noirplus.xml /data/local/tmp/ && adb shell "run-as com.noirplus.tv mkdir -p shared_prefs; run-as com.noirplus.tv cp /data/local/tmp/noirplus.xml shared_prefs/noirplus.xml"
+          adb logcat -c; adb logcat -s NoirFilas > /tmp/w/filas.log 2>&1 &
           python3 /tmp/prueba/mando.py /tmp/capturas ${{ matrix.nombre }} || true
           cp /tmp/w/*.log /tmp/capturas/ || true
           mkdir -p /tmp/capturas/jpg; for f in /tmp/capturas/*.png; do ffmpeg -v error -y -i "$f" -vf scale=960:-1 -q:v 5 "/tmp/capturas/jpg/$(basename "${f%.png}").jpg"; done
           cd /tmp/capturas/jpg && ls && mkdir -p /tmp/h && ffmpeg -v error -y -framerate 1 -pattern_type glob -i '*.jpg' -vf "scale=640:-1,tile=2x3:padding=6" -q:v 7 /tmp/h/h%02d.jpg
           for h in /tmp/h/*.jpg; do echo "HOJA $(basename $h)"; base64 -w 3000 "$h" | sed 's/^/B64 /'; done
-          grep -h "NoirFilas" /tmp/capturas/logcat.txt | tail -60 || true
+          sed 's/^/FILA /' /tmp/w/filas.log | head -90
       - uses: actions/upload-artifact@v4
         if: always()
         with:

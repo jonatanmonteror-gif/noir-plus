@@ -270,7 +270,11 @@ class XtreamSource(
         return allCache[kind] ?: allLocks.getValue(kind).withLock {
             allCache[kind] ?: run {
                 val text = cachedGet("${kind.name}-all", api("&action=${listAction(kind)}"))
-                withContext(Dispatchers.Default) { parseItems(kind, text) }.also { allCache[kind] = it }
+                val t = System.currentTimeMillis()
+                withContext(Dispatchers.Default) { parseItems(kind, text) }.also {
+                    allCache[kind] = it
+                    android.util.Log.d("NoirFilas", "lista ${kind.name}: ${it.size} en ${System.currentTimeMillis() - t} ms")
+                }
             }
         }
     }

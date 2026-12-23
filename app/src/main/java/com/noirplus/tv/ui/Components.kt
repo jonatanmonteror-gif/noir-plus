@@ -409,7 +409,8 @@ fun RowPlaceholder(focusKey: String? = null) {
         repeat(8) { i ->
             if (i == 0 && focusable) Focusable(Modifier.width(d.poster).aspectRatio(2f / 3f), key = focusKey, onClick = {}) { focused ->
                 Box(Modifier.fillMaxSize().background(if (focused) Col.Surface2 else Col.Surface), contentAlignment = Alignment.Center) {
-                    if (focused) CircularProgressIndicator(color = Col.Sub, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                    // Texto fijo y no una ruedita: animarla gastaba justo el procesador que hace falta para cargar la fila
+                    if (focused) Text("Cargando…", color = Col.Sub, fontSize = 12.sp)
                 }
             }
             else Box(Modifier.width(d.poster).aspectRatio(2f / 3f).clip(CardShape).background(Col.Surface))

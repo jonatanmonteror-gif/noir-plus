@@ -55,7 +55,8 @@ class H(BaseHTTPRequestHandler):
             return self.out(b[a:z+1], t, 206, [("Content-Range", f"bytes {a}-{z}/{len(b)}"), ("Accept-Ranges", "bytes")])
         self.out(b, t, 200, [("Accept-Ranges", "bytes")])
     do_HEAD = lambda s: s.do_GET()
-    def do_POST(self): self.rfile.read(int(self.headers.get("Content-Length") or 0)); self.out(b"{}")
+    # La sincronización se da por caída: así la app se queda con lo suyo
+    def do_POST(self): self.rfile.read(int(self.headers.get("Content-Length") or 0)); self.out(b"{}", code=503)
     do_PUT = do_POST
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}

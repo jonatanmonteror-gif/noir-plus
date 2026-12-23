@@ -52,6 +52,7 @@ object Repo {
     }
 
     private var autoBusy = false
+    private var launchedAt = 0L
     /** Cuándo se abrió la app: la actualización automática solo salta si una hora fija pasa con la app abierta. */
     private val startedAt = System.currentTimeMillis()
 
@@ -61,6 +62,8 @@ object Repo {
         // Viendo algo no se descargan listas: quitaría red y procesador al vídeo. Se hace al salir.
         if (DeviceGate.playing.isNotEmpty()) return
         if (System.currentTimeMillis() - prefs.lastListRefresh < 30 * 60_000L) return
+        // Cuenta nueva: las listas se acaban de bajar al abrir, no se bajan otra vez nada más empezar
+        if (prefs.lastListRefresh == 0L && System.currentTimeMillis() - launchedAt < 10 * 60_000L) return
         autoBusy = true
         try { runCatching { checkServer() }; refresh(null) } finally { autoBusy = false }
     }
@@ -168,6 +171,7 @@ object Repo {
 
     /** Crea de nuevo el origen (vacía cachés). */
     fun rebuild() {
+        launchedAt = System.currentTimeMillis()
         dataVersion.intValue = dataVersion.intValue + 1
         loadedAt = System.currentTimeMillis()
         val p = prefs

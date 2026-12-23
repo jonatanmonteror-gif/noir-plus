@@ -37,7 +37,9 @@ def check(name, ok, info=""):
     if not ok: fails.append(name)
 def start(): sh(f"am start -n {PKG}/.MainActivity")
 def alive(): return bool(sh(f"pidof {PKG}").strip())
-def sounding(): return "state:started" in sh("dumpsys audio | grep -i 'state:started'")
+def sounding():
+    pid = sh(f"pidof {PKG}").strip()
+    return any("state:started" in l and pid in l for l in sh("dumpsys audio | grep -i 'state:'").splitlines())
 def goto(label, k):
     """Va con el mando a una pestaña del menú de arriba."""
     for _ in range(4):
@@ -49,6 +51,18 @@ def goto(label, k):
         if any(label == (x or "") for x in f[1]): time.sleep(2.5); return True
         key(k, 0.9)
     return False
+
+# 0. Tiempos, igual para las dos versiones y sin tocar el mando: recién instalada y con las listas ya guardadas
+def ready(limit=240):
+    t = time.time()
+    while time.time()-t < limit:
+        if len({x for x in texts(tree()) if x and x.startswith("ES|")}) >= 4: return time.time()-t
+        time.sleep(0.5)
+start(); log(f"TIEMPO recien instalada: {ready()}")
+time.sleep(12)
+for n_ in range(2):
+    sh(f"am force-stop {PKG}"); time.sleep(4); start(); log(f"TIEMPO con listas guardadas: {ready()}"); time.sleep(6)
+sh(f"am force-stop {PKG}"); time.sleep(4)
 
 # 1. Arranque: cuánto tarda en salir la primera carátula y si se puede bajar mientras carga
 t0 = time.time(); start(); time.sleep(2.5)

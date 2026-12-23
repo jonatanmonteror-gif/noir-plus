@@ -221,7 +221,8 @@ fun App() {
             // Listas: al abrir o volver a la app se actualizan si tienen más de 30 minutos (se mira cada 5 min)
             val resumes = Repo.resumeCount.intValue
             LaunchedEffect(resumes) {
-                delay(5000)
+                // En la tele se espera un poco más: primero salen las filas con lo guardado y luego se actualizan las listas
+                delay(if (isTv) 40_000 else 5000)
                 while (true) {
                     runCatching { Repo.autoRefreshIfDue() }
                     delay(5 * 60_000L)

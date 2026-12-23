@@ -723,6 +723,13 @@ fun PlayerScreen(req: PlayRequest) {
         }
     }
 
+    // Con «A continuación» a la vista, los controles se quitan: al acabar el capítulo salían solos y le robaban el mando
+    LaunchedEffect(nextCountdown >= 0) {
+        val v = viewRef[0] ?: return@LaunchedEffect
+        v.controllerAutoShow = nextCountdown < 0
+        if (nextCountdown >= 0) { v.hideController(); delay(80); v.hideController() }
+    }
+
     // Cuenta atrás del siguiente episodio
     LaunchedEffect(nextCountdown) {
         if (nextCountdown > 0) {
@@ -1019,7 +1026,8 @@ fun PlayerScreen(req: PlayRequest) {
         seekLabel?.let { lbl ->
             Text(
                 lbl,
-                Modifier.align(Alignment.Center).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f))
+                // Por encima de los botones del centro, para no taparlos
+                Modifier.align(Alignment.Center).padding(bottom = 170.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.65f))
                     .padding(horizontal = 22.dp, vertical = 10.dp),
                 color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
             )
@@ -1227,7 +1235,7 @@ fun PlayerScreen(req: PlayRequest) {
             if (n != null) {
                 // "Cancelar" queda seleccionado de entrada: un OK rápido descarta el aviso
                 val cancelFr = remember { FocusRequester() }
-                LaunchedEffect(Unit) { delay(120); runCatching { cancelFr.requestFocus() } }
+                LaunchedEffect(Unit) { repeat(3) { delay(150); runCatching { cancelFr.requestFocus() } } }
                 // La barra del botón "Ver ahora" se va llenando según corre la cuenta atrás (estilo Netflix)
                 val fill by androidx.compose.animation.core.animateFloatAsState(
                     if (nextTotal > 0) (1f - nextCountdown.toFloat() / nextTotal).coerceIn(0f, 1f) else 0f,

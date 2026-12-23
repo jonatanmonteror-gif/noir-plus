@@ -103,12 +103,13 @@ object Library {
         saved()?.let { return it }
         // Las descargas se esperan fuera del turno, para no parar a las demás filas
         prefetch(kind, catId)
+        val asked = System.currentTimeMillis()
         return gate.withPermit {
             saved() ?: run {
                 val t = System.currentTimeMillis()
                 compute(kind, catId).also {
                     hits[key] = Hit(st, System.currentTimeMillis(), it)
-                    android.util.Log.d("NoirFilas", "$key: ${it.size} en ${System.currentTimeMillis() - t} ms")
+                    android.util.Log.d("NoirFilas", "$key: ${it.size} en ${System.currentTimeMillis() - t} ms (turno: ${t - asked} ms)")
                 }
             }
         }
