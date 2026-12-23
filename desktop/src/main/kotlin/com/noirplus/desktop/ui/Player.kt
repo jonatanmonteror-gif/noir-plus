@@ -523,7 +523,7 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     }
     LaunchedEffect(countdown != null) {
         if (countdown == null) return@LaunchedEffect
-        while ((countdown ?: 0) > 0) { delay(1000); countdown = (countdown ?: 1) - 1 }
+        while (true) { delay(1000); val c = countdown ?: return@LaunchedEffect; countdown = c - 1; if (c <= 1) break }   // cancelado mientras tanto: no se pasa
         if (countdown == 0) { countdown = null; playNext() }
     }
 

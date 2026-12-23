@@ -91,7 +91,7 @@ if MODO == "nueva":
     comprueba("no salta de capítulo tras cancelar", not hay(f3, "cancelar") and not hay(f3, "temporada"))
     comprueba("al terminar vuelve a ofrecerlo", hay(f4, "cancelar"))
     comprueba("al final, cancelar vuelve a la ficha", hay(f5, "temporada"))
-    menu("Inicio", 4); rueda(5, 6); f = foto("inicio-filas"); comprueba("Inicio con tendencias", hay(f, "tendencia")); rueda(5, 5); foto("inicio-filas2"); rueda(5, 30); foto("inicio-plataformas")
+    menu("Inicio", 6); foto("inicio-portada"); rueda(5, 11); f = foto("inicio-filas"); comprueba("Inicio con tendencias", hay(f, "tendencia")); rueda(5, 5); foto("inicio-filas2"); rueda(5, 30); foto("inicio-plataformas")
     menu("Series", 4); foto("series-etiquetas")
     menu("Directo", 6); f = foto("directo"); comprueba("ahora y después en la lista", hay(f, "prog"))
     pulsa("La", 330, 100, 5); foto("canal"); tecla("5", .5); f = foto("numero"); time.sleep(3.5)
