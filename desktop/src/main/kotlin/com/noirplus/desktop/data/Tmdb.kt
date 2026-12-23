@@ -59,29 +59,43 @@ object Tmdb {
     class Prep(val item: Item, val key: String, val year: Int?, val tmdb: String?)
 
     private val preps = ConcurrentHashMap<String, Prep>()
-    fun prep(item: Item): Prep = preps.getOrPut(item.key + "|" + item.name) {
+    fun prep(item: Item): Prep {
+        val k = item.key + "|" + item.name
+        preps[k]?.let { p ->
+            if (p.item === item) return p
+            // La lista se ha actualizado: el título ya está limpio, pero la ficha tiene que ser la nueva
+            if (p.item.year == item.year && p.item.tmdb == item.tmdb) return Prep(item, p.key, p.year, p.tmdb).also { preps[k] = it }
+        }
         val (q, y) = clean(item.name)
-        Prep(item, titleKey(q), (item.year ?: y)?.take(4)?.toIntOrNull(), item.tmdb?.takeIf { it.isNotBlank() && it != "0" })
+        return Prep(item, titleKey(q), (item.year ?: y)?.take(4)?.toIntOrNull(), item.tmdb?.takeIf { it.isNotBlank() && it != "0" })
+            .also { preps[k] = it }
     }
 
     private val marks = Regex("\\p{Mn}+")
+    // Se preparan una sola vez: antes se creaban de nuevo para cada título de la lista (decenas de miles de veces)
+    private val RX_YEAR = Regex("""\b(19|20)\d{2}\b""")
+    private val RX_PREFIX = Regex("""^\s*[A-Za-z]{2,3}\s*[\|:\-]\s*""")
+    private val RX_BRACKETS = Regex("""[\(\[].*?[\)\]]""")
+    private val RX_QUALITY = Regex("""\b(4K|UHD|FHD|HD|SD|HDR|VOSE|VO|DUAL|LATINO|CASTELLANO)\b""", RegexOption.IGNORE_CASE)
+    private val RX_SPACES = Regex("""\s+""")
+    private val RX_NOT_ALNUM = Regex("[^a-z0-9]+")
     fun titleKey(s: String): String =
-        marks.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+        marks.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase().replace(RX_NOT_ALNUM, " ").trim()
 
     fun clean(title: String): Pair<String, String?> {
-        val year = Regex("""\b(19|20)\d{2}\b""").find(title)?.value
+        val year = RX_YEAR.find(title)?.value
         val t = title
-            .replace(Regex("""^\s*[A-Za-z]{2,3}\s*[\|:\-]\s*"""), "")
-            .replace(Regex("""[\(\[].*?[\)\]]"""), " ")
-            .replace(Regex("""\b(19|20)\d{2}\b"""), " ")
-            .replace(Regex("""\b(4K|UHD|FHD|HD|SD|HDR|VOSE|VO|DUAL|LATINO|CASTELLANO)\b""", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("""\s+"""), " ")
+            .replace(RX_PREFIX, "")
+            .replace(RX_BRACKETS, " ")
+            .replace(RX_YEAR, " ")
+            .replace(RX_QUALITY, " ")
+            .replace(RX_SPACES, " ")
             .trim(' ', '-', '|', ':')
         return t to year
     }
 
     private val catalogs = ConcurrentHashMap<String, Catalog>()
-    private val lock = Mutex()
+    private val locks = ConcurrentHashMap<String, Mutex>()
     /** Sube cada vez que llega un catálogo (para reordenar y rellenar filas). */
     val version = mutableIntStateOf(0)
 
@@ -91,10 +105,17 @@ object Tmdb {
     suspend fun catalog(kind: Kind, group: String): Catalog? {
         val id = type(kind) + ":" + group
         catalogs[id]?.let { return it }
-        return lock.withLock {
+        return locks.getOrPut(id) { Mutex() }.withLock {
             catalogs[id]?.let { return@withLock it }
-            load(type(kind), group)?.also { catalogs[id] = it; version.intValue++ }
+            load(type(kind), group)?.also { catalogs[id] = it; synchronized(version) { version.intValue++ } }
         }
+    }
+
+    private val failedAt = ConcurrentHashMap<String, Long>()
+    /** Esperas cortas: una plataforma lenta no puede dejar todas las filas sin cargar. */
+    private val catClient by lazy {
+        Http.client.newBuilder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS).callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
     private suspend fun load(type: String, group: String): Catalog? = withContext(Dispatchers.IO) {
@@ -102,13 +123,21 @@ object Tmdb {
         val name = "cat-$type-$slug.tsv.gz"
         val f = File(dir, name)
         val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < 24L * 3600 * 1000
-        if (!fresh) runCatching {
-            val req = Request.Builder().url(URL + name).header("User-Agent", "NoirPlus-Desktop").build()
-            Http.client.newCall(req).execute().use { r ->
-                if (r.isSuccessful) {
-                    val tmp = File(dir, "$name.tmp")
-                    r.body?.byteStream()?.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                    if (tmp.length() > 0) { f.delete(); tmp.renameTo(f) }
+        // Si hace poco ha fallado, no se vuelve a esperar por ella: se usa la copia guardada
+        if (!fresh && System.currentTimeMillis() - (failedAt[name] ?: 0L) > 5 * 60_000L) {
+            failedAt[name] = System.currentTimeMillis()
+            runCatching {
+                val req = Request.Builder().url(URL + name).header("User-Agent", "NoirPlus-Desktop").build()
+                catClient.newCall(req).execute().use { r ->
+                    if (r.isSuccessful) {
+                        val tmp = File(dir, "$name.tmp")
+                        r.body?.byteStream()?.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                        // Solo se acepta un archivo comprimido entero (no una página de error ni media descarga)
+                        val ok = tmp.length() > 20 && runCatching {
+                            java.util.zip.GZIPInputStream(tmp.inputStream()).use { it.copyTo(java.io.OutputStream.nullOutputStream()) }
+                        }.isSuccess
+                        if (ok) { f.delete(); tmp.renameTo(f); failedAt.remove(name) } else tmp.delete()
+                    }
                 }
             }
         }
@@ -311,7 +340,10 @@ object Library {
     const val ALL = "__all"
     /** Lo último subido al servidor: "__new:desde-hasta" en días. */
     const val NEW = "__new:"
-    /** Estrenos por año de estreno: "__rel:2026" un año, "__rel:<2023" ese año y anteriores. */
+    /**
+     * Estrenos por fecha real: "__rel:w0-7" (de hace 0 a 7 días; en series cuenta el último capítulo) y
+     * "__rel:new90" (series que empezaron en los últimos 90 días).
+     */
     const val REL = "__rel:"
     /** Recomendados para ti: por afinidad de géneros de lo que ves (Mi lista, terminado, continuar viendo). */
     const val RECO = "__reco"
@@ -346,7 +378,54 @@ object Library {
         res
     }
 
-    suspend fun items(kind: Kind, catId: String): List<Item> = withContext(Dispatchers.Default) {
+    // ---------- Resultados guardados ----------
+    // Cruzar tu lista entera con los catálogos cuesta: cada fila se calcula una vez y se guarda hasta que
+    // cambien las listas, el perfil o el día. Así, al volver de una ficha, sale al momento.
+    private class Hit(val stamp: String, val at: Long, val list: List<Item>)
+    private val hits = ConcurrentHashMap<String, Hit>()
+    private val gate = Semaphore(3)
+
+    private fun baseStamp() = listOf(Repo.dataVersion.intValue, Store.profileId, Store.isKids, System.identityHashCode(Repo.source), daysAgo(0)).joinToString("|")
+    private fun stamp(catId: String) = baseStamp() + when {
+        // Solo cambia si cambia lo que ves o tu lista (no con cada ajuste que se guarda)
+        catId == RECO -> "|r" + listOf(Store.watched(), Store.favorites().map { it.key }, Store.history().map { it.parent ?: it.key }.sorted()).hashCode() + "|" + Tmdb.version.intValue
+        catId.startsWith(PLAT) || catId.startsWith(NEW) -> ""
+        else -> "|" + Tmdb.version.intValue
+    }
+
+    /** Lo ya calculado de una fila, al momento, o null. */
+    fun peek(kind: Kind, catId: String): List<Item>? =
+        hits["$kind|$catId"]?.takeIf { it.stamp == stamp(catId) && it.list.isNotEmpty() }?.list
+
+    /** Fecha (aaaammdd) de hace n días. */
+    private fun daysAgo(n: Int): Int = java.time.LocalDate.now().minusDays(n.toLong()).let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+
+    suspend fun items(kind: Kind, catId: String): List<Item> {
+        if (kind == Kind.LIVE) return compute(kind, catId)
+        val key = "$kind|$catId"
+        fun saved() = hits[key]?.takeIf { it.stamp == stamp(catId) && (it.list.isNotEmpty() || System.currentTimeMillis() - it.at < 60_000L) }?.list
+        saved()?.let { return it }
+        // Los catálogos se esperan fuera del turno, para no parar a las demás filas
+        if (!catId.startsWith(NEW)) Tmdb.allCatalogs(kind)
+        return gate.withPermit {
+            saved() ?: run {
+                val base = baseStamp()
+                compute(kind, catId).also { if (base == baseStamp()) hits[key] = Hit(stamp(catId), System.currentTimeMillis(), it) }
+            }
+        }
+    }
+
+    /** Fechas de toda la lista, calculadas una vez para todos los tramos de Estrenos. */
+    private class Dated(val item: Item, val first: Int, val latest: Int)
+    private val dated = HashMap<Kind, Pair<String, List<Dated>>>()
+    private val datedLock = Mutex()
+    private suspend fun datedAll(kind: Kind, src: Source): List<Dated> = datedLock.withLock {
+        val st = baseStamp() + "|" + Tmdb.version.intValue
+        dated[kind]?.takeIf { it.first == st }?.second ?: src.all(kind).filter { !it.image.isNullOrBlank() }
+            .map { Dated(it, Tmdb.firstReleaseDate(it), Tmdb.releaseDate(it)) }.also { dated[kind] = st to it }
+    }
+
+    private suspend fun compute(kind: Kind, catId: String): List<Item> = withContext(Dispatchers.Default) {
         val src = Repo.source ?: return@withContext emptyList()
         if (kind == Kind.LIVE) return@withContext if (catId == ALL) src.all(kind) else src.items(kind, catId)
         when {
@@ -392,16 +471,20 @@ object Library {
                     .distinctBy { it.first.key }.sortedByDescending { it.second }.map { it.first.item }.toList()
             }
             catId.startsWith(REL) -> {
-                // Estrenos por año de estreno (ordenados por fecha de estreno, lo más reciente primero)
                 val spec = catId.removePrefix(REL)
-                val pred: (Int) -> Boolean = if (spec.startsWith("<")) {
-                    val m = spec.drop(1).toIntOrNull() ?: 0; { it in 1..m }
-                } else {
-                    val y = spec.toIntOrNull() ?: 0; { it == y }
-                }
                 Tmdb.allCatalogs(kind)
-                // Solo las que tienen carátula, para que la rejilla de Estrenos no salga con huecos
-                Tmdb.byRelease(src.all(kind).filter { pred(it.year?.toIntOrNull() ?: 0) && !it.image.isNullOrBlank() })
+                // Solo las que tienen carátula, para que Estrenos no salga con huecos
+                val all = datedAll(kind, src)
+                if (spec.startsWith("new")) {
+                    val from = daysAgo(spec.removePrefix("new").toIntOrNull() ?: 90); val today = daysAgo(0)
+                    all.filter { it.first in from..today && it.first % 10000 != 0 }.sortedByDescending { it.first }.map { it.item }
+                } else {
+                    // Tramos seguidos, sin repetir el día del borde
+                    val r = spec.removePrefix("w").split('-').map { it.toIntOrNull() ?: 0 }
+                    val x = r.getOrElse(0) { 0 }
+                    val hi = daysAgo(if (x == 0) 0 else x + 1); val lo = daysAgo(r.getOrElse(1) { 7 })
+                    all.filter { it.latest in lo..hi }.sortedByDescending { it.latest }.map { it.item }
+                }
             }
             catId.startsWith(NEW) -> {
                 val r = catId.removePrefix(NEW).split('-').map { it.toLongOrNull() ?: 0 }

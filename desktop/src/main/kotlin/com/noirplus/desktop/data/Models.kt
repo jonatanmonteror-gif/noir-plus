@@ -92,6 +92,8 @@ data class PlayRequest(
     val startMs: Long = 0L,
     val channels: List<Item> = emptyList(),
     val channelIndex: Int = 0,
+    /** Número de cada canal (p. ej. el dial de Movistar+). Vacío = su posición en la lista. */
+    val channelNumbers: List<Int> = emptyList(),
     val parent: String? = null,
     /** Cola de episodios (para "siguiente episodio automático"). */
     val episodes: List<Episode> = emptyList(),

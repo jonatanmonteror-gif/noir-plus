@@ -265,7 +265,7 @@ fun BrowseScreen(kind: Kind) {
         value = try { src.categories(kind).newestFirst() } catch (t: Throwable) { error = friendlyError(t); emptyList() }
     }
     val nav = LocalNav.current
-    var mode by remember(kind) { mutableStateOf(Store.startMode(kind)) }
+    var mode by remember(kind) { mutableStateOf(ScreenMemo.modes[kind] ?: Store.startMode(kind)) }
     val c = cats
     when {
         c == null -> Loading()
@@ -283,7 +283,7 @@ fun BrowseScreen(kind: Kind) {
             item(key = "modes") {
                 Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("plat" to "Plataformas", "rel" to "Estrenos", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
-                        Chip(l, mode == k) { mode = k }
+                        Chip(l, mode == k) { mode = k; ScreenMemo.modes[kind] = k }
                     }
                 }
             }
@@ -296,12 +296,11 @@ fun BrowseScreen(kind: Kind) {
                     CategoryRow(kind, Category(Library.GENRE + g.key, g.value))
                 }
                 "rel" -> {
-                    // Estrenos por fecha de estreno (lo más reciente primero), por años
-                    val y = java.time.Year.now().value
-                    item(key = "r0") { CategoryRow(kind, Category(Library.REL + "$y", "Estrenos $y")) }
-                    item(key = "r1") { CategoryRow(kind, Category(Library.REL + "${y - 1}", "Estrenos ${y - 1}")) }
-                    item(key = "r2") { CategoryRow(kind, Category(Library.REL + "${y - 2}", "Estrenos ${y - 2}")) }
-                    item(key = "r3") { CategoryRow(kind, Category(Library.REL + "<${y - 3}", "Anteriores")) }
+                    // Estrenos por fecha real (en series cuenta también el capítulo nuevo)
+                    item(key = "w1") { CategoryRow(kind, Category(Library.REL + "w0-7", "Estrenos de esta semana")) }
+                    if (kind == Kind.SERIES) item(key = "ns") { CategoryRow(kind, Category(Library.REL + "new90", "Series nuevas")) }
+                    item(key = "w2") { CategoryRow(kind, Category(Library.REL + "w7-30", "Este mes")) }
+                    item(key = "w3") { CategoryRow(kind, Category(Library.REL + "w30-90", "Últimos 3 meses")) }
                 }
                 "new" -> items(listOf("0-1" to "Últimas 24 horas", "1-7" to "Esta semana", "7-30" to "Este mes", "30-90" to "Últimos 3 meses"),
                     key = { "n:${it.first}" }) { (r, l) -> CategoryRow(kind, Category(Library.NEW + r, l)) }
@@ -313,12 +312,23 @@ fun BrowseScreen(kind: Kind) {
 
 const val ALL_ID = "__all"
 
+/** Lo que estabas mirando, para encontrarlo igual al volver de una ficha. Se olvida al pulsar el menú de la izquierda. */
+object ScreenMemo {
+    val modes = mutableMapOf<Kind, String>()
+    var query = ""
+    var tab: Kind? = null
+    fun clear() { modes.clear(); query = ""; tab = null }
+}
+
 @Composable
 fun CategoryRow(kind: Kind, cat: Category) {
     val src = Repo.source ?: return
     val nav = LocalNav.current
     val dv = Repo.dataVersion.intValue
-    val items by produceState<List<Item>?>(null, cat.id, dv) { value = runCatching { Library.items(kind, cat.id) }.getOrDefault(emptyList()) }
+    // Si ya estaba calculada sale al momento; si no, se calcula sin parar la pantalla
+    val items by produceState(remember(cat.id) { Library.peek(kind, cat.id) }, cat.id, dv) {
+        value = try { Library.items(kind, cat.id) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { emptyList() }
+    }
     val l = items
     if (l != null && l.isEmpty()) return
     val pretty = remember(cat.name) { if (Library.isVirtual(cat.id)) PrettyName(cat.name, null) else prettyCategory(cat.name, kind) }
@@ -352,17 +362,23 @@ fun CategoryScreen(kind: Kind, cat: Category) {
         if (genres.isNotEmpty()) runCatching { Tmdb.allCatalogs(kind) }
         else for (p in plats) runCatching { Tmdb.catalog(kind, p) }
     }
-    val shown = remember(items, query, sort, plats, genres, catV) {
+    // Se filtra y ordena aparte, para que escribir no se atasque con listas de miles de títulos
+    val shown by produceState<List<Item>?>(null, items, query, sort, plats, genres, if (plats.isEmpty() && genres.isEmpty()) 0 else catV) {
+        val base = items ?: return@produceState
+        if (query.isNotBlank()) delay(150)
         val q = normText(query.trim())
-        items?.filter { q.isEmpty() || normText(it.name).contains(q) }
-            ?.filter { plats.isEmpty() || Tmdb.platformsOf(it).any { p -> p in plats } }
-            ?.filter { genres.isEmpty() || Tmdb.genresOf(it)?.any { g -> g in genres } == true }
-            ?.let { l ->
-            when (sort) {
-                0 -> if (kind == Kind.LIVE) l else Tmdb.byRelease(l)
-                2 -> l.sortedByDescending { Imdb.cached(it)?.rating ?: 0f }
-                else -> l
-            }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            base.filter { q.isEmpty() || normText(it.name).contains(q) }
+                .filter { plats.isEmpty() || Tmdb.platformsOf(it).any { p -> p in plats } }
+                .filter { genres.isEmpty() || Tmdb.genresOf(it)?.any { g -> g in genres } == true }
+                .let { l ->
+                    when {
+                        // Casi todas las listas llegan ya ordenadas por estreno: solo se reordena «Recién subido»
+                        sort == 0 && cat.id.startsWith(Library.NEW) -> Tmdb.byRelease(l)
+                        sort == 2 -> l.sortedByDescending { Imdb.cached(it)?.rating ?: 0f }
+                        else -> l
+                    }
+                }
         }
     }
     val title = remember(cat.name) { if (cat.id == ALL_ID || Library.isVirtual(cat.id)) cat.name else prettyCategory(cat.name, kind).let { it.main + (it.year?.let { y -> " ($y)" } ?: "") } }
@@ -433,10 +449,10 @@ fun SearchBox(value: String, hint: String, modifier: Modifier = Modifier, autoFo
     }
 }
 
-fun liveRequest(ch: Item, list: List<Item>): PlayRequest {
+fun liveRequest(ch: Item, list: List<Item>, numbers: List<Int> = emptyList()): PlayRequest {
     val src = Repo.source
     return PlayRequest(url = src?.streamUrl(ch) ?: "", title = ch.name, key = ch.key, image = ch.image, isLive = true,
-        channels = list, channelIndex = list.indexOfFirst { it.key == ch.key }.coerceAtLeast(0))
+        channels = list, channelIndex = list.indexOfFirst { it.key == ch.key }.coerceAtLeast(0), channelNumbers = numbers)
 }
 
 // ───────────────────────── Mi lista ─────────────────────────
@@ -508,36 +524,106 @@ fun SearchScreen() {
     val src = Repo.source ?: return Message("No hay ninguna lista configurada")
     val nav = LocalNav.current
     val dv = Repo.dataVersion.intValue
-    var query by remember { mutableStateOf("") }
-    val index by produceState<List<Item>?>(null, dv) {
-        value = runCatching { src.all(Kind.MOVIE) + src.all(Kind.SERIES) + src.all(Kind.LIVE) }.getOrDefault(emptyList())
+    var query by remember { mutableStateOf(ScreenMemo.query) }
+    // null = todo por filas; si no, solo ese tipo en rejilla
+    var tab by remember { mutableStateOf(ScreenMemo.tab) }
+    // Los nombres se preparan una vez (sin tildes ni mayúsculas): escribir va fluido aunque haya miles de títulos
+    val index by produceState<List<Pair<Item, String>>?>(null, dv) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            listOf(Kind.MOVIE, Kind.SERIES, Kind.LIVE).flatMap { k -> runCatching { src.all(k) }.getOrDefault(emptyList()) }
+                .map { it to normText(it.name) }
+        }
     }
-    val results = remember(index, query) {
+    val found by produceState<Pair<String, Map<Kind, List<Item>>>?>(null, index, query) {
+        val all = index ?: return@produceState
         val q = normText(query.trim())
-        if (q.length < 2) emptyList() else index.orEmpty().filter { normText(it.name).contains(q) }.distinctBy { it.key }.take(300)
+        if (q.length < 2) { value = null; return@produceState }
+        delay(180)
+        value = q to kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { searchGroups(all, q) }
+    }
+    val changes = Store.changes.intValue
+    val recents = remember(changes) { Store.recentSearches }
+    fun setQuery(v: String) { query = v; ScreenMemo.query = v }
+    fun setTab(k: Kind?) { tab = k; ScreenMemo.tab = k }
+    fun open(it: Item, group: List<Item>) {
+        val q = query.trim()
+        if (q.length >= 2) Store.recentSearches = listOf(q) + Store.recentSearches.filter { r -> !r.equals(q, true) }
+        if (it.kind == Kind.LIVE) nav.push(Screen.Player(liveRequest(it, group))) else nav.push(Screen.Detail(it))
     }
     Column(Modifier.fillMaxSize()) {
         Text("Buscar", color = Col.Text, fontSize = 34.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 40.dp, top = 24.dp, bottom = 12.dp))
-        SearchBox(query, "Películas, series o canales", Modifier.padding(horizontal = 40.dp).width(520.dp), autoFocus = true) { query = it }
+        SearchBox(query, "Películas, series o canales", Modifier.padding(horizontal = 40.dp).width(520.dp), autoFocus = true) { setQuery(it) }
+        val r = found
+        val short = query.trim().length < 2
         when {
             index == null -> Loading()
-            query.trim().length < 2 -> Message("Escribe al menos 2 letras")
-            results.isEmpty() -> Message("Sin resultados para «${query.trim()}»")
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(170.dp),
-                contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 20.dp, bottom = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
-            ) {
-                itemsIndexed(results, key = { _, it -> it.key }) { _, it ->
-                    PosterCard(it, width = 170.dp) {
-                        if (it.kind == Kind.LIVE) nav.push(Screen.Player(liveRequest(it, results.filter { r -> r.kind == Kind.LIVE })))
-                        else nav.push(Screen.Detail(it))
+            short && recents.isEmpty() -> Message("Escribe al menos 2 letras")
+            short -> Column(Modifier.padding(start = 40.dp, top = 24.dp, end = 40.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Búsquedas recientes", color = Col.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Borrar", color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp).clip(RoundedCornerShape(50))
+                        .clickable { Store.recentSearches = emptyList() }.pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 10.dp, vertical = 5.dp))
+                }
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recents.forEach { t -> PickChip(t, false) { setQuery(t) } }
+                }
+            }
+            r == null -> Loading()
+            r.second.values.all { it.isEmpty() } -> Message("Sin resultados para «${query.trim()}»")
+            else -> {
+                val groups = r.second
+                // Si lo que tenías elegido ya no tiene resultados, se enseña todo
+                val cur = tab?.takeIf { groups[it].orEmpty().isNotEmpty() }
+                Row(Modifier.padding(start = 40.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("Todo", cur == null) { setTab(null) }
+                    SEARCH_GROUPS.forEach { (k, l) ->
+                        val n = groups[k].orEmpty().size
+                        if (n > 0) Chip("$l · " + if (n >= SEARCH_MAX) "$SEARCH_MAX+" else "$n", cur == k) { setTab(k) }
                     }
+                }
+                if (cur == null) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp)) {
+                    SEARCH_GROUPS.forEach { (k, l) ->
+                        val g = groups[k].orEmpty()
+                        if (g.isNotEmpty()) item(key = k.name) {
+                            SectionTitle(l) { setTab(k) }
+                            key(r.first) { ScrollRow(g.take(20), { it.key }) { PosterCard(it) { open(it, g) } } }
+                        }
+                    }
+                } else {
+                    val g = groups[cur].orEmpty()
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(170.dp),
+                        contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 20.dp, bottom = 40.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
+                    ) { itemsIndexed(g, key = { _, it -> it.key }) { _, it -> PosterCard(it, width = 170.dp) { open(it, g) } } }
                 }
             }
         }
     }
+}
+
+private val SEARCH_GROUPS = listOf(Kind.MOVIE to "Películas", Kind.SERIES to "Series", Kind.LIVE to "Canales")
+private const val SEARCH_MAX = 200
+
+/** Resultados por tipo: primero los que empiezan por lo escrito, luego los que tienen una palabra que empieza así, y luego el resto. */
+private fun searchGroups(all: List<Pair<Item, String>>, q: String): Map<Kind, List<Item>> {
+    val out = Kind.entries.associateWith { Array(3) { ArrayList<Item>() } }
+    for ((it, name) in all) {
+        val at = name.indexOf(q)
+        if (at < 0) continue
+        // El prefijo de idioma del proveedor («ES| ») no cuenta como principio del título
+        val start = if (name.length > 4 && !name[2].isLetterOrDigit() && name[0].isLetter() && name[1].isLetter())
+            (2 until name.length).firstOrNull { i -> name[i].isLetterOrDigit() } ?: 0 else 0
+        val rank = when {
+            at == 0 || name.startsWith(q, start) -> 0
+            (" $name").contains(" $q") -> 1
+            else -> 2
+        }
+        out[it.kind]!![rank] += it
+    }
+    return out.mapValues { (_, r) -> (r[0] + r[1] + r[2]).distinctBy { it.key }.take(SEARCH_MAX) }
 }
 
 

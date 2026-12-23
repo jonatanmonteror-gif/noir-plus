@@ -334,6 +334,24 @@ object Store {
         runCatching { file.writeText(o.toString()) }
     }
 
+    // ---------- Intro por serie ----------
+    /** Dónde empieza y acaba la intro de una serie (ms), aprendido de lo que saltaste tú. */
+    fun introOf(parent: String): Pair<Long, Long>? =
+        o.optJSONObject("intros")?.optJSONArray(parent)?.takeIf { it.length() == 2 }?.let { it.optLong(0) to it.optLong(1) }
+
+    @Synchronized
+    fun setIntro(parent: String, from: Long, to: Long) {
+        val all = o.optJSONObject("intros") ?: JSONObject().also { o.put("intros", it) }
+        all.put(parent, JSONArray().put(from).put(to))
+        runCatching { file.writeText(o.toString()) }
+    }
+
+    // ---------- Buscador ----------
+    /** Últimas búsquedas de este perfil (la más reciente primero). */
+    var recentSearches: List<String>
+        get() = o.optJSONArray(pk("searches"))?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
+        set(v) { o.put(pk("searches"), JSONArray(v.take(8))); save() }
+
     // ---------- Continuar viendo ----------
     fun history(): List<Progress> {
         val a = o.optJSONArray(pk("history")) ?: return emptyList()

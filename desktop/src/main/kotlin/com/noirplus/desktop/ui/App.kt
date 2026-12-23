@@ -189,6 +189,7 @@ private fun Shell() {
                 ) { PlayerScreen(r, mini) }
             }
         }
+        ProgramNotice(Modifier.align(Alignment.TopCenter).padding(top = 28.dp))
         }
     }
 }
@@ -197,6 +198,7 @@ private fun Shell() {
 private fun Sidebar(nav: Nav) {
     val changes = Store.changes.intValue
     val root = nav.stack.first()
+    fun go(s: Screen) { ScreenMemo.clear(); nav.tab(s) }
     val myContentOn = remember(changes) { Store.myContentOn && Store.myContentUrl.isNotBlank() && Store.profile.myContent }
     Column(
         Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF070708)).padding(horizontal = 16.dp, vertical = 26.dp),
@@ -223,17 +225,17 @@ private fun Sidebar(nav: Nav) {
                 Icon(Icons.Outlined.ExpandMore, null, tint = Col.Sub, modifier = Modifier.size(18.dp))
             }
         }
-        NavItem(Icons.Outlined.Home, Icons.Filled.Home, "Inicio", root == Screen.Home) { nav.tab(Screen.Home) }
-        NavItem(Icons.Outlined.LiveTv, Icons.Filled.LiveTv, "Directo", root == Screen.Live) { nav.tab(Screen.Live) }
-        NavItem(Icons.Outlined.Schedule, Icons.Filled.Schedule, "Programación", root == Screen.Guide) { nav.tab(Screen.Guide) }
-        NavItem(Icons.Outlined.Movie, Icons.Filled.Movie, "Películas", root == Screen.Movies) { nav.tab(Screen.Movies) }
-        NavItem(Icons.Outlined.Tv, Icons.Filled.Tv, "Series", root == Screen.Series) { nav.tab(Screen.Series) }
-        if (myContentOn) NavItem(Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary, "Mi contenido", root == Screen.MyContent) { nav.tab(Screen.MyContent) }
-        NavItem(Icons.Outlined.Event, Icons.Filled.Event, "Próximos", root == Screen.Upcoming) { nav.tab(Screen.Upcoming) }
-        NavItem(Icons.Outlined.BookmarkBorder, Icons.Filled.Bookmark, "Mi lista", root == Screen.MyList) { nav.tab(Screen.MyList) }
-        NavItem(Icons.Outlined.Search, Icons.Filled.Search, "Buscar", root == Screen.Search) { nav.tab(Screen.Search) }
+        NavItem(Icons.Outlined.Home, Icons.Filled.Home, "Inicio", root == Screen.Home) { go(Screen.Home) }
+        NavItem(Icons.Outlined.LiveTv, Icons.Filled.LiveTv, "Directo", root == Screen.Live) { go(Screen.Live) }
+        NavItem(Icons.Outlined.Schedule, Icons.Filled.Schedule, "Programación", root == Screen.Guide) { go(Screen.Guide) }
+        NavItem(Icons.Outlined.Movie, Icons.Filled.Movie, "Películas", root == Screen.Movies) { go(Screen.Movies) }
+        NavItem(Icons.Outlined.Tv, Icons.Filled.Tv, "Series", root == Screen.Series) { go(Screen.Series) }
+        if (myContentOn) NavItem(Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary, "Mi contenido", root == Screen.MyContent) { go(Screen.MyContent) }
+        NavItem(Icons.Outlined.Event, Icons.Filled.Event, "Próximos", root == Screen.Upcoming) { go(Screen.Upcoming) }
+        NavItem(Icons.Outlined.BookmarkBorder, Icons.Filled.Bookmark, "Mi lista", root == Screen.MyList) { go(Screen.MyList) }
+        NavItem(Icons.Outlined.Search, Icons.Filled.Search, "Buscar", root == Screen.Search) { go(Screen.Search) }
         Spacer(Modifier.weight(1f))
-        NavItem(Icons.Outlined.Settings, Icons.Filled.Settings, "Ajustes", root == Screen.Settings) { nav.tab(Screen.Settings) }
+        NavItem(Icons.Outlined.Settings, Icons.Filled.Settings, "Ajustes", root == Screen.Settings) { go(Screen.Settings) }
         // Abajo: pasar a ventana o a pantalla completa (también con F11) y, sin barra de título, minimizar y salir
         val isFull = com.noirplus.desktop.LocalWindowMode.current != "window"
         val ws = com.noirplus.desktop.LocalWindowState.current

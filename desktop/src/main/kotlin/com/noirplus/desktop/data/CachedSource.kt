@@ -103,6 +103,30 @@ class CachedSource(private val inner: Source, account: String) : Source by inner
         return rawItems(kind, categoryId)
     }
 
+    /**
+     * Descarga de nuevo una lista entera y, solo cuando ha llegado bien, cambia la vieja por la nueva.
+     * Mientras tanto la app sigue con la anterior; si falla o llega vacía, no se pierde nada.
+     */
+    suspend fun reload(kind: Kind) = withContext(Dispatchers.IO) {
+        val c = inner.categories(kind)
+        val l = inner.all(kind)
+        if (l.isEmpty() && rawAll(kind).isNotEmpty()) throw IllegalStateException("el servidor ha devuelto la lista vacía")
+        fun write(name: String, text: String) {
+            val f = file(name); val tmp = File(f.path + ".new")
+            tmp.writeText(text); f.delete(); tmp.renameTo(f); old(f).delete()
+        }
+        runCatching {
+            write("cats-${kind.name}.json", JSONArray(c.map { JSONObject().put("id", it.id).put("name", it.name) }).toString())
+            write("all-${kind.name}.json", JSONArray(l.map { it.toJson().put("added", it.added) }).toString())
+        }
+        cats[kind] = c
+        byCat[kind] = l.groupBy { it.categoryId }
+        alls[kind] = l
+    }
+
+    /** Antes de una actualización completa: el origen olvida lo que tenía en memoria (lo guardado aquí no se toca). */
+    fun prepareReload() = inner.clear(null)
+
     override fun clear(kind: Kind?) {
         val kinds = kind?.let { listOf(it) } ?: Kind.entries
         for (k in kinds) {

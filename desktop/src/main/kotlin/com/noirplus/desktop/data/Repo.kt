@@ -14,6 +14,7 @@ object Repo {
     val dataVersion = mutableIntStateOf(0)
 
     fun rebuild() {
+        launchedAt = System.currentTimeMillis()
         source = when (Store.type) {
             "xtream" -> CachedSource(XtreamSource(Store.server, Store.user, Store.pass) { Store.liveFormat },
                 "x|${Store.server}|${Store.user}|${Store.liveFormat}")
@@ -33,8 +34,14 @@ object Repo {
     suspend fun refreshNow(): String {
         val src = source ?: throw IllegalStateException("no hay ninguna cuenta")
         val since = Store.lastListRefresh
-        src.clear(null)
-        val all = Kind.entries.associateWith { k -> src.categories(k); src.all(k) }
+        if (src is CachedSource) {
+            src.prepareReload()
+            val fails = Kind.entries.mapNotNull { k ->
+                try { src.reload(k); null } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { t }
+            }
+            if (fails.size == Kind.entries.size) throw fails.first()
+        } else src.clear(null)
+        val all = Kind.entries.associateWith { k -> src.all(k) }
         Store.lastListRefresh = System.currentTimeMillis()
         dataVersion.intValue++
         fun newOf(k: Kind) = all[k].orEmpty().count { (if (it.added > 100_000_000_000L) it.added else it.added * 1000) > since }
@@ -55,12 +62,17 @@ object Repo {
     }
 
     private var autoBusy = false
+    private var launchedAt = 0L
     /** La actualización automática solo salta si una hora fija pasa con Noir+ abierto (al abrir no se descarga nada). */
     private val startedAt = System.currentTimeMillis()
     /** Cada 30 minutos como mucho: al abrir Noir+ y mientras está abierto, actualiza en segundo plano. */
     suspend fun autoRefreshIfDue() {
         if (source == null || autoBusy) return
+        // Viendo algo no se descargan listas: quitaría red al vídeo. Se hace al terminar.
+        if (DeviceGate.playing.isNotEmpty()) return
         if (System.currentTimeMillis() - Store.lastListRefresh < 30 * 60_000L) return
+        // Cuenta nueva: las listas se acaban de bajar al abrir, no se bajan otra vez nada más empezar
+        if (Store.lastListRefresh == 0L && System.currentTimeMillis() - launchedAt < 10 * 60_000L) return
         autoBusy = true
         try { runCatching { checkServer() }; refreshNow() } finally { autoBusy = false }
     }
