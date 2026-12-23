@@ -317,7 +317,7 @@ fun CineScreen(
                 LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = d.bottomPad + 120.dp)) { content() }
             }
             // Los nombres de la fila anterior se desvanecen bajo la cabecera, en vez de quedar cortados
-            val scrolled by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0 } }
+            val scrolled by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || (canTall && state.firstVisibleItemScrollOffset > 0) } }
             if (scrolled && !tall) Box(Modifier.fillMaxWidth().height(26.dp).background(Brush.verticalGradient(0f to Col.Bg, 0.5f to Col.Bg.copy(alpha = 0.85f), 1f to Color.Transparent)))
         }
     }

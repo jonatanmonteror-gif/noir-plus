@@ -190,6 +190,8 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
             }
         }
 
+        // Recogido, cada opción ocupa solo su icono: así no queda nada invisible tapando el contenido
+        val unfolded by remember { derivedStateOf { p > 0.001f } }
         // Sombra del menú abierto, por encima del contenido
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(
             Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.98f), 0.20f to Color.Black.copy(alpha = 0.96f), 0.42f to Color.Black.copy(alpha = 0.72f), 0.70f to Color.Black.copy(alpha = 0.30f), 1f to Color.Black.copy(alpha = 0.15f))))
@@ -225,7 +227,7 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
                 val t = if (e == PROFILE) null else Tab.entries[e]
                 MenuItem(
                     label = t?.label ?: remember(ch) { prefs.profile.name }, icon = iconOf(t), selected = t == tab,
-                    requester = fr(e), p = { p }, onFocus = { TvMenu.focused = e }, onClick = { if (open) select(e) else open = true },
+                    requester = fr(e), wide = menuOn || unfolded, p = { p }, onFocus = { TvMenu.focused = e }, onClick = { if (open) select(e) else open = true },
                 )
                 // Lo tuyo, separado de las secciones
                 if (e == Tab.MYLIST.ordinal) Spacer(Modifier.height(14.dp))
@@ -237,8 +239,8 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
 private object TvMenu { var focused = Tab.HOME.ordinal }
 
 @Composable
-private fun MenuItem(label: String, icon: ImageVector, selected: Boolean, requester: FocusRequester, p: () -> Float, onFocus: () -> Unit, onClick: () -> Unit) {
-    Focusable(Modifier.width(ITEM_W).height(41.dp), key = "nav:$label", focusRequester = requester, shape = RoundedCornerShape(12.dp),
+private fun MenuItem(label: String, icon: ImageVector, selected: Boolean, requester: FocusRequester, wide: Boolean, p: () -> Float, onFocus: () -> Unit, onClick: () -> Unit) {
+    Focusable(Modifier.width(if (wide) ITEM_W else 49.dp).height(41.dp), key = "nav:$label", focusRequester = requester, shape = RoundedCornerShape(12.dp),
         focusScale = 1f, onFocus = onFocus, onClick = onClick) { focused ->
         Row(Modifier.fillMaxSize().background(if (focused) Color.White else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(46.dp), contentAlignment = Alignment.Center) {
@@ -247,7 +249,7 @@ private fun MenuItem(label: String, icon: ImageVector, selected: Boolean, reques
             // Barrita de la sección en la que estás
             if (selected) Box(Modifier.graphicsLayer { alpha = if (focused) 0f else 1f }.width(3.dp).height(18.dp).clip(RoundedCornerShape(50)).background(Color.White))
             else Spacer(Modifier.width(3.dp))
-            Text(label, color = if (focused) Color.Black else if (selected) Color.White else Col.Text.copy(alpha = 0.82f), fontSize = 16.sp, maxLines = 1,
+            if (wide) Text(label, color = if (focused) Color.Black else if (selected) Color.White else Col.Text.copy(alpha = 0.82f), fontSize = 16.sp, maxLines = 1,
                 fontWeight = if (selected || focused) FontWeight.SemiBold else FontWeight.Medium,
                 modifier = Modifier.padding(start = 10.dp).graphicsLayer { alpha = p(); translationX = (1f - p()) * -14.dp.toPx() })
         }
