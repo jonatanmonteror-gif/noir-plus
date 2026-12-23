@@ -714,7 +714,7 @@ fun HeroArea(item0: Item?, emptyTitle: String, emptySubtitle: String, actions: (
     val clickable = !d.tv && item != null && item.kind != Kind.LIVE
 
     Box(
-        Modifier.fillMaxWidth().height(if (actions != null) d.heroH + 40.dp else d.heroH)
+        Modifier.fillMaxWidth().height(if (actions != null) d.heroH + 46.dp else d.heroH)
             .then(if (clickable) Modifier.clickable { item?.let { nav.push(Screen.Detail(it)) } } else Modifier)
     ) {
         Crossfade(
@@ -789,7 +789,7 @@ fun HeroArea(item0: Item?, emptyTitle: String, emptySubtitle: String, actions: (
             }
         }
         // Fuera de la animación del texto: así el botón no pierde el foco al cambiar de título
-        if (actions != null && item != null) Box(Modifier.align(Alignment.BottomStart).padding(start = d.edge, bottom = 2.dp)) { actions(item) }
+        if (actions != null && item != null) Box(Modifier.align(Alignment.BottomStart).padding(start = d.edge, bottom = 8.dp)) { actions(item) }
     }
 }
 

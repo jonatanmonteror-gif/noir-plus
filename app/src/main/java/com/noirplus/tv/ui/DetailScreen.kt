@@ -454,6 +454,13 @@ private fun SeriesDetail(item: Item) {
         if (!hasFocus) runCatching { playFr.requestFocus() }
     }
 
+    // Los capítulos llegan un poco después: si el foco esperaba en «Mi lista», pasa a «Ver» o «Continuar»
+    LaunchedEffect(first != null) {
+        if (!d.tv || first == null || mem.restore) return@LaunchedEffect
+        delay(60)
+        if (!hasFocus || (mem.last == "s-fav" && !com.noirplus.tv.KeyClock.arrowRecently())) runCatching { playFr.requestFocus() }
+    }
+
     val queue = remember(sd) { sd?.seasons?.values?.flatten() ?: emptyList() }
     val rate = LocalRate.current
     val menu = LocalItemMenu.current
