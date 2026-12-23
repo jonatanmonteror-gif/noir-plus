@@ -359,7 +359,7 @@ fun CategoryRow(kind: Kind, cat: Category) {
         }
         SectionTitle(pretty.main + (pretty.year?.let { " ($it)" } ?: ""), logo = logo) { nav.push(Screen.Category(kind, cat)) }
         if (l == null) Box(Modifier.fillMaxWidth().height(290.dp))
-        else CompositionLocalProvider(LocalNoBadge provides (kind == Kind.MOVIE && cat.id.startsWith(Library.REL))) {
+        else CompositionLocalProvider(LocalNoBadge provides (cat.id.startsWith(Library.REL + "new") || (kind == Kind.MOVIE && cat.id.startsWith(Library.REL)))) {
             ScrollRow(l.take(20), { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }
         }
     }

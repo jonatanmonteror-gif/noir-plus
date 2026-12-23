@@ -668,7 +668,8 @@ fun CategoryRow(
         )
         Crossfade(targetState = list, animationSpec = tween(if (d.tv) 0 else 350), label = "row") { l ->
             if (l == null) RowPlaceholder(loadingKey)
-            else androidx.compose.runtime.CompositionLocalProvider(LocalNoBadge provides (kind == Kind.MOVIE && cat.id.startsWith(com.noirplus.tv.data.Library.REL))) {
+            else androidx.compose.runtime.CompositionLocalProvider(LocalNoBadge provides
+                (cat.id.startsWith(com.noirplus.tv.data.Library.REL + "new") || (kind == Kind.MOVIE && cat.id.startsWith(com.noirplus.tv.data.Library.REL)))) {
                 PosterRow(rowId, l, onFocus, more = (all?.size ?: 0) - l.size,
                     onSeeAll = { nav.push(Screen.Category(kind, cat)) }, firstFocus = firstFr) { nav.push(Screen.Detail(it)) }
             }
