@@ -26,7 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +42,7 @@ private const val FAV = "__fav"
 private const val MPLUS = "__mplus"
 
 /** Directo: Favoritos y temáticas a la izquierda; canales (cajas o lista) a la derecha. */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun LiveScreen() {
     val src = Repo.source ?: return Message("No hay ninguna lista configurada")
@@ -102,6 +104,7 @@ fun LiveScreen() {
         if (searching && idx != null) idx.channels.filter { !(Store.isKids && it.theme == "adult") && normText(it.name).contains(q) }
         else inFolder.filter { country == null || it.country == country }
     }
+    val countryRow = androidx.compose.foundation.lazy.rememberLazyListState()
     val asList = Store.liveView == "list"
     when {
         idx == null -> Loading()
@@ -132,8 +135,11 @@ fun LiveScreen() {
                     Spacer(Modifier.width(10.dp))
                     SearchBox(query, "Buscar canal (3 letras)", Modifier.width(260.dp)) { query = it }
                 }
-                if (countries.size > 1 && !searching) LazyRow(contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(bottom = 8.dp)) {
+                if (countries.size > 1 && !searching) LazyRow(state = countryRow, contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    // La rueda del ratón mueve la fila de lado
+                    modifier = Modifier.padding(bottom = 8.dp).onPointerEvent(PointerEventType.Scroll) { e ->
+                        countryRow.dispatchRawDelta(e.changes.fold(0f) { t, c -> t + c.scrollDelta.y } * 90f)
+                    }) {
                     item { LiveChip("Todos los países", country == null) { country = null } }
                     items(countries) { c -> LiveChip(LiveIndex.COUNTRY_NAMES[c] ?: c, country == c) { country = c } }
                 }

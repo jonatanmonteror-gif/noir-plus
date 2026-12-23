@@ -74,6 +74,7 @@ private fun dayWord(t: Long, now: Long): String {
 private val ACCENT = Color(0xFFE5484D)
 
 /** «Programación»: parrilla de TV de tus canales. Pasa el ratón para ver la ficha; clic para ver el canal. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GuideScreen() {
     val src = Repo.source ?: return Message("No hay ninguna lista configurada")
@@ -155,8 +156,8 @@ fun GuideScreen() {
         GuideHero(shown, now, shown?.let { rid(it.first, it.second) in reminded } == true, { shown?.let { (r, p) -> remind(r, p) } }) {
             shown?.let { s -> rows.indexOf(s.first).takeIf { it >= 0 }?.let(play) }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 32.dp, end = 32.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             folders.forEach { (id, label) -> GChip(label, id == folder) { folder = id; hovered = null } }
         }
         if (rows.isEmpty()) { Message(if (folder == G_FAV) "Ninguno de tus canales favoritos tiene guía." else "No hay programación para estos canales."); return@Column }

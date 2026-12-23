@@ -1,4 +1,6 @@
 Novedades de la próxima versión de Windows. Una línea por punto, empezando por «- ».
+- Películas y Series se abren siempre en Estrenos. El orden de arriba es: Estrenos, Plataformas, Géneros y Recién subido.
+- Series con muchas temporadas: ahora se ven todas (antes la fila se cortaba y no se podía seguir con el ratón). Lo mismo con los filtros por plataforma y género y las carpetas de Programación.
 - Estrenos ya no va por años: «Estrenos de esta semana», «Este mes» y «Últimos 3 meses», por la fecha real (en series cuenta también el capítulo nuevo).
 - Series tiene una fila «Series nuevas»: las que han empezado desde el capítulo 1 en los últimos 3 meses.
 - La ficha de una serie se abre en la temporada por la que vas y te marca el capítulo.

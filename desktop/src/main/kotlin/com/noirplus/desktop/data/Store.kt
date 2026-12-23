@@ -183,10 +183,6 @@ object Store {
     fun browseMode(kind: Kind): String = s("browse_${kind.name}").takeIf { it == "genre" || it == "new" } ?: "plat"
     fun setBrowseMode(kind: Kind, v: String) { o.put("browse_${kind.name}", v); save() }
 
-    /** Vista con la que se abren Películas / Series: "new" (Recién subido, por defecto), "plat" o "genre". */
-    fun startMode(kind: Kind): String = s("start_${kind.name}").takeIf { it == "plat" || it == "genre" || it == "new" } ?: "new"
-    fun setStartMode(kind: Kind, v: String) { o.put("start_${kind.name}", v); save() }
-
     /** Columnas de Próximos estrenos: 2 (por defecto) o 3. Se guarda para las siguientes veces. */
     fun upcomingColumns(): Int = o.optInt("upColumns", 2).let { if (it == 3) 3 else 2 }
     fun setUpcomingColumns(v: Int) { o.put("upColumns", v); save() }

@@ -102,7 +102,8 @@ if NEW:
         if any("Pel" in (x or "") for x in f[1]): break
         key(R, 1.0)
     check("llega a Peliculas", any("Pel" in (x or "") for x in f[1]), str(f)); time.sleep(3)
-    key(D, 1); f = foc(); shot("peliculas-modos"); check("baja a Plataformas/Estrenos", any("Plataformas" in (x or "") for x in f[1]), str(f))
+    key(D, 1); f = foc(); shot("peliculas-modos"); check("se abre en Estrenos", any("Estrenos" in (x or "") for x in f[1]), str(f))
+    key(D, 3); shot("abre-en-estrenos"); key(BACK, 1.5); key(D, 1); key(R, 1); key(OK, 6)
     key(D, 1.5); f = foc(); shot("peliculas-netflix"); check("baja a Netflix", f[0] not in (None, "?") and f[0][1] > 300, str(f))
     key(OK, 3); shot("ficha"); key(OK, 6); shot("video")
     key(R, 0.5); shot("video-toque"); time.sleep(2)
@@ -114,7 +115,7 @@ if NEW:
     # Estrenos
     for k_ in (BACK, D): key(k_, 1.5); log(f"  tecla {k_}: {foc()}")
     f = foc(); check("tras Atras, bajar lleva a las opciones", any("Plataformas" in (x or "") for x in f[1]), str(f))
-    key(R, 1); log(f"  derecha: {foc()}"); key(OK, 6); key(D, 3); shot("peliculas-estrenos"); f = foc()
+    key(L, 1); log(f"  izquierda: {foc()}"); key(OK, 6); key(D, 3); shot("peliculas-estrenos"); f = foc()
     check("Estrenos", f[0] not in (None, "?") and f[0][1] > 300, str(f)); log("textos: " + " / ".join(x for x in texts(tree()) if x)[:500])
     # Pulsaciones al azar por las filas: el foco no puede desaparecer nunca
     import random; random.seed(3); lost = []; path = []

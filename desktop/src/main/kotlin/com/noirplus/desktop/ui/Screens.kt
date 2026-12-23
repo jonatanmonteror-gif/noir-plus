@@ -265,7 +265,7 @@ fun BrowseScreen(kind: Kind) {
         value = try { src.categories(kind).newestFirst() } catch (t: Throwable) { error = friendlyError(t); emptyList() }
     }
     val nav = LocalNav.current
-    var mode by remember(kind) { mutableStateOf(ScreenMemo.modes[kind] ?: Store.startMode(kind)) }
+    var mode by remember(kind) { mutableStateOf(ScreenMemo.modes[kind] ?: "rel") }
     val c = cats
     when {
         c == null -> Loading()
@@ -282,7 +282,7 @@ fun BrowseScreen(kind: Kind) {
             }
             item(key = "modes") {
                 Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("plat" to "Plataformas", "rel" to "Estrenos", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
+                    listOf("rel" to "Estrenos", "plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
                         Chip(l, mode == k) { mode = k; ScreenMemo.modes[kind] = k }
                     }
                 }
@@ -342,6 +342,7 @@ fun CategoryRow(kind: Kind, cat: Category) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryScreen(kind: Kind, cat: Category) {
     val src = Repo.source ?: return Message("No hay ninguna lista configurada")
@@ -396,15 +397,13 @@ fun CategoryScreen(kind: Kind, cat: Category) {
             }
         }
         if (canPlat || canGenre) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(bottom = 6.dp)) {
-                if (canPlat) items(Tmdb.platforms, key = { "fp:$it" }) { p ->
-                    PickChip(p, p in plats) { plats = if (p in plats) plats - p else plats + p }
-                }
+            if (canPlat) FlowRow(Modifier.padding(start = 40.dp, end = 40.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tmdb.platforms.forEach { p -> PickChip(p, p in plats) { plats = if (p in plats) plats - p else plats + p } }
             }
-            if (canGenre) LazyRow(contentPadding = PaddingValues(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(bottom = 10.dp)) {
-                items(Tmdb.genreNames(kind).entries.toList(), key = { "fg:${it.key}" }) { g ->
+            if (canGenre) FlowRow(Modifier.padding(start = 40.dp, end = 40.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tmdb.genreNames(kind).entries.forEach { g ->
                     PickChip(g.value, g.key in genres) { genres = if (g.key in genres) genres - g.key else genres + g.key }
                 }
             }

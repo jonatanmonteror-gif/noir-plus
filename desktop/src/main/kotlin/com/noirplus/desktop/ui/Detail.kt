@@ -8,7 +8,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -131,6 +130,7 @@ private fun MovieDetail(item: Item) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeriesDetail(item: Item) {
     val src = Repo.source ?: return
@@ -159,13 +159,10 @@ private fun SeriesDetail(item: Item) {
     // Capítulo por el que vas: la ficha se abre en su temporada y lo deja marcado (y te sigue si avanzas viéndola)
     val at = remember(allEps, last?.key) { last?.let { l -> allEps.firstOrNull { "EP:${it.id}" == l.key } } }
     var season by remember(sd) { mutableStateOf(at?.season?.takeIf { it in seasons } ?: seasons.firstOrNull() ?: 1) }
-    val seasonState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(sd, at?.id) {
         val e = at ?: return@LaunchedEffect
         val key = sd?.seasons?.entries?.firstOrNull { (_, l) -> l.any { it.id == e.id } } ?: return@LaunchedEffect
         season = key.key
-        withFrameNanos { }; withFrameNanos { }
-        runCatching { seasonState.scrollToItem((seasons.indexOf(key.key) - 2).coerceAtLeast(0)) }
     }
 
     fun playEp(ep: Episode, start: Long) {
@@ -203,8 +200,9 @@ private fun SeriesDetail(item: Item) {
                         errorMsg?.let { Text(it, color = Col.Sub, fontSize = 13.sp) }
                         NButton("Reintentar") { attempt++ }
                     }
-                    else -> LazyRow(state = seasonState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(seasons) { s ->
+                    // En varias líneas: así se ven todas (una fila de lado no se puede mover con la rueda del ratón)
+                    else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        seasons.forEach { s ->
                             val sel = s == season
                             Text("Temporada $s", color = if (sel) Color.Black else Col.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (sel) Color.White else Color.White.copy(alpha = 0.1f))

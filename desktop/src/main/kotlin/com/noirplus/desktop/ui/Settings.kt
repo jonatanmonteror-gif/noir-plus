@@ -150,18 +150,6 @@ fun SettingsScreen() {
             Text("La nota de cada película y serie (★ 7,8) es la de IMDb: sus datos públicos se descargan a este PC una vez por semana. " +
                 "Para saber qué título de IMDb es cada uno se usa TMDB.", color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
         }
-        Card("Al abrir Películas y Series") {
-            Text("Qué vista sale primero. Mientras navegas puedes cambiarla arriba; al volver a entrar se usa esta.",
-                color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
-            listOf(Kind.MOVIE to "Películas", Kind.SERIES to "Series").forEach { (k, label) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, color = Col.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Seg(listOf("Recién subido" to "new", "Plataformas" to "plat", "Géneros" to "genre"), { Store.startMode(k) }) {
-                        Store.setStartMode(k, it)
-                    }
-                }
-            }
-        }
         Card("Próximos estrenos") {
             Text("Cuántas columnas de estrenos se ven a la vez. Se queda guardado.", color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
