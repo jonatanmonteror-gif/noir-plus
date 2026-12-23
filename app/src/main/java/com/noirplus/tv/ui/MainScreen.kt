@@ -585,14 +585,11 @@ fun BrowseContent(kind: Kind) {
     }
     val featured by produceMemo("featured-$kind", emptyList<Item>(), kind, changes, Repo.dataVersion.intValue) { recentOf(kind, 10) }
     val title = if (kind == Kind.MOVIE) "Películas" else "Series"
-    // Móvil: siempre por plataforma o por género (por defecto, plataforma). Tele: también carpetas (por defecto).
     var mode by rememberSaveable(kind) {
         mutableStateOf(when {
             !Tmdb.configured() -> "folders"
-            d.compact -> prefs.browseMode(kind).takeIf { it != "folders" } ?: "plat"
-            // Tele: solo Plataformas o Géneros (Recién subido está en Ajustes; Carpetas, oculto)
-            // Tele: al entrar, siempre por plataformas
-            else -> "plat"
+            // Tele, tablet y móvil: al entrar, siempre Estrenos
+            else -> "rel"
         })
     }
     val history = remember(changes, kind) {
@@ -608,7 +605,7 @@ fun BrowseContent(kind: Kind) {
             if (d.compact) FeaturedPager(featured)
             else HeroArea(hero ?: cycling(featured), title, "Explora las categorías de tu lista")
         }) {
-            item(key = "modes") { BrowseModes(kind, mode) { mode = it; prefs.setBrowseMode(kind, it) } }
+            item(key = "modes") { BrowseModes(kind, mode) { mode = it } }
             if (d.compact) item(key = "all") { AllEntryRow(kind) }
             if (history.isNotEmpty()) item(key = "history") { ContinueRow(history, "${kind.name}-h") { hero = it } }
             when (mode) {
@@ -747,7 +744,7 @@ private fun BrowseModes(kind: Kind, mode: String, onChange: (String) -> Unit) {
     val nav = LocalNav.current
     // Al llegar desde arriba o desde abajo, el foco va a la opción elegida (antes caía en la que quedara más cerca)
     val selFr = remember { FocusRequester() }
-    val opts = listOf("plat" to "Plataformas", "rel" to "Estrenos", "new" to "Recién subido", "genre" to "Géneros")
+    val opts = listOf("rel" to "Estrenos", "plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido")
     Row(
         Modifier.fillMaxWidth().then(if (d.tv) Modifier.focusProperties { enter = { selFr } }.focusGroup() else Modifier)
             .padding(start = d.edge, end = d.edge, top = 6.dp),

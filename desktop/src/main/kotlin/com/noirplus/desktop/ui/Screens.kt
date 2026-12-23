@@ -265,7 +265,7 @@ fun BrowseScreen(kind: Kind) {
         value = try { src.categories(kind).newestFirst() } catch (t: Throwable) { error = friendlyError(t); emptyList() }
     }
     val nav = LocalNav.current
-    var mode by remember(kind) { mutableStateOf(ScreenMemo.modes[kind] ?: Store.startMode(kind)) }
+    var mode by remember(kind) { mutableStateOf(ScreenMemo.modes[kind] ?: "rel") }
     val c = cats
     when {
         c == null -> Loading()
@@ -282,7 +282,7 @@ fun BrowseScreen(kind: Kind) {
             }
             item(key = "modes") {
                 Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("plat" to "Plataformas", "rel" to "Estrenos", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
+                    listOf("rel" to "Estrenos", "plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
                         Chip(l, mode == k) { mode = k; ScreenMemo.modes[kind] = k }
                     }
                 }

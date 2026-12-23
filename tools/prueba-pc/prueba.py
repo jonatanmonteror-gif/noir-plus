@@ -58,13 +58,13 @@ app = subprocess.Popen([exe], env={**os.environ, "JAVA_TOOL_OPTIONS": "-Dskiko.r
 time.sleep(25); foto("inicio"); clic(1448, 835, 1)
 if MODO == "nueva":
     f = foto("aviso"); comprueba("salta el aviso del programa", hay(f, "programa", "aviso")); pulsa("Cerrar", 240, 0)
-menu("Inicio", 2); menu("Series", 0); di("TIEMPO Series · Plataformas (primera vez):", caratulas())
+menu("Inicio", 2); menu("Series", 0); di("TIEMPO Series (primera vez):", caratulas())
 time.sleep(6); foto("series-plataformas")
-menu("Inicio", 2); menu("Peliculas", 0); di("TIEMPO Películas · Plataformas (primera vez):", caratulas())
+menu("Inicio", 2); menu("Peliculas", 0); di("TIEMPO Películas (primera vez):", caratulas())
 time.sleep(6)
-menu("Inicio", 2); menu("Series", 0); di("TIEMPO Series · Plataformas (al volver):", caratulas()); time.sleep(3)
+menu("Inicio", 2); menu("Series", 0); di("TIEMPO Series (al volver):", caratulas()); time.sleep(3)
 if MODO == "nueva":
-    clic(425, 97, .1); di("TIEMPO Estrenos:", caratulas()); time.sleep(4)
+    clic(310, 97, .1); di("TIEMPO Estrenos:", caratulas()); time.sleep(4)
     f = foto("estrenos"); comprueba("Estrenos por fecha y series nuevas", hay(f, "esta semana", "nuevas"))
     sh("xdotool", "mousemove", "900", "700", *(["click", "5"] * 12)); time.sleep(2); foto("estrenos-abajo")
     menu("Buscar", 2); sh("xdotool", "type", "--delay", "60", "sombra"); time.sleep(3); f = foto("buscar")

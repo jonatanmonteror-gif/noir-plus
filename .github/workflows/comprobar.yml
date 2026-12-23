@@ -79,7 +79,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nombre: antes, ref: 8bd7108 }
           - { nombre: nueva, ref: '' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
