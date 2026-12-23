@@ -24,7 +24,8 @@ def cat_file(typ, k):
     for i in range(k, n, 9):
         first = NOW - (i*DAY//20)
         last = ymd(NOW - (i % 60)*DAY) if typ == "tv" else ""
-        out.append("\t".join([str(base+i), ymd(first), "18,80", key(title(i)), last, str(i//9+1) if k == 8 and i < 900 else ""]))
+        out.append("\t".join([str(base+i), ymd(first), "18,80", key(title(i)), last, str(i//9+1) if k == 8 and i < 900 else "0",
+            ymd(NOW - (i % 60 + 3)*DAY) if typ == "tv" and i % 2 and i > 700 else ""]))
     return gzip.compress("\n".join(out).encode())
 NAMES = ["netflix", "disney", "max", "prime", "apple", "movistar", "skyshowtime", "filmin", "tendencias"]
 FILES = {f"cat-{t}-{n}.tsv.gz": cat_file(t, k) for t in ("movie", "tv") for k, n in enumerate(NAMES)}

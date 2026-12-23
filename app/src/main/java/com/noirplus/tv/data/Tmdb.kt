@@ -104,7 +104,7 @@ object Tmdb {
 
     /** Una película o serie del catálogo de TMDB: año y géneros. */
     /** [last]: fecha del último capítulo emitido (solo series; 0 si no se sabe). */
-    class Entry(val year: Int, val genres: List<Int>, val date: Int = year * 10000, val last: Int = 0, val rank: Int = 0)
+    class Entry(val year: Int, val genres: List<Int>, val date: Int = year * 10000, val last: Int = 0, val rank: Int = 0, val season: Int = 0)
 
     /** Lo que hay en una plataforma: fichas por id de TMDB y, por cada título normalizado, sus ids. */
     class Catalog(val entries: Map<String, Entry>, val titles: Map<String, List<String>>) {
@@ -233,6 +233,34 @@ object Tmdb {
         return if (upd > 0) minOf(last, upd) else last
     }
 
+    /** Fecha en que empezó la temporada en curso (solo si no es la primera), o 0. */
+    private fun seasonDate(item: Item): Int {
+        val p = prep(item)
+        var best = 0
+        for ((k, c) in catalogs) {
+            if (!k.startsWith("tv:")) continue
+            val d = c.match(p)?.let { c.entries[it]?.season } ?: continue
+            if (d > best) best = d
+        }
+        return best
+    }
+
+    /** Etiqueta de la carátula: «Estreno», «Nueva temporada» o «Nuevo capítulo». Null si no hay nada reciente. */
+    fun newsLabel(item: Item): String? {
+        if (item.kind == Kind.LIVE) return null
+        val first = firstReleaseDate(item)
+        val today = Library.daysAgo(0)
+        // Solo con fecha completa: con el año suelto no se sabe si es reciente
+        if (first % 10000 != 0 && first in Library.daysAgo(if (item.kind == Kind.SERIES) 30 else 14)..today) return "Estreno"
+        if (item.kind != Kind.SERIES) return null
+        val last = lastEpisodeDate(item)
+        if (last == 0) return null
+        val season = seasonDate(item)
+        // Que el proveedor ya la tenga: su último capítulo es de esa temporada
+        if (season in Library.daysAgo(21)..today && last >= season) return "Nueva temporada"
+        return if (last in Library.daysAgo(7)..today) "Nuevo capítulo" else null
+    }
+
     /** Fecha (aaaammdd) de una marca de tiempo del proveedor (segundos o milisegundos). */
     private fun providerDay(t: Long): Int {
         if (t <= 0) return 0
@@ -350,6 +378,8 @@ object Tmdb {
         Http.client.newBuilder().connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS).callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
     }
+    /** Los archivos bajados antes de esta fecha no traen el inicio de temporada: se bajan otra vez. */
+    private const val CAT_SINCE = 1798023600_000L
     private object NullOut : java.io.OutputStream() {
         override fun write(b: Int) {}
         override fun write(b: ByteArray, off: Int, len: Int) {}
@@ -364,7 +394,7 @@ object Tmdb {
         val dir = file?.parentFile ?: return@withContext null
         val name = "cat-$type-$slug.tsv.gz"
         val f = File(dir, name)
-        val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < 24L * 3600 * 1000
+        val fresh = f.exists() && f.lastModified() > CAT_SINCE && System.currentTimeMillis() - f.lastModified() < 24L * 3600 * 1000
         // Si hace poco ha fallado, no se vuelve a esperar por ella: se usa la copia guardada
         val failedAgo = System.currentTimeMillis() - (catFailed[name] ?: 0L)
         if (!fresh && failedAgo > 5 * 60_000L) {
@@ -395,7 +425,7 @@ object Tmdb {
                     val genres = if (p[2].isEmpty()) emptyList() else p[2].split(',').mapNotNull { it.toIntOrNull() }
                     val last = p.getOrNull(4)?.toIntOrNull() ?: 0
                     val rank = p.getOrNull(5)?.toIntOrNull() ?: 0
-                    entries[id] = Entry(date / 10000, genres, date, last, rank)
+                    entries[id] = Entry(date / 10000, genres, date, last, rank, p.getOrNull(6)?.toIntOrNull() ?: 0)
                     if (p[3].isNotEmpty()) for (t in p[3].split('|')) titles.getOrPut(t) { ArrayList(1) }.add(id)
                 }
             }

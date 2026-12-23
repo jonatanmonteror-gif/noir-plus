@@ -132,6 +132,18 @@ if NEW:
     time.sleep(9); shot("sigue-mismo-capitulo"); check("Cancelar no pasa de capitulo", sounding())
     time.sleep(17); shot("fin-capitulo"); key(L, 1); shot("ver-ahora"); key(OK, 5); shot("siguiente-capitulo")
     key(BACK, 1.5); key(BACK, 2.5); f = foc(); shot("ficha-serie-vuelta"); log(f"vuelta a la serie: {f}")
+    # Mi Noir+: lo que está a medias, con la ficha en el menú de mantener pulsado
+    if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
+    check("llega a Mi Noir+", goto("Mi Noir+")); time.sleep(2); shot("mi-noir"); tx = " / ".join(x for x in texts(tree()) if x)
+    check("Mi Noir+ junta lo tuyo", "Continuar viendo" in tx, tx[:400])
+    key(D, 1.5); sh("input keyevent --longpress 23"); time.sleep(1.5); shot("menu-continuar"); tx = " / ".join(x for x in texts(tree()) if x)
+    check("ofrece Ir a la ficha", "Ir a la ficha" in tx, tx[-200:]); key(OK, 4); shot("ficha-desde-continuar")
+    tx = " / ".join(x for x in texts(tree()) if x); check("abre la ficha", "Tráiler" in tx, tx[:300]); key(BACK, 2)
+    check("vuelve a Inicio", goto("Inicio")); tx = " / ".join(x for x in texts(tree()) if x); shot("inicio-etiquetas"); check("boton Ver ficha", "Ver ficha" in tx)
+    for i in range(3): key(D, 1.5)
+    seen = set()
+    for i in range(8): seen |= {x for x in texts(tree()) if x in ("Estreno", "Nueva temporada", "Nuevo capítulo")}; key(D, 1.5)
+    shot("etiquetas"); check("etiquetas en las caratulas", len(seen) >= 2, str(seen))
     # Directo
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
     check("llega a Directo", goto("Directo")); shot("directo"); key(D, 1); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")

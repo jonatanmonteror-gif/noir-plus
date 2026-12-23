@@ -76,7 +76,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String) {
-    HOME("Inicio"), MYLIST("Mi lista"), SEARCH("Buscar"), LIVE("Directo"), GUIDE("Programación"), MOVIES("Películas"), SERIES("Series"), UPCOMING("Próximos"),
+    HOME("Inicio"), MYLIST("Mi Noir+"), SEARCH("Buscar"), LIVE("Directo"), GUIDE("Programación"), MOVIES("Películas"), SERIES("Series"), UPCOMING("Próximos"),
     RATINGS("Valoraciones"), SETTINGS("Ajustes"), MYCONTENT("Mi contenido")
 }
 
@@ -252,7 +252,7 @@ internal object TvTabs {
 internal enum class Section(val label: String, val icon: ImageVector) {
     HOME("Inicio", Icons.Filled.Home),
     SEARCH("Buscar", Icons.Filled.Search),
-    MYLIST("Mi lista", Icons.Filled.Favorite),
+    MYLIST("Mi Noir+", Icons.Filled.Favorite),
     RATINGS("Valoraciones", ReviewIcon),
     SETTINGS("Ajustes", Icons.Filled.Settings),
 }
@@ -377,23 +377,40 @@ private fun BottomBar(current: Section, modifier: Modifier, onSelect: (Section) 
     }
 }
 
-/** Mi lista: acceso directo a tus películas, series y canales favoritos, agrupados. */
+/** «Mi Noir+»: lo tuyo en un solo sitio. Lo que tienes a medias, tu lista, tus avisos y lo que has visto. */
 @Composable
 fun MyListContent() {
     val d = LocalDims.current
     val prefs = Repo.prefs
     val src = Repo.source ?: return Message("No hay ninguna lista configurada")
     val nav = LocalNav.current
+    val menu = LocalItemMenu.current
     val changes = prefs.changes.intValue
+    val history = remember(changes) { prefs.history() }
     val favs = remember(changes) { prefs.favorites() }
-    if (favs.isEmpty()) return Message("Aún no has añadido nada.\nPulsa «Mi lista» en una película o serie, o mantén pulsado un canal.")
+    val programs = remember(changes) { com.noirplus.tv.data.ProgramReminders.all().filter { it.start > System.currentTimeMillis() - 15 * 60_000L } }
+    val ups = remember(changes) { com.noirplus.tv.data.Upcoming.reminders().sortedBy { it.date } }
+    val seenKeys = remember(changes) { prefs.watched() }
+    val seen by produceState(emptyList<Item>(), seenKeys, Repo.dataVersion.intValue) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val want = seenKeys.toSet()
+            if (want.isEmpty()) emptyList() else {
+                val by = listOf(Kind.MOVIE, Kind.SERIES).flatMap { k -> runCatching { src.all(k) }.getOrDefault(emptyList()).filter { it.key in want && prefs.visible(k, it.categoryId) } }
+                    .associateBy { it.key }
+                seenKeys.mapNotNull { by[it] }.take(40)
+            }
+        }
+    }
+    if (history.isEmpty() && favs.isEmpty() && programs.isEmpty() && ups.isEmpty() && seenKeys.isEmpty())
+        return Message("Aquí saldrá lo tuyo: lo que tengas a medias, tu lista, tus avisos y lo que hayas visto.\nPulsa «Mi lista» en una película o serie para empezar.")
     val groups = listOf(
-        "Películas" to favs.filter { it.kind == Kind.MOVIE },
-        "Series" to favs.filter { it.kind == Kind.SERIES },
-        "Canales" to favs.filter { it.kind == Kind.LIVE },
+        "Mi lista · Películas" to favs.filter { it.kind == Kind.MOVIE },
+        "Mi lista · Series" to favs.filter { it.kind == Kind.SERIES },
+        "Mi lista · Canales" to favs.filter { it.kind == Kind.LIVE },
     ).filter { it.second.isNotEmpty() }
     TvRowScroll {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = d.bottomPad)) {
+            if (history.isNotEmpty()) item(key = "mn-h") { ContinueRow(history, "mn-h") {} }
             groups.forEach { (title, list) ->
                 item(key = "g-$title") {
                     Column {
@@ -413,9 +430,56 @@ fun MyListContent() {
                     }
                 }
             }
+            if (programs.isNotEmpty() || ups.isNotEmpty()) item(key = "mn-a") {
+                Column {
+                    SectionTitle("Mis avisos", year = (programs.size + ups.size).toString())
+                    TvHorizontalScroll {
+                        LazyRow(contentPadding = PaddingValues(horizontal = d.edge, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(d.gap)) {
+                            items(programs, key = { "p:" + it.id }) { r ->
+                                val open = {
+                                    menu(MenuTarget(r.title, null, "Aviso · ${r.channel.name}", favItem = null, rate = null, actions = listOf(
+                                        "Ver el canal" to {
+                                            nav.push(Screen.Player(PlayRequest(url = src.streamUrl(r.channel), title = r.channel.name, key = r.channel.key,
+                                                image = r.channel.image, isLive = true, channels = listOf(r.channel), channelIndex = 0)))
+                                        },
+                                        "Quitar aviso" to { com.noirplus.tv.data.ProgramReminders.remove(r) },
+                                    )))
+                                }
+                                WideCard(programWhen(r.start) + " · " + r.title + "\n" + r.channel.name, r.channel.image, null, "mn-p/${r.id}", onLongClick = open, onClick = open)
+                            }
+                            items(ups, key = { "u:" + com.noirplus.tv.data.Upcoming.remindKey(it) }) { up ->
+                                WideCard(up.name + "\n" + com.noirplus.tv.data.Upcoming.label(up) + dayText(up.date), up.backdrop ?: up.poster, null,
+                                    "mn-u/${com.noirplus.tv.data.Upcoming.remindKey(up)}",
+                                    onLongClick = {
+                                        menu(MenuTarget(up.name, up.poster, "Aviso", favItem = null, rate = null, actions = listOf(
+                                            "Quitar aviso" to { com.noirplus.tv.data.Upcoming.toggleReminder(up); Unit })))
+                                    },
+                                    onClick = { nav.push(Screen.UpInfo(up)) })
+                            }
+                        }
+                    }
+                }
+            }
+            if (seen.isNotEmpty()) item(key = "mn-v") {
+                Column {
+                    SectionTitle("Visto hace poco")
+                    PosterRow("mn-v", seen, {}) { nav.push(Screen.Detail(it)) }
+                }
+            }
         }
     }
 }
+
+/** «Hoy 22:00», «Mañana 09:30» o «24/12 22:00». */
+private fun programWhen(t: Long): String {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = t }
+    val n = java.util.Calendar.getInstance()
+    fun day(x: java.util.Calendar) = x.get(java.util.Calendar.YEAR) * 1000 + x.get(java.util.Calendar.DAY_OF_YEAR)
+    val today = day(n); n.add(java.util.Calendar.DAY_OF_YEAR, 1)
+    val word = when (day(c)) { today -> "Hoy"; day(n) -> "Mañana"; else -> "${c.get(java.util.Calendar.DAY_OF_MONTH)}/${c.get(java.util.Calendar.MONTH) + 1}" }
+    return word + String.format(" %02d:%02d", c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+}
+private fun dayText(d: Int) = if (d > 0) " · ${d % 100}/${d / 100 % 100}" else ""
 
 // ───────────────────────────── Contenido común ─────────────────────────────
 
@@ -475,7 +539,7 @@ fun HomeContent() {
             item(key = "reco-m") { CategoryRow(Kind.MOVIE, Category(L.RECO, "Películas recomendadas para ti"), tag = "Película") { hero = it } }
             item(key = "reco-s") { CategoryRow(Kind.SERIES, Category(L.RECO, "Series recomendadas para ti"), tag = "Serie") { hero = it } }
         }
-        // «Mi lista» ya no sale en Inicio: está en su propia pestaña
+        // «Mi lista» no sale en Inicio: está en «Mi Noir+»
         itemsIndexed(homeRows, key = { i, r -> "h$i:${r.first}:${r.second.id}" }) { _, (kind, c, tag) ->
             CategoryRow(kind, c, tag = tag) { hero = it }
         }
@@ -539,6 +603,11 @@ private fun HeroActions(item: Item, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         HeroButton(if (busy) "Abriendo…" else if (resume != null) "▶  Continuar" else "▶  Reproducir", "hero-play") { play() }
         if (item.kind != Kind.LIVE) HeroButton(if (fav) "✓  En mi lista" else "+  Mi lista", "hero-fav") { prefs.toggleFavorite(item) }
+        // La ficha, también de lo que tienes a medias (al pulsar en «Continuar viendo» se reproduce directamente)
+        if (item.kind != Kind.LIVE || (resume != null && hasFicha(resume))) HeroButton("Ver ficha", "hero-info") {
+            if (resume == null) nav.push(Screen.Detail(item))
+            else scope.launch { fichaOf(resume)?.let { nav.push(Screen.Detail(it)) } }
+        }
     }
 }
 
@@ -655,13 +724,27 @@ fun BrowseContent(kind: Kind) {
     }
 }
 
-/** Fila "Continuar viendo" (Inicio, Películas y Series). */
+/** Tiene ficha (película o serie de tu lista; tus propios vídeos no). */
+fun hasFicha(p: com.noirplus.tv.data.Progress) = (p.parent ?: p.key).let { it.startsWith("MOVIE:") || it.startsWith("SERIES:") }
+
+/** La ficha de algo de «Continuar viendo»: la película, o la serie del capítulo. */
+suspend fun fichaOf(p: com.noirplus.tv.data.Progress): Item? {
+    if (!hasFicha(p)) return null
+    val k = p.parent ?: p.key
+    val kind = if (k.startsWith("SERIES:")) Kind.SERIES else Kind.MOVIE
+    // Si ya no está en la lista, al menos se abre con lo que se guardó
+    return runCatching { Repo.source?.all(kind)?.firstOrNull { it.key == k } }.getOrNull()
+        ?: Item(id = k.substringAfter(':'), name = p.title.substringBefore(" · T"), image = p.image, kind = kind)
+}
+
+/** Fila "Continuar viendo" (Inicio, Películas, Series y Mi Noir+). */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ContinueRow(history: List<com.noirplus.tv.data.Progress>, memPrefix: String, onHero: (Item) -> Unit) {
     val d = LocalDims.current
     val nav = LocalNav.current
     val menu = LocalItemMenu.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Column {
         SectionTitle("Continuar viendo")
         TvHorizontalScroll {
@@ -676,9 +759,10 @@ fun ContinueRow(history: List<com.noirplus.tv.data.Progress>, memPrefix: String,
                     progress = p.fraction,
                     memKey = "$memPrefix/${p.key}",
                     onFocus = { onHero(Item(id = p.key, name = p.title, image = p.image, kind = Kind.LIVE)) },
-                    // Mantener pulsado: quitar o volver a empezar
+                    // Mantener pulsado: ficha, volver a empezar o quitar
                     onLongClick = {
-                        menu(MenuTarget(p.title, p.image, "Continuar viendo", favItem = null, rate = null, actions = listOf(
+                        menu(MenuTarget(p.title, p.image, "Continuar viendo", favItem = null, rate = null, actions = listOfNotNull(
+                            if (hasFicha(p)) "Ir a la ficha" to { scope.launch { fichaOf(p)?.let { nav.push(Screen.Detail(it)) } }; Unit } else null,
                             "Volver a empezar" to {
                                 Repo.prefs.removeProgress(p.key)
                                 nav.push(Screen.Player(PlayRequest(url = p.url, title = p.title, key = p.key, image = p.image,

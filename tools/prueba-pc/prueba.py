@@ -41,7 +41,7 @@ def rueda(b, k): sh("xdotool", "mousemove", "900", "600", *(["click", str(b)] * 
 def ajustes(): 
     try: return json.load(open(S))
     except Exception: time.sleep(.3); return json.load(open(S))
-MENU = {"Inicio": 122, "Directo": 172, "Programacion": 222, "Peliculas": 272, "Series": 322, "Buscar": 472}
+MENU = {"Inicio": 122, "Directo": 172, "Programacion": 222, "Peliculas": 272, "Series": 322, "MiNoir": 422, "Buscar": 472}
 def menu(k, t=1.0): clic(100, MENU[k], t)
 def caratulas(tope=60):
     """Segundos hasta que se ven carátulas en pantalla."""
@@ -88,6 +88,11 @@ if MODO == "nueva":
     comprueba("no salta de capítulo tras cancelar", not hay(f3, "cancelar") and not hay(f3, "temporada"))
     comprueba("al terminar vuelve a ofrecerlo", hay(f4, "cancelar"))
     comprueba("al final, cancelar vuelve a la ficha", hay(f5, "temporada"))
+    menu("MiNoir", 3); f = foto("mi-noir"); comprueba("Mi Noir+ junta lo tuyo", hay(f, "continuar", "visto", "avisos") or hay(f, "continuar", "visto"))
+    sh("xdotool", "mousemove", "400", "230"); time.sleep(.3); sh("xdotool", "click", "3"); time.sleep(1); foto("menu-continuar"); pulsa("ficha", 240, 0, 4)
+    f = foto("ficha-desde-continuar"); comprueba("Ir a la ficha", hay(f, "temporada"))
+    menu("Inicio", 4); rueda(5, 6); f = foto("inicio-filas"); comprueba("Inicio con tendencias", hay(f, "tendencia")); rueda(5, 5); foto("inicio-filas2"); rueda(5, 30); foto("inicio-plataformas")
+    menu("Series", 4); foto("series-etiquetas")
     menu("Directo", 6); f = foto("directo"); comprueba("ahora y después en la lista", hay(f, "prog"))
     pulsa("La", 330, 100, 5); foto("canal"); tecla("5", .5); f = foto("numero"); time.sleep(3.5)
     sh("xdotool", "mousemove", "720", "420"); time.sleep(.5); f = foto("canal5"); comprueba("el número 5 lleva a Telecinco con su programa", hay(f, "telecinco"))

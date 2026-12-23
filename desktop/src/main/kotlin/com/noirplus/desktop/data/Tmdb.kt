@@ -26,8 +26,10 @@ object Tmdb {
     val priority = listOf("Netflix", "Max", "Disney+", "Apple TV+", "Prime Video", "Movistar Plus+", "SkyShowtime", "Filmin")
     private val slugs = mapOf(
         "Netflix" to "netflix", "Disney+" to "disney", "Max" to "max", "Prime Video" to "prime", "Apple TV+" to "apple",
-        "Movistar Plus+" to "movistar", "SkyShowtime" to "skyshowtime", "Filmin" to "filmin",
+        "Movistar Plus+" to "movistar", "SkyShowtime" to "skyshowtime", "Filmin" to "filmin", TRENDING to "tendencias",
     )
+    /** Lista especial: lo más visto ahora en plataformas en España (no es una plataforma). */
+    const val TRENDING = "Tendencias"
     private const val URL = "https://jonatanmontero.es/noir/dl.php?f=catalog/"
     private val dir by lazy { File(AppDirs.root, "tmdb").apply { mkdirs() } }
 
@@ -44,7 +46,7 @@ object Tmdb {
     fun genreNames(kind: Kind) = if (kind == Kind.SERIES) tvGenres else movieGenres
 
     /** [last]: fecha del último capítulo emitido (solo series; 0 si no se sabe). */
-    class Entry(val date: Int, val genres: List<Int>, val last: Int = 0) { val year get() = date / 10000 }
+    class Entry(val date: Int, val genres: List<Int>, val last: Int = 0, val rank: Int = 0, val season: Int = 0) { val year get() = date / 10000 }
 
     class Catalog(val entries: Map<String, Entry>, val titles: Map<String, List<String>>) {
         fun match(p: Prep): String? {
@@ -111,6 +113,8 @@ object Tmdb {
         }
     }
 
+    /** Los archivos bajados antes de esta fecha no traen el inicio de temporada: se bajan otra vez. */
+    private const val CAT_SINCE = 1798023600_000L
     private val failedAt = ConcurrentHashMap<String, Long>()
     /** Esperas cortas: una plataforma lenta no puede dejar todas las filas sin cargar. */
     private val catClient by lazy {
@@ -122,7 +126,7 @@ object Tmdb {
         val slug = slugs[group] ?: return@withContext null
         val name = "cat-$type-$slug.tsv.gz"
         val f = File(dir, name)
-        val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < 24L * 3600 * 1000
+        val fresh = f.exists() && f.lastModified() > CAT_SINCE && System.currentTimeMillis() - f.lastModified() < 24L * 3600 * 1000
         // Si hace poco ha fallado, no se vuelve a esperar por ella: se usa la copia guardada
         if (!fresh && System.currentTimeMillis() - (failedAt[name] ?: 0L) > 5 * 60_000L) {
             failedAt[name] = System.currentTimeMillis()
@@ -151,7 +155,7 @@ object Tmdb {
                     if (p.size < 4) continue
                     val date = p[1].toIntOrNull() ?: 0
                     val genres = if (p[2].isEmpty()) emptyList() else p[2].split(',').mapNotNull { it.toIntOrNull() }
-                    entries[p[0]] = Entry(date, genres, p.getOrNull(4)?.toIntOrNull() ?: 0)
+                    entries[p[0]] = Entry(date, genres, p.getOrNull(4)?.toIntOrNull() ?: 0, p.getOrNull(5)?.toIntOrNull() ?: 0, p.getOrNull(6)?.toIntOrNull() ?: 0)
                     if (p[3].isNotEmpty()) for (t in p[3].split('|')) titles.getOrPut(t) { ArrayList(1) }.add(p[0])
                 }
             }
@@ -244,7 +248,7 @@ object Tmdb {
     /** Plataformas (de las ya cargadas) en las que está un título. */
     fun platformsOf(item: Item): List<String> {
         val p = prep(item)
-        return loaded(item.kind).filter { it.second.match(p) != null }.map { it.first }
+        return loaded(item.kind).filter { it.first in platforms && it.second.match(p) != null }.map { it.first }
             .sortedBy { platforms.indexOf(it) }
     }
 
@@ -299,6 +303,33 @@ object Tmdb {
         return minOf(last, upd)
     }
 
+    /** Fecha en que empezó la temporada en curso (solo si no es la primera), o 0. */
+    private fun seasonDate(item: Item): Int {
+        val p = prep(item)
+        var best = 0
+        for ((_, c) in loaded(item.kind)) {
+            val d = c.match(p)?.let { c.entries[it]?.season } ?: continue
+            if (d > best) best = d
+        }
+        return best
+    }
+
+    /** Etiqueta de la carátula: «Estreno», «Nueva temporada» o «Nuevo capítulo». Null si no hay nada reciente. */
+    fun newsLabel(item: Item): String? {
+        if (item.kind == Kind.LIVE) return null
+        val first = firstReleaseDate(item)
+        val today = Library.daysAgo(0)
+        // Solo con fecha completa: con el año suelto no se sabe si es reciente
+        if (first % 10000 != 0 && first in Library.daysAgo(if (item.kind == Kind.SERIES) 30 else 14)..today) return "Estreno"
+        if (item.kind != Kind.SERIES) return null
+        val last = lastEpisodeDate(item)
+        if (last == 0) return null
+        val season = seasonDate(item)
+        // Que el proveedor ya la tenga: su último capítulo es de esa temporada
+        if (season in Library.daysAgo(21)..today && last >= season) return "Nueva temporada"
+        return if (last in Library.daysAgo(7)..today) "Nuevo capítulo" else null
+    }
+
     private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
     fun fmtDay(t: Int): String? = fmt(t / 10000, t / 100 % 100, t % 100)
     private fun fmt(y: Int, m: Int, d: Int): String? = when {
@@ -347,6 +378,8 @@ object Library {
     const val REL = "__rel:"
     /** Recomendados para ti: por afinidad de géneros de lo que ves (Mi lista, terminado, continuar viendo). */
     const val RECO = "__reco"
+    /** Lo más visto ahora en plataformas en España. */
+    const val TREND = "__trend"
 
     fun isVirtual(id: String) = id.startsWith("__")
     fun isPlatform(id: String) = id.startsWith(PLAT) || id == NO_PLAT
@@ -389,7 +422,7 @@ object Library {
     private fun stamp(catId: String) = baseStamp() + when {
         // Solo cambia si cambia lo que ves o tu lista (no con cada ajuste que se guarda)
         catId == RECO -> "|r" + listOf(Store.watched(), Store.favorites().map { it.key }, Store.history().map { it.parent ?: it.key }.sorted()).hashCode() + "|" + Tmdb.version.intValue
-        catId.startsWith(PLAT) || catId.startsWith(NEW) -> ""
+        catId.startsWith(PLAT) || catId.startsWith(NEW) || catId == TREND -> ""
         else -> "|" + Tmdb.version.intValue
     }
 
@@ -398,7 +431,7 @@ object Library {
         hits["$kind|$catId"]?.takeIf { it.stamp == stamp(catId) && it.list.isNotEmpty() }?.list
 
     /** Fecha (aaaammdd) de hace n días. */
-    private fun daysAgo(n: Int): Int = java.time.LocalDate.now().minusDays(n.toLong()).let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+    fun daysAgo(n: Int): Int = java.time.LocalDate.now().minusDays(n.toLong()).let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
 
     suspend fun items(kind: Kind, catId: String): List<Item> {
         if (kind == Kind.LIVE) return compute(kind, catId)
@@ -406,7 +439,7 @@ object Library {
         fun saved() = hits[key]?.takeIf { it.stamp == stamp(catId) && (it.list.isNotEmpty() || System.currentTimeMillis() - it.at < 60_000L) }?.list
         saved()?.let { return it }
         // Los catálogos se esperan fuera del turno, para no parar a las demás filas
-        if (!catId.startsWith(NEW)) Tmdb.allCatalogs(kind)
+        if (catId == TREND) Tmdb.catalog(kind, Tmdb.TRENDING) else if (!catId.startsWith(NEW)) Tmdb.allCatalogs(kind)
         return gate.withPermit {
             saved() ?: run {
                 val base = baseStamp()
@@ -459,6 +492,12 @@ object Library {
                     .distinctBy { Tmdb.prep(it.first).key }
                     .sortedWith(compareByDescending<Pair<Item, Int>> { it.second }.thenByDescending { it.first.added })
                     .map { it.first }.take(40).toList()
+            }
+            catId == TREND -> {
+                val c = Tmdb.catalog(kind, Tmdb.TRENDING) ?: return@withContext emptyList()
+                src.all(kind).asSequence().map { Tmdb.prep(it) }
+                    .mapNotNull { p -> c.match(p)?.let { c.entries[it]?.rank }?.takeIf { it > 0 }?.let { p to it } }
+                    .distinctBy { it.first.key }.sortedBy { it.second }.map { it.first.item }.toList()
             }
             catId.startsWith(PLAT) -> {
                 val g = catId.removePrefix(PLAT)

@@ -453,6 +453,19 @@ fun MetaLine(year: String?, rating: String?, genre: String?, duration: String?, 
     }
 }
 
+/** Filas donde la etiqueta sobra (p. ej. películas en Estrenos: lo serían todas). */
+val LocalNoBadge = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** «Estreno», «Nueva temporada» o «Nuevo capítulo», abajo en la carátula. */
+@Composable
+private fun NewBadge(item: Item, modifier: Modifier) {
+    if (item.kind == Kind.LIVE || LocalNoBadge.current) return
+    val v = com.noirplus.tv.data.Tmdb.catalogsVersion.intValue
+    val label = remember(item.key, item.added, v) { com.noirplus.tv.data.Tmdb.newsLabel(item) } ?: return
+    Text(label, color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).padding(horizontal = 7.dp, vertical = 2.dp))
+}
+
 /** Carátula vertical: esquinas redondeadas, borde finísimo y valoración en cápsula. */
 @Composable
 fun PosterCard(
@@ -499,9 +512,10 @@ fun PosterCard(
             }
             Box(Modifier.matchParentSize().border(1.dp, if (focused) Color.Transparent else Col.Hairline, CardShape))
             RatingPill(item.rating, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            NewBadge(item, Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp))
             if (mine != null) {
                 Row(
-                    Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                    Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(Color.White)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -654,8 +668,10 @@ fun CategoryRow(
         )
         Crossfade(targetState = list, animationSpec = tween(if (d.tv) 0 else 350), label = "row") { l ->
             if (l == null) RowPlaceholder(loadingKey)
-            else PosterRow(rowId, l, onFocus, more = (all?.size ?: 0) - l.size,
-                onSeeAll = { nav.push(Screen.Category(kind, cat)) }, firstFocus = firstFr) { nav.push(Screen.Detail(it)) }
+            else androidx.compose.runtime.CompositionLocalProvider(LocalNoBadge provides (kind == Kind.MOVIE && cat.id.startsWith(com.noirplus.tv.data.Library.REL))) {
+                PosterRow(rowId, l, onFocus, more = (all?.size ?: 0) - l.size,
+                    onSeeAll = { nav.push(Screen.Category(kind, cat)) }, firstFocus = firstFr) { nav.push(Screen.Detail(it)) }
+            }
         }
     }
 }

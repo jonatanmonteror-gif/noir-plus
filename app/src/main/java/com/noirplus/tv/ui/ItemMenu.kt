@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -190,7 +192,9 @@ private fun ItemMenu(t: MenuTarget, onRate: (RateTarget) -> Unit, onClose: () ->
                         first = false
                     }
                     t.actions.forEach { (label, act) ->
-                        MenuRow(if (label.startsWith("Quitar")) androidx.compose.material.icons.Icons.Filled.Close else androidx.compose.material.icons.Icons.Filled.Refresh,
+                        MenuRow(if (label.startsWith("Quitar")) androidx.compose.material.icons.Icons.Filled.Close
+                            else if (label.startsWith("Ir a la ficha")) androidx.compose.material.icons.Icons.Filled.Info
+                            else if (label.startsWith("Ver ")) androidx.compose.material.icons.Icons.Filled.PlayArrow else androidx.compose.material.icons.Icons.Filled.Refresh,
                             label, focusRequester = if (first) firstFr else null) { onClose(); act() }
                         first = false
                     }
