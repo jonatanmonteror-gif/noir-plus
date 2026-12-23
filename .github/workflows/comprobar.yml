@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nombre: antes, ref: 8bd7108d }
+          - { nombre: antes, ref: 8bd7108 }
           - { nombre: nueva, ref: '' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -89,6 +89,9 @@ jobs:
           python3 /tmp/prueba/mando.py /tmp/capturas ${{ matrix.nombre }} || true
           cp /tmp/w/*.log /tmp/capturas/ || true
           mkdir -p /tmp/capturas/jpg; for f in /tmp/capturas/*.png; do ffmpeg -v error -y -i "$f" -vf scale=960:-1 -q:v 5 "/tmp/capturas/jpg/$(basename "${f%.png}").jpg"; done
+          cd /tmp/capturas/jpg && ls && mkdir -p /tmp/h && ffmpeg -v error -y -framerate 1 -pattern_type glob -i '*.jpg' -vf "scale=640:-1,tile=2x3:padding=6" -q:v 7 /tmp/h/h%02d.jpg
+          for h in /tmp/h/*.jpg; do echo "HOJA $(basename $h)"; base64 -w 3000 "$h" | sed 's/^/B64 /'; done
+          grep -h "NoirFilas" /tmp/capturas/logcat.txt | tail -60 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

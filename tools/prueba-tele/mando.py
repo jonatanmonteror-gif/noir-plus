@@ -48,15 +48,24 @@ if NEW: check("se puede bajar mientras carga", f[0] not in (None, "?") and f[0][
 first = None
 while time.time()-t0 < 240:
     tx = texts(tree())
-    if any(re.search(r"\d{1,5}", x or "") and ("4K" in x or "ES|" in x) for x in tx): first = time.time()-t0; break
+    # Una fila lista = varias carátulas en pantalla (la cabecera solo enseña un título)
+    if len({x for x in tx if x and x.startswith("ES|")}) >= 4: first = time.time()-t0; break
     time.sleep(1)
 log(f"primera fila lista a los {first and round(first)} s"); shot("inicio-cargado")
 check("cargan las filas", first is not None)
 time.sleep(4)
+for i in range(3): key(U, 0.8)
+t1 = time.time()
 ys = []
-for i in range(7): key(D, 1.2); ys.append(foc())
+for i in range(7): 
+    key(D, 1.2); f = foc()
+    if NEW and i > 0 and not f[1]:
+        w = time.time()
+        while time.time()-w < 90 and not f[1]: time.sleep(1); f = foc()
+        log(f"  fila {i}: esperando {time.time()-w:.0f} s a que cargue")
+    ys.append(f)
 shot("inicio-bajando"); log("recorrido hacia abajo: " + " | ".join(str(x) for x in ys))
-check("baja por las filas", len({str(x[1]) for x in ys}) >= 4 and all(x[0] not in (None, "?") for x in ys))
+check("baja por las filas", len({str(x[1]) for x in ys if x[1]}) >= 4 and all(x[0] not in (None, "?") for x in ys))
 if NEW:
     key(BACK, 1.2); f = foc(); shot("atras-al-menu"); check("Atras sube al menu", f[0] not in (None, "?") and f[0][1] < 150, str(f))
     key(BACK, 0.8); shot("atras-aviso"); check("Atras en Inicio no cierra a la primera", alive() and PKG in sh("dumpsys activity activities | grep -m1 -i resumedactivity"))

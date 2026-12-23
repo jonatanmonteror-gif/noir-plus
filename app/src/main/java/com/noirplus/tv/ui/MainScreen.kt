@@ -54,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -735,19 +737,23 @@ private fun MyContentContent() {
 }
 
 /** Selector de vista de Películas/Series: por plataforma, por género o por carpetas del proveedor. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun BrowseModes(kind: Kind, mode: String, onChange: (String) -> Unit) {
     val d = LocalDims.current
     val nav = LocalNav.current
+    // Al llegar desde arriba o desde abajo, el foco va a la opción elegida (antes caía en la que quedara más cerca)
+    val selFr = remember { FocusRequester() }
     val opts = listOf("plat" to "Plataformas", "rel" to "Estrenos", "new" to "Recién subido", "genre" to "Géneros")
     Row(
-        Modifier.fillMaxWidth().padding(start = d.edge, end = d.edge, top = 6.dp),
+        Modifier.fillMaxWidth().then(if (d.tv) Modifier.focusProperties { enter = { selFr } }.focusGroup() else Modifier)
+            .padding(start = d.edge, end = d.edge, top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         opts.forEach { (k, label) ->
             val sel = k == mode
-            Focusable(Modifier.height(34.dp), key = "mode-$k", shape = RoundedCornerShape(50), focusScale = 1.06f,
+            Focusable(Modifier.height(34.dp), key = "mode-$k", shape = RoundedCornerShape(50), focusScale = 1.06f, focusRequester = if (sel) selFr else null,
                 onClick = { onChange(k) }) { focused ->
                 Box(
                     Modifier.fillMaxHeight()

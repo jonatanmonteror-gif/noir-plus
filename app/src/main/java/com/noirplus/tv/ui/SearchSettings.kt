@@ -36,7 +36,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -57,6 +62,7 @@ private fun norm(s: String): String = marks.replace(Normalizer.normalize(s, Norm
 
 private val GROUPS = listOf(Kind.MOVIE to "Películas", Kind.SERIES to "Series", Kind.LIVE to "Canales")
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SearchContent() {
     val src = Repo.source ?: return Message("No hay ninguna lista configurada")
@@ -67,6 +73,7 @@ fun SearchContent() {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var query by rememberSaveable { mutableStateOf("") }
+    val fieldFr = remember { FocusRequester() }
     // Buscar un título no puede volver a preparar toda la lista: el índice se guarda mientras no cambien las listas
     val memoKey = "search-${Repo.dataVersion.intValue}-${prefs.profileId}-${prefs.unlocked}"
     var index by remember(memoKey) { mutableStateOf<List<Pair<String, Item>>?>(null) }
@@ -120,13 +127,13 @@ fun SearchContent() {
     }
 
     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
-        Row(Modifier.padding(horizontal = edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.then(if (d.tv) Modifier.focusProperties { enter = { fieldFr } }.focusGroup() else Modifier).padding(horizontal = edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
                 placeholder = { Text("Busca películas, series o canales") },
-                modifier = if (d.compact) Modifier.weight(1f) else Modifier.width(520.dp),
+                modifier = (if (d.compact) Modifier.weight(1f) else Modifier.width(520.dp)).focusRequester(fieldFr),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     keepQuery()

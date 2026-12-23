@@ -122,7 +122,12 @@ private val focusSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 420f)
 
 /** Recuerda qué tarjeta tenía el foco para devolverlo al volver atrás. */
 class FocusMemory {
-    var last: String? = null
+    /** Pantalla que se está viendo: cada una recuerda lo suyo (si no, el botón de la ficha borraba la carátula de la lista). */
+    var screen: String = ""
+    private val byScreen = HashMap<String, String?>()
+    var last: String?
+        get() = byScreen[screen]
+        set(v) { byScreen[screen] = v }
     var restore: Boolean = false
 }
 
@@ -626,10 +631,10 @@ fun CategoryRow(
         val first = list?.firstOrNull() ?: return@LaunchedEffect
         onLoaded?.invoke(first)
         // El foco estaba esperando en esta fila: pasa a la primera carátula
-        if (d.tv && mem.last == loadingKey) repeat(10) {
-            delay(40)
-            if (mem.last != loadingKey) return@LaunchedEffect
+        if (d.tv && mem.last == loadingKey) repeat(40) {
             runCatching { firstFr.requestFocus() }
+            if (mem.last != loadingKey) return@LaunchedEffect
+            androidx.compose.runtime.withFrameNanos { }
         }
     }
     // «Recomendados»: no reservar hueco mientras carga ni si queda vacía, para que no dé saltos en Inicio

@@ -147,6 +147,7 @@ fun App() {
             LocalDensity provides density,
         ) {
             val top = nav.top
+            mem.screen = keyOf(top)
             // Permiso por aparato (se comprueba al abrir y al volver a la app)
             val gate = com.noirplus.tv.data.DeviceGate.state.value
             LaunchedEffect(Repo.resumeCount.intValue) { com.noirplus.tv.data.DeviceGate.check() }
