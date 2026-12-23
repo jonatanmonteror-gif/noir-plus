@@ -139,7 +139,52 @@ object Tmdb {
         }
         val (q, y) = clean(item.name)
         return Prep(item, titleKey(q), (item.year ?: y)?.take(4)?.toIntOrNull(), item.tmdb?.takeIf { it.isNotBlank() && it != "0" })
-            .also { preps[k] = it }
+            .also { preps[k] = it; prepNew.incrementAndGet() }
+    }
+
+    // Títulos ya limpios, guardados en el aparato: limpiar decenas de miles en cada arranque retrasaba la primera fila
+    private val prepNew = AtomicInteger(0)
+    private val prepRead = java.util.Collections.synchronizedSet(HashSet<Kind>())
+    private fun prepFile(kind: Kind): File? = file?.parentFile?.let { File(it, "titulos1-${kind.name}.tsv") }
+
+    /** Carga los títulos limpios de la última vez (solo se usan si el nombre no ha cambiado). */
+    fun loadPreps(kind: Kind, list: List<Item>) {
+        if (kind == Kind.LIVE || !prepRead.add(kind)) return
+        val f = prepFile(kind)?.takeIf { it.exists() } ?: return
+        runCatching {
+            val saved = HashMap<String, Pair<String, Int>>(list.size * 2)
+            f.useLines { lines ->
+                for (l in lines) { val p = l.split('\t'); if (p.size == 3) saved[p[0]] = p[1] to (p[2].toIntOrNull() ?: 0) }
+            }
+            for (i in list) {
+                val k = i.key + "|" + i.name
+                val s = saved[k] ?: continue
+                if (preps.containsKey(k)) continue
+                val year = i.year?.take(4)?.toIntOrNull() ?: s.second.takeIf { it > 0 }
+                preps[k] = Prep(i, s.first, year, i.tmdb?.takeIf { it.isNotBlank() && it != "0" })
+            }
+        }
+    }
+
+    /** Los guarda si hay bastantes nuevos. */
+    fun savePreps(kind: Kind, list: List<Item>) {
+        if (kind == Kind.LIVE || prepNew.get() < 200) return
+        prepNew.set(0)
+        bg.launch {
+            val f = prepFile(kind) ?: return@launch
+            runCatching {
+                val tmp = File(f.path + ".tmp")
+                tmp.bufferedWriter().use { w ->
+                    for (i in list) {
+                        val k = i.key + "|" + i.name
+                        val p = preps[k] ?: continue
+                        if (k.any { it == '\t' || it == '\n' || it == '\r' }) continue
+                        w.write(k); w.write("\t"); w.write(p.key); w.write("\t"); w.write((p.year ?: 0).toString()); w.write("\n")
+                    }
+                }
+                f.delete(); tmp.renameTo(f)
+            }
+        }
     }
 
     private val catalogs = ConcurrentHashMap<String, Catalog>()

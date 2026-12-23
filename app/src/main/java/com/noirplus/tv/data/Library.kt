@@ -107,7 +107,10 @@ object Library {
         return gate.withPermit {
             saved() ?: run {
                 val t = System.currentTimeMillis()
+                val whole = if (kind == Kind.LIVE || catId.startsWith(NEW)) null
+                    else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { visibleAll(kind) }.getOrNull()?.also { Tmdb.loadPreps(kind, it) } }
                 compute(kind, catId).also {
+                    if (whole != null) Tmdb.savePreps(kind, whole)
                     hits[key] = Hit(st, System.currentTimeMillis(), it)
                     android.util.Log.d("NoirFilas", "$key: ${it.size} en ${System.currentTimeMillis() - t} ms (turno: ${t - asked} ms)")
                 }

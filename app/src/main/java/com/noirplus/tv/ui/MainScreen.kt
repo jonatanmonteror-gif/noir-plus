@@ -120,7 +120,8 @@ private fun BigScreenMain() {
     LaunchedEffect(exitArmed) { if (exitArmed) { delay(2500); exitArmed = false } }
     androidx.activity.compose.BackHandler(enabled = d.tv && !exitArmed && !ProfileGate.open.value) {
         when {
-            !menuFocus -> runCatching { requesters.getValue(tab).requestFocus() }
+            // Al subir al menú, la lista vuelve al principio: al bajar otra vez se empieza por arriba
+            !menuFocus -> { runCatching { requesters.getValue(tab).requestFocus() }; TvTabs.toTop.intValue++ }
             tab != Tab.HOME -> { tab = Tab.HOME; runCatching { requesters.getValue(Tab.HOME).requestFocus() } }
             else -> {
                 exitArmed = true
@@ -242,6 +243,8 @@ private fun TabIcon(icon: ImageVector, desc: String, selected: Boolean, requeste
 internal object TvTabs {
     val tab = androidx.compose.runtime.mutableStateOf(Tab.HOME)
     val shown = androidx.compose.runtime.mutableStateOf(Tab.HOME)
+    /** Sube cada vez que hay que llevar la lista de la pestaña al principio. */
+    val toTop = androidx.compose.runtime.mutableIntStateOf(0)
 }
 
 // ───────────────────────────── Móvil ─────────────────────────────
@@ -806,6 +809,11 @@ fun Greeting(modifier: Modifier = Modifier) {
 private fun HeroList(hero: @Composable () -> Unit, content: LazyListScope.() -> Unit) {
     val d = LocalDims.current
     val state = rememberLazyListState()
+    val top = TvTabs.toTop.intValue
+    val seenTop = remember { intArrayOf(top) }
+    LaunchedEffect(top) {
+        if (d.tv && top != seenTop[0]) { seenTop[0] = top; delay(30); runCatching { state.scrollToItem(0) } }
+    }
     if (d.compact) {
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = d.bottomPad)) {
             item(key = "hero") { hero() }
