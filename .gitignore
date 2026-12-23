@@ -14,3 +14,4 @@ desktop/.gradle/
 
 # Registro local de la skill de imágenes (no debe ir al repo)
 .ai-image-creator/
+__pycache__/

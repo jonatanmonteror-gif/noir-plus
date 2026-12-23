@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -140,6 +141,7 @@ fun App() {
         ),
         typography = interTypography(),
     ) {
+        Box(Modifier.fillMaxSize().onFocusChanged { mem.any = it.hasFocus }) {
         CompositionLocalProvider(
             LocalNav provides nav,
             LocalFocusMemory provides mem,
@@ -274,6 +276,7 @@ fun App() {
                 // Si el usuario elegido aún no tiene lista, lleva a la pantalla de alta para meter sus datos.
                 if (!Repo.prefs.hasAccount()) nav.reset(Screen.Setup)
             }
+        }
         }
     }
 }

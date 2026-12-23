@@ -56,6 +56,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -82,7 +85,30 @@ enum class Tab(val label: String) {
 
 @Composable
 fun MainScreen() {
-    if (LocalDims.current.compact) PhoneMain() else BigScreenMain()
+    val d = LocalDims.current
+    when {
+        d.compact -> PhoneMain()
+        // Tele: menú lateral. Tableta (táctil): menú arriba.
+        d.tv -> TvMain { TabContent(it) }
+        else -> BigScreenMain()
+    }
+}
+
+@Composable
+private fun TabContent(t: Tab) {
+    when (t) {
+        Tab.HOME -> HomeContent()
+        Tab.LIVE -> LiveContent()
+        Tab.GUIDE -> GuideContent()
+        Tab.MOVIES -> BrowseContent(Kind.MOVIE)
+        Tab.SERIES -> BrowseContent(Kind.SERIES)
+        Tab.UPCOMING -> UpcomingContent()
+        Tab.MYLIST -> MyListContent()
+        Tab.MYCONTENT -> MyContentContent()
+        Tab.RATINGS -> RatingsContent()
+        Tab.SEARCH -> SearchContent()
+        Tab.SETTINGS -> SettingsContent()
+    }
 }
 
 // ───────────────────────────── TV / tablet ─────────────────────────────
@@ -175,19 +201,7 @@ private fun BigScreenMain() {
             }
         }
         Crossfade(targetState = shown, animationSpec = tween(if (d.tv) 0 else 220), modifier = Modifier.weight(1f).fillMaxWidth(), label = "tabs") { t ->
-            when (t) {
-                Tab.HOME -> HomeContent()
-                Tab.LIVE -> LiveContent()
-                Tab.GUIDE -> GuideContent()
-                Tab.MOVIES -> BrowseContent(Kind.MOVIE)
-                Tab.SERIES -> BrowseContent(Kind.SERIES)
-                Tab.UPCOMING -> UpcomingContent()
-                Tab.MYLIST -> MyListContent()
-                Tab.MYCONTENT -> MyContentContent()
-                Tab.RATINGS -> RatingsContent()
-                Tab.SEARCH -> SearchContent()
-                Tab.SETTINGS -> SettingsContent()
-            }
+            TabContent(t)
         }
     }
 }
@@ -517,17 +531,21 @@ fun HomeContent() {
         )
     }
     val featured by produceMemo("home-featured", emptyList<Item>(), changes, Repo.dataVersion.intValue) {
-        val m = recentOf(Kind.MOVIE, 6)
-        val sr = recentOf(Kind.SERIES, 4)
-        (m.zip(sr).flatMap { listOf(it.first, it.second) } + m.drop(sr.size) + sr.drop(m.size)).take(10)
+        // La portada enseña lo que más se está viendo ahora (tiene buenas imágenes); si no se sabe, lo último añadido
+        val top = kotlinx.coroutines.withTimeoutOrNull(5000) {
+            runCatching {
+                val m = L.items(Kind.MOVIE, L.TREND).take(5); val sr = L.items(Kind.SERIES, L.TREND).take(5)
+                (0 until 5).flatMap { listOfNotNull(sr.getOrNull(it), m.getOrNull(it)) }
+            }.getOrNull()
+        }
+        if (top != null && top.size >= 4) top.take(8) else {
+            val m = recentOf(Kind.MOVIE, 6)
+            val sr = recentOf(Kind.SERIES, 4)
+            (m.zip(sr).flatMap { listOf(it.first, it.second) } + m.drop(sr.size) + sr.drop(m.size)).take(8)
+        }
     }
 
-    var heroFocus by remember { mutableStateOf(false) }
-    HeroList({
-        if (d.compact) FeaturedPager(featured)
-        else HeroArea(hero ?: cycling(featured, paused = heroFocus), "Bienvenido", "Películas, series y canales en directo de tu lista",
-            actions = if (d.tv) ({ it0 -> HeroActions(it0, Modifier.onFocusChanged { s -> heroFocus = s.hasFocus }) }) else null)
-    }) {
+    val rows: LazyListScope.() -> Unit = {
         if (history.isNotEmpty()) {
             item(key = "history") { ContinueRow(history, "home-h") { hero = it } }
         }
@@ -543,6 +561,16 @@ fun HomeContent() {
         itemsIndexed(homeRows, key = { i, r -> "h$i:${r.first}:${r.second.id}" }) { _, (kind, c, tag) ->
             CategoryRow(kind, c, tag = tag) { hero = it }
         }
+    }
+    when {
+        d.tv -> {
+            val f = rememberFeatured(featured, running = hero == null)
+            CineScreen(f, hero, "Bienvenido", onTop = { hero = null }, actions = { HeroActions(it, onNext = if (hero == null) f.next else null) }, content = rows)
+        }
+        else -> HeroList({
+            if (d.compact) FeaturedPager(featured)
+            else HeroArea(hero ?: cycling(featured), "Bienvenido", "Películas, series y canales en directo de tu lista")
+        }, rows)
     }
 }
 
@@ -562,7 +590,7 @@ suspend fun recentOf(kind: Kind, n: Int): List<Item> {
 
 /** Botones de la cabecera de Inicio en la tele: actúan sobre el título que se está viendo arriba. */
 @Composable
-private fun HeroActions(item: Item, modifier: Modifier = Modifier) {
+private fun HeroActions(item: Item, modifier: Modifier = Modifier, onNext: (() -> Unit)? = null) {
     val prefs = Repo.prefs
     val nav = LocalNav.current
     val changes = prefs.changes.intValue
@@ -604,7 +632,7 @@ private fun HeroActions(item: Item, modifier: Modifier = Modifier) {
         HeroButton(if (busy) "Abriendo…" else if (resume != null) "▶  Continuar" else "▶  Reproducir", "hero-play") { play() }
         if (item.kind != Kind.LIVE) HeroButton(if (fav) "✓  En mi lista" else "+  Mi lista", "hero-fav") { prefs.toggleFavorite(item) }
         // La ficha, también de lo que tienes a medias (al pulsar en «Continuar viendo» se reproduce directamente)
-        if (item.kind != Kind.LIVE || (resume != null && hasFicha(resume))) HeroButton("Ver ficha", "hero-info") {
+        if (item.kind != Kind.LIVE || (resume != null && hasFicha(resume))) HeroButton("Ver ficha", "hero-info", onRight = onNext) {
             if (resume == null) nav.push(Screen.Detail(item))
             else scope.launch { fichaOf(resume)?.let { nav.push(Screen.Detail(it)) } }
         }
@@ -612,8 +640,14 @@ private fun HeroActions(item: Item, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HeroButton(label: String, key: String, onClick: () -> Unit) {
-    Focusable(Modifier.height(32.dp), key = key, shape = RoundedCornerShape(50), focusScale = 1.03f, onClick = onClick) { f ->
+private fun HeroButton(label: String, key: String, onRight: (() -> Unit)? = null, onClick: () -> Unit) {
+    // En el último botón, derecha pasa al siguiente destacado
+    val keys = if (onRight == null) Modifier else Modifier.onKeyEvent { ev ->
+        if (ev.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@onKeyEvent false
+        if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) onRight()
+        true
+    }
+    Focusable(keys.height(38.dp), key = key, shape = RoundedCornerShape(50), focusScale = 1.03f, onClick = onClick) { f ->
         Box(Modifier.fillMaxHeight().background(if (f) Color.White else Color.White.copy(alpha = 0.16f)).padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center) {
             Text(label, color = if (f) Color.Black else Col.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -670,10 +704,8 @@ fun BrowseContent(kind: Kind) {
     when {
         c == null -> Loading()
         c.isEmpty() -> Message(error?.let { "No se pudo cargar: $it" } ?: "No hay contenido en esta sección")
-        else -> HeroList({
-            if (d.compact) FeaturedPager(featured)
-            else HeroArea(hero ?: cycling(featured), title, "Explora las categorías de tu lista")
-        }) {
+        else -> {
+        val rows: LazyListScope.() -> Unit = {
             item(key = "modes") { BrowseModes(kind, mode) { mode = it } }
             if (d.compact) item(key = "all") { AllEntryRow(kind) }
             if (history.isNotEmpty()) item(key = "history") { ContinueRow(history, "${kind.name}-h") { hero = it } }
@@ -720,6 +752,12 @@ fun BrowseContent(kind: Kind) {
                     CategoryRow(kind, cat) { hero = it }
                 }
             }
+        }
+        if (d.tv) CineScreen(rememberFeatured(featured, running = hero == null), hero, title, onTop = { hero = null }, content = rows)
+        else HeroList({
+            if (d.compact) FeaturedPager(featured)
+            else HeroArea(hero ?: cycling(featured), title, "Explora las categorías de tu lista")
+        }, rows)
         }
     }
 }

@@ -105,7 +105,10 @@ private fun cleanTitle(title: String, series: String): String {
 
 @Composable
 private fun TvInfo(item: Item, details: Details?) {
-    Reveal(60) {
+    if (LocalDims.current.tv) {
+        val art = rememberArt(item, details?.tmdbId)
+        TitleArt(item.name, art.art, art.ready, maxW = 400.dp, maxH = 104.dp, fontSize = 38)
+    } else Reveal(60) {
         Text(item.name, color = Col.Text, fontFamily = InterDisplay, fontSize = 38.sp, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 42.sp, letterSpacing = (-1).sp)
     }
@@ -304,6 +307,16 @@ private fun EpisodeRow(ep: Episode, seriesName: String, fallbackImage: String?, 
     }
 }
 
+/** Fondo de la ficha: en la tele, la imagen a pantalla completa de la portada. */
+@Composable
+private fun TvBackdrop(item: Item, details: Details?) {
+    if (!LocalDims.current.tv) return Backdrop(details?.backdrop ?: item.image)
+    val art = rememberArt(item, details?.tmdbId)
+    val url = art.art?.backdrop ?: if (art.ready) details?.backdrop ?: item.image else null
+    CinePhoto(url, zoom = false, modifier = Modifier.fillMaxSize())
+    CineShade(Modifier.fillMaxSize(), bottomFrom = 0.38f, bottomTo = 0.92f)
+}
+
 // ───────────────────────────── Película ─────────────────────────────
 
 @Composable
@@ -376,7 +389,7 @@ private fun MovieDetail(item: Item) {
     }
 
     Box(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
-        Backdrop(details?.backdrop ?: item.image)
+        TvBackdrop(item, details)
         Column(
             Modifier.fillMaxWidth(0.58f).verticalScroll(rememberScrollState())
                 .padding(start = d.edge + 8.dp, top = 56.dp, end = 24.dp, bottom = 32.dp)
@@ -563,7 +576,7 @@ private fun SeriesDetail(item: Item) {
     }
 
     Box(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
-        Backdrop(sd?.details?.backdrop ?: item.image)
+        TvBackdrop(item, sd?.details)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 36.dp, bottom = 24.dp)) {
             Column(Modifier.fillMaxWidth(0.6f).padding(start = d.edge + 8.dp, end = 24.dp)) {
                 TvInfo(item, sd?.details)

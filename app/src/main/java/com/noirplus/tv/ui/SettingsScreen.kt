@@ -327,6 +327,8 @@ fun SettingsContent() {
             },
             "Imagen" to {
             Section("Aspecto", flat = !d.compact) {
+                if (d.tv) ChoiceRow("Animaciones", listOf("Completas", "Suaves", "Ninguna"), 2 - prefs.animLevel, "anim",
+                    note = "Si notas tirones, pon «Suaves» o «Ninguna».") { prefs.animLevel = 2 - it }
                 ChoiceRow("Valoraciones", listOf("Mostrar", "Ocultar"), if (prefs.ratingsEnabled) 0 else 1, "rt",
                     note = "Pestaña de valoraciones y opción «Valorar» en las fichas.") { prefs.ratingsEnabled = it == 0 }
                 val sortOpts = listOf(SortMode.RECENT, SortMode.RATING, SortMode.DEFAULT)

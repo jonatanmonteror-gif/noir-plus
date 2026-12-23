@@ -637,6 +637,16 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("watchNext", true)
         set(v) { sp.edit().putBoolean("watchNext", v).apply(); bump() }
 
+    /** Animaciones: 2 completas, 1 suaves, 0 ninguna. En aparatos con muy poca memoria se empieza en suaves. */
+    private val animDefault: Int = runCatching {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        if (am.isLowRamDevice || mi.totalMem < 1_600_000_000L) 1 else 2
+    }.getOrDefault(1)
+    var animLevel: Int
+        get() = sp.getInt("animLevel", animDefault).coerceIn(0, 2)
+        set(v) { sp.edit().putInt("animLevel", v).apply(); bump() }
+
     /** Canales en lista ("list", de entrada) o en cajas ("grid"). */
     var liveView: String
         get() = sp.getString("liveViewMode", "list") ?: "list"

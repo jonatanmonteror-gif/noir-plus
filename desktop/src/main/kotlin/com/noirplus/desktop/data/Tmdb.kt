@@ -203,6 +203,59 @@ object Tmdb {
         return runCatching { Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) org.json.JSONObject(r.body!!.string()) else null } }.getOrNull()
     }
 
+    // --- Imagen grande y logo del título (portada y fichas) ---
+    class Art(val backdrop: String?, val logo: String?)
+    private val arts = ConcurrentHashMap<String, Art>()
+    private val artGate = Semaphore(3)
+    private val artFile by lazy { File(dir, "imagenes.tsv") }
+    private val artsLoaded by lazy {
+        runCatching {
+            // Cada 60 días se empieza de cero: salen imágenes nuevas y el archivo no crece sin fin
+            if (artFile.exists()) {
+                if (artFile.length() > 4_000_000 || System.currentTimeMillis() - artFile.lastModified() > 60L * 24 * 3600 * 1000) artFile.delete()
+                else artFile.forEachLine { l -> val p = l.split('\t'); if (p.size == 3) arts[p[0]] = Art(p[1].ifEmpty { null }, p[2].ifEmpty { null }) }
+            }
+        }
+        true
+    }
+    /** Lo ya buscado, al momento (o null si aún no se ha mirado). */
+    fun artCached(item: Item): Art? = arts[item.key]
+
+    /** Imagen sin letras y logo del título en TMDB (español, si no inglés). Se busca una vez y se guarda. */
+    suspend fun art(item: Item, hint: String? = null): Art? {
+        if (item.kind == Kind.LIVE) return null
+        return withContext(Dispatchers.IO) {
+            artsLoaded
+            arts[item.key]?.let { return@withContext it }
+            artGate.withPermit {
+                arts[item.key]?.let { return@withPermit it }
+                val t = type(item.kind)
+                val p = prep(item)
+                var id = hint?.takeIf { it.isNotBlank() && it != "0" } ?: p.tmdb ?: loaded(item.kind).firstNotNullOfOrNull { it.second.match(p) }
+                if (id == null) {
+                    val (q, y) = clean(item.name)
+                    if (q.isBlank()) return@withPermit null
+                    val yp = y?.let { "&" + (if (t == "tv") "first_air_date_year" else "year") + "=" + it } ?: ""
+                    val r = tmdbGet("search/$t", "language=es-ES&include_adult=false&query=${java.net.URLEncoder.encode(q, "UTF-8")}$yp") ?: return@withPermit null
+                    id = r.optJSONArray("results")?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+                }
+                val o = id?.let { tmdbGet("$t/$it/images", "include_image_language=es,en,null") ?: return@withPermit null }
+                fun pick(list: String, langs: List<String?>): String? {
+                    val a = o?.optJSONArray(list) ?: return null
+                    val all = (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                        .map { (if (it.isNull("iso_639_1")) null else it.optString("iso_639_1")) to it.optString("file_path") }
+                        .filter { it.second.isNotBlank() && !it.second.endsWith(".svg") }
+                    return langs.firstNotNullOfOrNull { l -> all.firstOrNull { it.first == l }?.second } ?: all.firstOrNull()?.second
+                }
+                val art = Art(pick("backdrops", listOf(null, "es", "en"))?.let { "https://image.tmdb.org/t/p/w1280$it" },
+                    pick("logos", listOf("es", "en", null))?.let { "https://image.tmdb.org/t/p/w500$it" })
+                arts[item.key] = art
+                runCatching { synchronized(arts) { artFile.appendText("${item.key}\t${art.backdrop ?: ""}\t${art.logo ?: ""}\n") } }
+                art
+            }
+        }
+    }
+
     /** Carátula de respaldo (TMDB) cuando el proveedor no trae imagen. Se busca una vez por título y se guarda. */
     suspend fun poster(item: Item): String? {
         if (item.kind == Kind.LIVE) return null

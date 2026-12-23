@@ -22,6 +22,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -129,6 +131,11 @@ class FocusMemory {
         get() = byScreen[screen]
         set(v) { byScreen[screen] = v }
     var restore: Boolean = false
+    /** Lo último que tuvo el foco (para volver a ello al cerrar el menú) y cuántas veces ha cambiado. */
+    var lastFr: FocusRequester? = null
+    var seq = 0
+    /** Hay algo con el foco en la app (una pantalla, un aviso…). */
+    var any by mutableStateOf(false)
 }
 
 val LocalFocusMemory = staticCompositionLocalOf { FocusMemory() }
@@ -157,15 +164,13 @@ fun Focusable(
     var longFired by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    // En la tele la carátula NO crece al seleccionarla (el cambio de tamaño hacía que la fila diera saltitos):
-    // se marca con un borde blanco. Los botones mantienen su cambio de color.
-    val target = when {
-        pressed && !tv -> 0.96f
-        else -> 1f
-    }
+    val target = if (pressed && !tv) 0.96f else 1f
     val tvRing = tv && focused && focusScale > 1.07f
-    // Foco ágil: crecimiento corto y sin resplandor/sombra (la sombra animada se cortaba y frenaba la tele)
     val scale by animateFloatAsState(target, if (tv) tween(120, easing = FastOutSlowInEasing) else focusSpring, label = "scale")
+    // En la tele la carátula elegida crece un poco, pero solo el dibujo: el tamaño que ve la fila no cambia.
+    // (Antes crecía la caja entera y la fila daba saltitos.)
+    val grow = tv && focusScale > 1.07f && animLevel() > 0
+    val lift by animateFloatAsState(if (grow && focused) 1.05f else 1f, tween(130, easing = FastOutSlowInEasing), label = "lift")
     val mem = LocalFocusMemory.current
     val ownRequester = remember { FocusRequester() }
     val fr = focusRequester ?: ownRequester
@@ -195,6 +200,8 @@ fun Focusable(
                 focused = st.isFocused
                 if (st.isFocused) {
                     if (key != null) mem.last = key
+                    mem.lastFr = fr
+                    mem.seq++
                     onFocus()
                 }
             }
@@ -220,9 +227,10 @@ fun Focusable(
                 }
             }
 
+            .then(clickMod)
+            .then(if (grow) Modifier.graphicsLayer { scaleX = lift; scaleY = lift } else Modifier)
             .then(if ((focused && border) || tvRing) Modifier.border(if (tvRing) 3.dp else 2.dp, Color.White, shape) else Modifier)
-            .clip(shape)
-            .then(clickMod),
+            .clip(shape),
     ) {
         content(focused)
     }
@@ -870,6 +878,7 @@ class EdgeSpec(private val keylinePx: Float) : BringIntoViewSpec {
 
 /** Envuelve una fila horizontal de la tele con el desplazamiento suave por bordes. */
 @OptIn(ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun TvHorizontalScroll(content: @Composable () -> Unit) {
     val d = LocalDims.current
@@ -879,7 +888,10 @@ fun TvHorizontalScroll(content: @Composable () -> Unit) {
     }
     val px = with(LocalDensity.current) { d.edge.toPx() }
     val spec = remember(px) { EdgeSpec(px) }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides spec) { content() }
+    // En lo primero de la fila, izquierda no salta a otra fila de arriba o de abajo: se queda (y abre el menú)
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+        Box(Modifier.focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Left) FocusRequester.Cancel else FocusRequester.Default } }.focusGroup()) { content() }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
