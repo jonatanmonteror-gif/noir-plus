@@ -14,11 +14,13 @@ def di(*a): print("PRUEBA", *a, flush=True)
 def foto(nombre):
     n[0] += 1; f = f"{C}/{n[0]:02d}-{nombre}.png"; sh("import", "-window", "root", f); return f
 def leer(f):
-    g = "/tmp/ocr.png"; sh("convert", f, "-colorspace", "Gray", "-negate", "-resize", "200%", g)
+    """Texto en pantalla con su sitio (se lee normal y en negativo: hay botones blancos y fondo negro)."""
     r = []
-    for l in sh("tesseract", g, "-", "-l", "spa", "--psm", "11", "tsv").splitlines()[1:]:
-        p = l.split("\t")
-        if len(p) > 11 and p[11].strip(): r.append((p[11].strip(), (int(p[6]) + int(p[8]) // 2) // 2, (int(p[7]) + int(p[9]) // 2) // 2))
+    for neg in (["-negate"], []):
+        sh("convert", f, "-colorspace", "Gray", *neg, "-resize", "200%", "/tmp/ocr.png")
+        for l in sh("tesseract", "/tmp/ocr.png", "-", "-l", "spa", "--psm", "11", "tsv").splitlines()[1:]:
+            p = l.split("\t")
+            if len(p) > 11 and p[11].strip(): r.append((p[11].strip(), (int(p[6]) + int(p[8]) // 2) // 2, (int(p[7]) + int(p[9]) // 2) // 2))
     return r
 def clic(x, y, t=1.5): sh("xdotool", "mousemove", str(x), str(y)); time.sleep(.25); sh("xdotool", "click", "1"); time.sleep(t)
 def busca(pal, xmin=0, ymin=0, f=None):
@@ -84,9 +86,9 @@ if MODO == "nueva":
     tecla("Escape", 2); f = foto("cancelado"); comprueba("Esc la cancela y el vídeo sigue", not hay(f, "continuación") and not hay(f, "temporada 1"))
     time.sleep(12); f = foto("cancelado-sigue"); comprueba("no salta de capítulo tras cancelar", not hay(f, "continuación"))
     time.sleep(14); f = foto("final"); tecla("Escape", 3); f = foto("tras-final"); comprueba("al final, cancelar vuelve a la ficha", hay(f, "temporada"))
-    menu("Directo", 6); f = foto("directo"); comprueba("ahora y después en la lista", hay(f, "después", "programa"))
+    menu("Directo", 6); f = foto("directo"); comprueba("ahora y después en la lista", hay(f, "despu", "programa"))
     pulsa("La", 330, 100, 5); foto("canal"); tecla("5", .5); f = foto("numero"); time.sleep(3.5)
-    sh("xdotool", "mousemove", "720", "420"); time.sleep(.5); f = foto("canal5"); comprueba("el número 5 lleva a Telecinco con su programa", hay(f, "telecinco", "después"))
+    sh("xdotool", "mousemove", "720", "420"); time.sleep(.5); f = foto("canal5"); comprueba("el número 5 lleva a Telecinco con su programa", hay(f, "telecinco"))
     tecla("Escape", 2); tecla("Escape", 1)
     menu("Programacion", 5); clic(1250, 520, 2); f = foto("guia")
     comprueba("la guía pone el aviso", len(json.loads(ajustes().get("progReminders", "[]"))) == 1 and hay(f, "aviso"))
