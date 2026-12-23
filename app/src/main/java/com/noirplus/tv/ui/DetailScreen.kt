@@ -391,10 +391,10 @@ private fun MovieDetail(item: Item) {
     Box(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
         TvBackdrop(item, details)
         Column(
-            Modifier.fillMaxWidth(0.58f).verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth(0.88f).verticalScroll(rememberScrollState())
                 .padding(start = d.edge + 8.dp, top = 56.dp, end = 24.dp, bottom = 32.dp)
         ) {
-            TvInfo(item, details)
+            Column(Modifier.fillMaxWidth(0.62f)) { TvInfo(item, details) }
             Spacer(Modifier.height(24.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (progress != null) {
@@ -578,8 +578,8 @@ private fun SeriesDetail(item: Item) {
     Box(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
         TvBackdrop(item, sd?.details)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 36.dp, bottom = 24.dp)) {
-            Column(Modifier.fillMaxWidth(0.6f).padding(start = d.edge + 8.dp, end = 24.dp)) {
-                TvInfo(item, sd?.details)
+            Column(Modifier.fillMaxWidth(0.88f).padding(start = d.edge + 8.dp, end = 24.dp)) {
+                Column(Modifier.fillMaxWidth(0.62f)) { TvInfo(item, sd?.details) }
                 Spacer(Modifier.height(18.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     when {

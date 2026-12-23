@@ -192,7 +192,7 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
 
         // Sombra del menú abierto, por encima del contenido
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }.background(
-            Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.97f), 0.20f to Color.Black.copy(alpha = 0.90f), 0.58f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0.10f))))
+            Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.98f), 0.20f to Color.Black.copy(alpha = 0.96f), 0.42f to Color.Black.copy(alpha = 0.72f), 0.70f to Color.Black.copy(alpha = 0.30f), 1f to Color.Black.copy(alpha = 0.15f))))
 
         Column(
             Modifier.fillMaxHeight().padding(start = 10.dp, top = 22.dp, bottom = 26.dp)

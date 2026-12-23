@@ -73,7 +73,7 @@ if MODO == "nueva":
     pulsa("Series", 240, 100); time.sleep(1); foto("buscar-series"); clic(365, 330, 6)
     foto("ficha"); rueda(5, 8); f = foto("ficha-lista"); comprueba("la ficha abre por la temporada 2 y marca el capítulo 5", hay(f, "vas por aqui", "capitulo 5"))
     rueda(4, 40)
-    clic(378, 309, 6); foto("reproduciendo")
+    clic(378, 380, 6); foto("reproduciendo")
     for _ in range(4): tecla("Right")
     time.sleep(10); a = ajustes().get("intros"); di("intro aprendida:", a); comprueba("aprende la intro", bool(a))
     tecla("n", 14); f = foto("intro"); comprueba("sale Saltar intro", hay(f, "saltar"))
@@ -82,7 +82,7 @@ if MODO == "nueva":
     menu("MiNoir", 3); f = foto("mi-noir"); comprueba("Mi Noir+ junta lo tuyo", hay(f, "continuar viendo"))
     sh("xdotool", "mousemove", "400", "230"); time.sleep(.3); sh("xdotool", "click", "3"); time.sleep(1); foto("menu-continuar"); pulsa("ficha", 240, 0, 4)
     f = foto("ficha-desde-continuar"); comprueba("Ir a la ficha", hay(f, "temporada"))
-    clic(340, 382, 2); foto("temporada1"); clic(600, 490, 3); foto("corto")
+    clic(340, 453, 2); foto("temporada1"); clic(600, 560, 3); foto("corto")
     # Primero las fotos, a su hora; se leen después
     time.sleep(19); f1 = foto("continuacion"); tecla("Escape", 2); f2 = foto("cancelado"); time.sleep(9); f3 = foto("cancelado-sigue")
     time.sleep(19); f4 = foto("final"); tecla("Escape", 3); f5 = foto("tras-final")

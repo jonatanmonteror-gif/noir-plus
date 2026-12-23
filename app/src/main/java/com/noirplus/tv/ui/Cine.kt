@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -24,6 +25,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -31,9 +35,14 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -249,6 +258,8 @@ fun CineScreen(
         val small = 232.dp                       // donde empiezan las filas con la portada recogida
         val big = maxHeight - 118.dp             // y con la portada abierta: solo asoma la primera
         val btnY = big - 50.dp
+        val btnFr = remember { FocusRequester() }
+        val fm = LocalFocusManager.current
         Box(Modifier.fillMaxSize().bleedStart(rail)) {
             CinePhoto(photo, zoom = tall, modifier = Modifier.fillMaxSize())
             CineShade(Modifier.fillMaxSize())
@@ -271,7 +282,14 @@ fun CineScreen(
                 alpha = (t * 2f - 1f).coerceIn(0f, 1f)
                 // Recogida, los botones esperan (invisibles) justo encima de las filas: al subir, se llega a ellos
                 translationY = (1f - t) * (small - 40.dp - btnY).toPx()
-            }.onFocusChanged { if (it.hasFocus) tall = true }) { acting?.let { actions?.invoke(it) } }
+            }.onFocusChanged { if (it.hasFocus) tall = true }
+                // Abajo, estés en el botón que estés, lleva a la primera carátula de la fila
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown || ev.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
+                    runCatching { btnFr.requestFocus() }
+                    fm.moveFocus(FocusDirection.Down)
+                }
+                .focusRequester(btnFr).focusGroup()) { acting?.let { actions?.invoke(it) } }
             if (chosen == null && featured.items.size > 1) Row(
                 Modifier.align(Alignment.TopEnd).padding(top = btnY + 12.dp, end = d.edge).graphicsLayer { alpha = (t * 2f - 1f).coerceIn(0f, 1f) },
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -299,6 +317,9 @@ fun CineScreen(
             TvRowScroll {
                 LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = d.bottomPad + 120.dp)) { content() }
             }
+            // Los nombres de la fila anterior se desvanecen bajo la cabecera, en vez de quedar cortados
+            val scrolled by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0 } }
+            if (scrolled && !tall) Box(Modifier.fillMaxWidth().height(26.dp).background(Brush.verticalGradient(0f to Col.Bg, 0.5f to Col.Bg.copy(alpha = 0.85f), 1f to Color.Transparent)))
         }
     }
 }
@@ -328,14 +349,14 @@ private fun CineInfo(item: Item?, details: Details?, art: ArtState, emptyTitle: 
         }
         Column {
             TitleArt(it0.name, a.art, a.ready || it0.kind == Kind.LIVE, maxW = if (big) 440.dp else 330.dp, maxH = if (big) 132.dp else 74.dp, fontSize = if (big) 40 else 30)
-            Row(Modifier.padding(top = if (big) 14.dp else 10.dp).height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = if (big) 12.dp else 6.dp).height(30.dp), verticalAlignment = Alignment.CenterVertically) {
                 MetaLine(year = det?.year ?: it0.year, rating = det?.rating ?: it0.rating, genre = det?.genre?.split(',', '/')?.take(2)?.joinToString(", ") { g -> g.trim() }?.takeIf { g -> g.isNotBlank() },
                     duration = det?.duration)
                 PlatformBadge(it0, Modifier.padding(start = 10.dp))
             }
             val plot = det?.plot ?: it0.plot
             Text(plot ?: "", color = Col.Text.copy(alpha = 0.86f), fontSize = if (big) 14.sp else 13.sp, lineHeight = if (big) 20.sp else 18.sp,
-                minLines = if (big) 3 else 1, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+                minLines = if (big) 3 else 1, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }

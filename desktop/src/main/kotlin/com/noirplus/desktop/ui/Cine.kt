@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -71,11 +72,11 @@ fun CinePhoto(url: String?, zoom: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalPlatformContext.current
     var img by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(url) { if (url != null) img = loadPhoto(ctx, url) ?: img }
-    Crossfade(img, modifier, animationSpec = tween(when (level) { 0 -> 0; 1 -> 350; else -> 900 }), label = "cine") { b ->
+    Crossfade(img, modifier.clipToBounds(), animationSpec = tween(when (level) { 0 -> 0; 1 -> 350; else -> 900 }), label = "cine") { b ->
         val z = remember { Animatable(1f) }
         LaunchedEffect(zoom, level) { if (zoom && level >= 2 && b != null) z.animateTo(1.07f, tween(14_000, easing = LinearEasing)) }
         if (b != null) Image(b, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, filterQuality = FilterQuality.Medium,
-            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = z.value; scaleY = z.value; clip = true })
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = z.value; scaleY = z.value })
     }
 }
 
@@ -137,12 +138,14 @@ private fun isDark(b: ImageBitmap): Boolean {
 
 /** Fondo de las fichas: la imagen a toda la ventana, también por debajo del menú. */
 @Composable
-fun DetailBackdrop(item: Item, details: Details?) {
+fun DetailBackdrop(item: Item, details: Details?, dim: () -> Float = { 0f }) {
     val st = rememberArt(item, details?.tmdbId)
     val url = st.art?.backdrop ?: if (st.ready) details?.backdrop ?: item.image else null
     Box(Modifier.fillMaxSize().bleedStart()) {
         CinePhoto(url, zoom = false, modifier = Modifier.fillMaxSize())
-        CineShade(Modifier.fillMaxSize(), bottomFrom = 0.45f)
+        CineShade(Modifier.fillMaxSize(), bottomFrom = 0.40f)
+        // Al bajar por los capítulos la imagen se apaga, para que se lean bien
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim() }.background(Col.Bg))
     }
 }
 

@@ -107,7 +107,7 @@ if NEW:
     check("izquierda en la primera caratula abre el menu", in_menu(f), str(f)); key(R, 1.2); f = foc(); check("y derecha vuelve a la misma", f == a0 and a_ != a0, f"{a0} {f}")
     key(D, 1); key(D, 1); key(L, 1.2); f = foc(); check("tambien desde filas de abajo", in_menu(f), str(f)); key(R, 1.2)
     # Peliculas
-    check("llega a Peliculas", goto("Películas")); f = foc(); shot("abre-en-estrenos"); check("se abre en Estrenos", any("Estrenos" in (x or "") for x in f[1]), str(f))
+    check("llega a Peliculas", goto("Películas")); time.sleep(1.5); f = foc(); shot("abre-en-estrenos"); check("se abre en Estrenos", any("Estrenos" in (x or "") for x in f[1]), str(f))
     key(R, 1); key(OK, 6)
     key(D, 1.5); f = foc(); shot("peliculas-netflix"); check("baja a Netflix", f[0] not in (None, "?") and f[0][1] > 300, str(f))
     key(OK, 3); shot("ficha"); key(OK, 6); shot("video")

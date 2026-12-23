@@ -172,8 +172,11 @@ private fun SeriesDetail(item: Item) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        DetailBackdrop(item, sd?.details)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 48.dp, top = 40.dp, end = 48.dp, bottom = 40.dp)) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        DetailBackdrop(item, sd?.details) {
+            if (listState.firstVisibleItemIndex > 0) 0.72f else (listState.firstVisibleItemScrollOffset / 700f).coerceIn(0f, 0.72f)
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 48.dp, top = 40.dp, end = 48.dp, bottom = 40.dp)) {
             item {
                 Header(item, sd?.details, if (seasons.isNotEmpty()) "${seasons.size} temporada" + (if (seasons.size > 1) "s" else "") else "Serie")
                 Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
