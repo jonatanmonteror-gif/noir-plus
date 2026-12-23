@@ -79,7 +79,7 @@ if MODO == "nueva":
     tecla("n", 14); f = foto("intro"); comprueba("sale Saltar intro", hay(f, "saltar"))
     tecla("i", 3); sh("xdotool", "mousemove", "700", "400"); time.sleep(.4); f = foto("intro-saltada"); comprueba("se quita al saltarla", not hay(f, "saltar"))
     tecla("Escape", 3); f = foto("ficha-vuelta"); comprueba("al salir, vas por el capítulo 6", "T2 E6" in ajustes()["history"][0]["title"])
-    clic(340, 382, 2); foto("temporada1"); clic(600, 490, 3); foto("corto")
+    clic(340, 382, 2); foto("temporada1"); clic(600, 560, 3); foto("corto")
     # Primero las fotos, a su hora; se leen después
     time.sleep(19); f1 = foto("continuacion"); tecla("Escape", 2); f2 = foto("cancelado"); time.sleep(9); f3 = foto("cancelado-sigue")
     time.sleep(19); f4 = foto("final"); tecla("Escape", 3); f5 = foto("tras-final")

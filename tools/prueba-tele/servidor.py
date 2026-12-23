@@ -73,7 +73,7 @@ class H(BaseHTTPRequestHandler):
             if a == "get_vod_info": return self.out(J({"info": {"plot": "Una historia inventada para la prueba.", "genre": "Drama", "duration": "01:30:00"}}))
             if a == "get_series_info":
                 s = q.get("series_id")
-                return self.out(J({"info": {"plot": "Serie inventada."}, "episodes": {str(t): [{"id": f"{s}{t}{e}", "title": f"Capitulo {e}", "season": t, "episode_num": e, "container_extension": "mp4", "info": {}} for e in range(1, 9)] for t in range(1, 4)}}))
+                return self.out(J({"info": {"plot": "Serie inventada."}, "episodes": {str(t): [{"id": f"{s}{t}{e}", "title": f"Capitulo {e}", "season": t, "episode_num": e, "container_extension": "mp4", "info": {}} for e in range(1, 9)] for t in range(1, 18)}}))
             return self.out(b"[]")
         if "dl.php" in u.path:
             n = q.get("f", "").split("/")[-1]
