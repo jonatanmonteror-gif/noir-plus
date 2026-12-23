@@ -64,6 +64,7 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           sudo apt-get install -y -q ffmpeg >/dev/null 2>&1
           export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator
+          export ANDROID_AVD_HOME=$HOME/.android/avd ANDROID_USER_HOME=$HOME/.android; mkdir -p $ANDROID_AVD_HOME
           mkdir -p /tmp/w && cd /tmp/w
           ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=24 -f lavfi -i sine=440 -t 600 -c:v libx264 -preset ultrafast -g 48 -c:a aac -movflags +faststart largo.mp4
           ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=24 -f lavfi -i sine=300 -t 50 -c:v libx264 -preset ultrafast -g 48 -c:a aac -movflags +faststart corto.mp4
@@ -76,7 +77,8 @@ jobs:
           sdkmanager --install "$IMG" emulator platform-tools > /tmp/w/sdk.log 2>&1 || tail -5 /tmp/w/sdk.log
           echo no | avdmanager create avd -n tele -k "$IMG" -d tv_1080p --force
           emulator -avd tele -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 > /tmp/w/emu.log 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 15
+          sleep 20; tail -20 /tmp/w/emu.log
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/w/emu.log; exit 1; }; sleep 15
           adb install -g $GITHUB_WORKSPACE/app/build/outputs/apk/debug/app-debug.apk
           cat > noirplus.xml <<X
           <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
