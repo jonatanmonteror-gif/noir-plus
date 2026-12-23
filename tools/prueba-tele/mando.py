@@ -40,12 +40,12 @@ def alive(): return bool(sh(f"pidof {PKG}").strip())
 def sounding():
     pid = sh(f"pidof {PKG}").strip()
     return any("state:started" in l and pid in l for l in sh("dumpsys audio | grep -i 'state:'").splitlines())
-def goto(label, k):
-    """Va con el mando a una pestaña del menú de arriba."""
-    for _ in range(4):
+def goto(label, k=R):
+    """Va con el mando a una pestaña: sube al menú, a Inicio y desde ahí a la derecha."""
+    for _ in range(6):
         f = foc()
-        if f[0] not in (None, "?") and f[0][1] < 150: break
-        key(BACK, 1.3)
+        if f[0] not in (None, "?") and f[0][1] < 150 and any(x == "Inicio" for x in f[1]): break
+        key(BACK, 1.5)
     for _ in range(14):
         f = foc()
         if any(label == (x or "") for x in f[1]): time.sleep(2.5); return True
@@ -125,7 +125,7 @@ if NEW:
             if f[0] is None: lost.append("".join(path)); log(f"  FOCO PERDIDO tras {lost[-1]}")
     shot("al-azar"); check("60 pulsaciones al azar sin perder el foco", not lost, str(foc()))
     # Series
-    check("llega a Series", goto("Series", L)); key(D, 1); key(D, 2); key(OK, 4); f = foc(); shot("ficha-serie")
+    check("llega a Series", goto("Series")); key(D, 1); key(D, 2); key(OK, 4); f = foc(); shot("ficha-serie")
     check("la ficha abre en Ver", any("T1 E1" in (x or "") for x in f[1]), str(f))
     key(OK, 5); shot("capitulo-1"); time.sleep(19); shot("a-continuacion"); key(OK, 2); shot("a-continuacion-cancelado")
     time.sleep(9); shot("sigue-mismo-capitulo"); check("Cancelar no pasa de capitulo", sounding())
@@ -133,7 +133,7 @@ if NEW:
     key(BACK, 1.5); key(BACK, 2.5); f = foc(); shot("ficha-serie-vuelta"); log(f"vuelta a la serie: {f}")
     # Directo
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
-    check("llega a Directo", goto("Directo", L)); shot("directo"); key(D, 1); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")
+    check("llega a Directo", goto("Directo")); shot("directo"); key(D, 1); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")
     check("el canal se reproduce", sounding())
     key(12, 0.3); shot("marcando-5"); time.sleep(4); shot("canal-5")
     for i in range(3): key(D, 0.1)
@@ -150,7 +150,6 @@ if NEW:
     time.sleep(1); key(D, 1.5); sh("input text lobo"); time.sleep(8); shot("buscar-teclado"); key(BACK, 2); shot("buscar-resultados")
     tx = " / ".join(x for x in texts(tree()) if x); log("busqueda: " + tx[:300]); check("busca por tipo", "Películas" in tx and "Series" in tx and "Lobo" in tx)
     # Ajustes: que se abre y se ve el foco
-    goto("Inicio", L); key(L, .5)
 crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace")
 check("sin cierres", PKG not in crash and alive(), crash[:1500])
 open(f"{OUT}/logcat.txt", "wb").write(adb("logcat", "-d", t=90)[-400000:])
