@@ -34,7 +34,7 @@ def hay(f, *pal): t = " ".join(i[0] for i in leer(f)).lower(); return all(p.lowe
 def ajustes(): 
     try: return json.load(open(S))
     except Exception: time.sleep(.3); return json.load(open(S))
-MENU = {"Inicio": 109, "Directo": 156, "Programacion": 203, "Peliculas": 250, "Series": 297, "Buscar": 438}
+MENU = {"Inicio": 122, "Directo": 172, "Programacion": 222, "Peliculas": 272, "Series": 322, "Buscar": 472}
 def menu(k, t=1.0): clic(100, MENU[k], t)
 def caratulas(tope=60):
     """Segundos hasta que se ven carátulas en pantalla."""
@@ -48,16 +48,16 @@ def caratulas(tope=60):
 exe = [f for f in glob.glob(os.environ["GITHUB_WORKSPACE"] + "/desktop/build/compose/binaries/main/app/*/bin/*")][0]
 subprocess.Popen(["openbox"]); time.sleep(1)
 app = subprocess.Popen([exe], env={**os.environ, "JAVA_TOOL_OPTIONS": "-Dskiko.renderApi=SOFTWARE"}, stdout=open("/tmp/w/app.log", "w"), stderr=subprocess.STDOUT)
-time.sleep(25); foto("inicio")
+time.sleep(25); foto("inicio"); clic(1448, 835, 1)
 if MODO == "nueva":
     f = foto("aviso"); comprueba("salta el aviso del programa", hay(f, "programa", "aviso")); pulsa("Cerrar", 240, 0)
-menu("Series", .3); pulsa("Plataformas", 240, 0, 0); di("TIEMPO Series · Plataformas (primera vez):", caratulas())
+menu("Series", 1.5); clic(322, 97, 0); di("TIEMPO Series · Plataformas (primera vez):", caratulas())
 time.sleep(6); foto("series-plataformas")
-menu("Peliculas", .3); pulsa("Plataformas", 240, 0, 0); di("TIEMPO Películas · Plataformas (primera vez):", caratulas())
+menu("Peliculas", 1.5); clic(322, 97, 0); di("TIEMPO Películas · Plataformas (primera vez):", caratulas())
 time.sleep(6)
-menu("Series", .3); pulsa("Plataformas", 240, 0, 0); di("TIEMPO Series · Plataformas (al volver):", caratulas()); time.sleep(3)
+menu("Series", 1.5); clic(322, 97, 0); di("TIEMPO Series · Plataformas (al volver):", caratulas()); time.sleep(3)
 if MODO == "nueva":
-    pulsa("Estrenos", 240, 0, .1); di("TIEMPO Estrenos:", caratulas()); time.sleep(4)
+    clic(425, 97, .1); di("TIEMPO Estrenos:", caratulas()); time.sleep(4)
     f = foto("estrenos"); comprueba("Estrenos por fecha y series nuevas", hay(f, "esta semana", "nuevas"))
     sh("xdotool", "mousemove", "900", "700", *(["click", "5"] * 12)); time.sleep(2); foto("estrenos-abajo")
     menu("Buscar", 2); sh("xdotool", "type", "--delay", "60", "sombra"); time.sleep(3); f = foto("buscar")
