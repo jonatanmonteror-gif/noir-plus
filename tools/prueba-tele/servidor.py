@@ -11,7 +11,7 @@ def ymd(t): return time.strftime("%Y%m%d", time.localtime(t))
 def title(i): return f"{PAL[i%20].capitalize()} {PAL[(i//20)%20]} {PAL[(i//400)%20]} {i}"
 BASE = os.environ.get("BASE", "http://10.0.2.2:8080")
 movies = [{"stream_id": i+1, "name": f"ES| {title(i)} ({2026-i%30}) 4K", "stream_icon": f"{BASE}/p.png", "category_id": str(i%12+1),
-  "rating": "7.1", "container_extension": "mp4", "added": str(NOW-i*600), "tmdb": str(100000+i) if i%3 else ""} for i in range(N_MOV)]
+  "rating": str(5+(i*7%45)/10), "container_extension": "mp4", "added": str(NOW-(i*7919%N_MOV)*600), "tmdb": str(100000+i) if i%3 else ""} for i in range(N_MOV)]
 series = [{"series_id": i+1, "name": f"ES| {title(i)}", "cover": f"{BASE}/p.png", "category_id": str(i%8+1), "rating": "8",
   "last_modified": str(NOW-i*1800), "releaseDate": f"{2026-i%20}-05-01", "tmdb": str(500000+i)} for i in range(N_SER)]
 canales = ["La 1", "La 2", "Antena 3", "Cuatro", "Telecinco", "laSexta", "Teledeporte", "Clan", "24 Horas", "Neox"]

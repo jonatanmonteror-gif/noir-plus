@@ -1,4 +1,5 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Tele: en «Ver todas las películas», «Ver todas las series» y en cada «Ver todo» puedes ordenar por fecha de estreno, por lo último que ha subido el proveedor o por las mejor valoradas.
 - Arreglado: vuelven «Películas recomendadas para ti» y «Series recomendadas para ti» en Inicio. Se borraban al sincronizar.
 - Géneros: ordenados por fecha de estreno, lo más nuevo primero (en series cuenta el último capítulo).
 - Tele: «Continuar viendo» ya no sale en Películas y Series. Lo tienes en Inicio y en Mi Noir+.

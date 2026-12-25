@@ -859,6 +859,27 @@ private fun MyContentContent() {
     }
 }
 
+/** Pastilla de una opción (Estrenos, Plataformas… y el orden de las listas completas). */
+@Composable
+fun ModeChip(label: String, sel: Boolean, key: String, requester: FocusRequester?, onClick: () -> Unit) {
+    val d = LocalDims.current
+    Focusable(Modifier.height(34.dp), key = key, shape = RoundedCornerShape(50), focusScale = 1.06f, focusRequester = requester, onClick = onClick) { focused ->
+        Box(
+            Modifier.fillMaxHeight()
+                .background(when {
+                    focused || (sel && !d.tv) -> Color.White
+                    sel -> Color.White.copy(alpha = 0.34f)
+                    else -> Color.White.copy(alpha = 0.10f)
+                })
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, color = if (focused || (sel && !d.tv)) Color.Black else Col.Text, fontSize = 13.sp,
+                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium)
+        }
+    }
+}
+
 /** Selector de vista de Películas/Series: por plataforma, por género o por carpetas del proveedor. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -876,22 +897,7 @@ private fun BrowseModes(kind: Kind, mode: String, onChange: (String) -> Unit) {
     ) {
         opts.forEach { (k, label) ->
             val sel = k == mode
-            Focusable(Modifier.height(34.dp), key = "mode-$k", shape = RoundedCornerShape(50), focusScale = 1.06f, focusRequester = if (sel) selFr else null,
-                onClick = { onChange(k) }) { focused ->
-                Box(
-                    Modifier.fillMaxHeight()
-                        .background(when {
-                            focused || (sel && !d.tv) -> Color.White
-                            sel -> Color.White.copy(alpha = 0.34f)
-                            else -> Color.White.copy(alpha = 0.10f)
-                        })
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, color = if (focused || (sel && !d.tv)) Color.Black else Col.Text, fontSize = 13.sp,
-                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium)
-                }
-            }
+            ModeChip(label, sel, "mode-$k", if (sel) selFr else null) { onChange(k) }
         }
         if (!d.compact) {
             // A la derecha y discreto: ver la lista completa (con buscador y orden)
