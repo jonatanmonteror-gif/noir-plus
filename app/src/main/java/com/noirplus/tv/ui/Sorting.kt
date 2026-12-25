@@ -40,6 +40,7 @@ enum class SortMode(val label: String) {
     DEFAULT("Orden original"),
     RECENT("Últimos estrenos"),
     RATING("Mejor valoradas"),
+    ADDED("Subido por el proveedor"),
 }
 
 private val marks = Regex("\\p{Mn}+")
@@ -49,7 +50,10 @@ fun List<Item>.sortedFor(mode: SortMode): List<Item> = when (mode) {
     SortMode.DEFAULT -> this
     // Por fecha de estreno de TMDB (si no se conoce, el año del proveedor); a igualdad, lo último añadido
     SortMode.RECENT -> com.noirplus.tv.data.Tmdb.byRelease(this)
-    SortMode.RATING -> sortedByDescending { parseRating(it.rating) ?: 0f }
+    // A igual nota, lo último que ha subido el proveedor
+    SortMode.RATING -> map { it to (parseRating(it.rating) ?: 0f) }
+        .sortedWith(compareByDescending<Pair<Item, Float>> { it.second }.thenByDescending { it.first.added }).map { it.first }
+    SortMode.ADDED -> sortedByDescending { it.added }
 }
 
 /** Icono "ordenar" (tres líneas decrecientes). */

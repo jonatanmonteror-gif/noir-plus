@@ -2,6 +2,7 @@ package com.noirplus.tv.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -59,6 +61,7 @@ import com.noirplus.tv.data.Platforms
 import com.noirplus.tv.data.Repo
 import com.noirplus.tv.data.Tmdb
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Carpeta completa: cuadrícula con buscador dentro de la carpeta y orden. */
 @Composable
@@ -78,7 +81,10 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
     val pretty = remember(cat.name) { if (virtual) PrettyName(cat.name, null) else prettyCategory(cat.name, kind) }
     var searching by rememberSaveable { mutableStateOf(startSearch) }
     var query by rememberSaveable { mutableStateOf("") }
-    val sort = prefs.defaultSort // el orden se elige en Ajustes
+    // El orden de partida se elige en Ajustes; en la tele se cambia también aquí (se mantiene al volver de una ficha)
+    val isNew = cat.id.startsWith(com.noirplus.tv.data.Library.NEW)
+    var sortRaw by rememberSaveable { mutableStateOf("") }
+    val sort = runCatching { SortMode.valueOf(sortRaw) }.getOrNull() ?: if (isNew) SortMode.ADDED else prefs.defaultSort
     // Filtro por plataforma (TMDB): se descarga el catálogo de la plataforma una vez y se cruza con la lista.
     // No aparece dentro de carpetas que ya son de una plataforma ("Series Netflix", "HBO"…).
     val canFilter = kind != Kind.LIVE && Tmdb.configured() &&
@@ -134,16 +140,23 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
     // Cargar los catálogos para ordenar por fecha de estreno de TMDB (y reordenar cuando lleguen)
     val catV = Tmdb.catalogsVersion.intValue
     LaunchedEffect(kind) { if (kind != Kind.LIVE && Tmdb.configured()) runCatching { Tmdb.allCatalogs(kind) } }
-    val shown = remember(items, query, sort, platformsRaw, catalogs, genresRaw, genreCats, genreV2, catV) {
+    // Se filtra y se ordena fuera de la pantalla: con decenas de miles de títulos, la tele se quedaba parada un momento
+    val shownSlot = "shown-$kind-${cat.id}"
+    val shownKey = "$query|$sort|$platformsRaw|$genresRaw|${Repo.dataVersion.intValue}"
+    var shown by remember { mutableStateOf<List<Item>?>(Memo.get<Pair<String, List<Item>>>(shownSlot)?.takeIf { it.first == shownKey }?.second) }
+    LaunchedEffect(items, query, sort, platformsRaw, catalogs, genresRaw, genreCats, genreV2, catV) {
         val q = normText(query.trim())
-        items?.let { all ->
+        val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { items?.let { all ->
             var l = if (q.isEmpty()) all else all.filter { normText(it.name).contains(q) }
             if (platforms.isNotEmpty()) l = catalogs?.let { cs -> l.filter { i -> cs.any { it.has(i) } } } ?: emptyList()
             if (genres.isNotEmpty()) l = genreCats?.let { cs -> l.filter { i -> Tmdb.genresOf(i, cs)?.any { it in genres } == true } } ?: emptyList()
-            // «Recién subido» conserva el orden de subida (lo último añadido primero)
-            if (cat.id.startsWith(com.noirplus.tv.data.Library.NEW)) l else l.sortedFor(sort)
-        }
+            l.sortedFor(sort)
+        } }
+        shown = res
+        if (res != null) Memo.put(shownSlot, shownKey to res)
     }
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize()) {
         if (d.compact) {
@@ -263,6 +276,8 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
                 ColumnsButton(cols) { cols = it; prefs.gridCols = it }
             }
         }
+        // Tele: el orden, a la vista y de una pulsación
+        if (d.tv && kind != Kind.LIVE) SortRow(sort) { m -> sortRaw = m.name; scope.launch { gridState.scrollToItem(0) } }
         if (query.isNotBlank() || platforms.isNotEmpty() || genres.isNotEmpty()) {
             Text(
                 listOfNotNull(
@@ -288,6 +303,7 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
             else -> LazyVerticalGrid(
                 columns = if (LocalDims.current.compact) GridCells.Fixed(cols) else GridCells.Adaptive(LocalDims.current.poster),
                 modifier = Modifier.fillMaxSize(),
+                state = gridState,
                 contentPadding = PaddingValues(start = d.edge, end = d.edge, top = 4.dp, bottom = 32.dp),
                 horizontalArrangement = Arrangement.spacedBy(d.gap),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -297,5 +313,25 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
                 }
             }
         }
+    }
+}
+
+/** «Ordenar por» en las listas completas de la tele. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun SortRow(sort: SortMode, onChange: (SortMode) -> Unit) {
+    val d = LocalDims.current
+    val selFr = remember { FocusRequester() }
+    val opts = listOf(SortMode.RECENT to "Fecha de estreno", SortMode.ADDED to "Subido por el proveedor", SortMode.RATING to "Mejor valoradas")
+    val hasSel = opts.any { it.first == sort }
+    Row(
+        Modifier.fillMaxWidth()
+            .focusProperties { enter = { if (hasSel) selFr else FocusRequester.Default } }.focusGroup()
+            .padding(start = d.edge, end = d.edge, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Ordenar por", color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
+        opts.forEach { (m, label) -> ModeChip(label, m == sort, "sort-${m.name}", if (m == sort) selFr else null) { onChange(m) } }
     }
 }

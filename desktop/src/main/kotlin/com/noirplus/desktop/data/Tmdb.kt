@@ -519,7 +519,8 @@ object Library {
                 // El gusto sale de lo que has visto COMPLETO (>=95%) y de lo que tienes en Mi lista
                 val need = Store.watched().toSet()
                 val favKeys = Store.favorites().map { it.key }.toSet()
-                val seedKeys = need + favKeys
+                // Si aún no hay nada de eso (aparato nuevo, p. ej.), vale lo que tienes a medias
+                val seedKeys = (need + favKeys).ifEmpty { Store.history().map { it.parent ?: it.key }.toSet() }
                 if (seedKeys.isEmpty()) return@withContext emptyList()
                 val seeds = ArrayList<Item>()
                 for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in seedKeys }

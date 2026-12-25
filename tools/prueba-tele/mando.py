@@ -145,10 +145,31 @@ if NEW:
     check("ofrece Ir a la ficha", "Ir a la ficha" in tx, tx[-200:]); key(OK, 4); shot("ficha-desde-continuar")
     tx = " / ".join(x for x in texts(tree()) if x); check("abre la ficha", "Tráiler" in tx, tx[:300]); key(BACK, 2)
     check("vuelve a Inicio", goto("Inicio")); tx = " / ".join(x for x in texts(tree()) if x); shot("inicio-etiquetas"); check("boton Ver ficha", "Ver ficha" in tx)
-    for i in range(3): key(D, 1.5)
+    reco = "recomendadas para ti" in tx
+    for i in range(3): key(D, 1.5); reco = reco or any("recomendadas para ti" in (x or "") for x in texts(tree()))
+    shot("recomendadas"); check("salen las recomendadas", reco)
     seen = set()
     for i in range(8): seen |= {x for x in texts(tree()) if x in ("Estreno", "Nueva temporada", "Nuevo capítulo")}; key(D, 1.5)
     shot("etiquetas"); check("etiquetas en las caratulas", len(seen) >= 2, str(seen))
+    # Géneros, y sin «Continuar viendo» en Películas
+    if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
+    check("vuelve a Peliculas", goto("Películas")); time.sleep(1.5); key(R, .8); key(R, .8); key(OK, 7); tx = " / ".join(x for x in texts(tree()) if x)
+    check("generos con filas", "Drama" in tx, tx[:400]); check("sin Continuar viendo en Peliculas", "Continuar viendo" not in tx); key(D, 2); f = foc(); shot("generos"); check("baja a un genero", f[0] not in (None, "?") and f[0][1] > 300, str(f))
+    # Lista completa: cambiar el orden
+    for i in range(4):
+        if any((x or "") in ("Géneros",) for x in foc()[1]): break
+        key(U, 1)
+    key(R, .8); key(R, .8); log(f"ver todas: {foc()}"); key(OK, 9); log(f"lista completa: {foc()}"); shot("ver-todas")
+    def titles(): return [x for x in texts(tree()) if x and x.startswith("ES|")][:5]
+    t1 = titles(); names = {}
+    for i in range(4):
+        if any((x or "") in ("Fecha de estreno",) for x in foc()[1]): break
+        key(U if i else D, 1)
+    f = foc(); check("se llega al orden", "Fecha de estreno" in f[1], str(f))
+    key(R, .8); key(OK, 6); shot("orden-subido"); t2 = titles(); key(R, .8); key(OK, 6); shot("orden-valoradas"); t3 = titles()
+    check("cada orden cambia la lista", bool(t1 and t2 and t3) and t1 != t2 and t2 != t3 and t1 != t3, f"{t1} {t2} {t3}")
+    key(D, 1.2); f = foc(); check("baja a la lista", f[0] not in (None, "?") and any((x or "").startswith("ES|") for x in f[1]), str(f)); a0 = f
+    key(OK, 4); key(BACK, 3); f = foc(); shot("vuelta-lista"); check("al volver sigue en la misma", f[1][:1] == a0[1][:1], f"{a0} {f}"); key(BACK, 2)
     # Directo
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
     check("llega a Directo", goto("Directo")); shot("directo"); log(f"directo: {foc()}"); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")

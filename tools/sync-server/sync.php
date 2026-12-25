@@ -17,7 +17,7 @@ header('Cache-Control: no-store');
 
 const APP_KEY  = 'noirplus-sync-v1';       // la app envía esta cabecera; frena peticiones casuales
 const MAX_SIZE = 512 * 1024;                // tamaño máximo por cuenta (512 KB)
-const SECTIONS = ['progress', 'favs', 'ratings', 'settings', 'devices'];
+const SECTIONS = ['progress', 'favs', 'ratings', 'watched', 'settings', 'devices'];
 
 function fail(int $code, string $msg) { http_response_code($code); echo json_encode(['error' => $msg]); exit; }
 
