@@ -708,7 +708,8 @@ fun BrowseContent(kind: Kind) {
         val rows: LazyListScope.() -> Unit = {
             item(key = "modes") { BrowseModes(kind, mode) { mode = it } }
             if (d.compact) item(key = "all") { AllEntryRow(kind) }
-            if (history.isNotEmpty()) item(key = "history") { ContinueRow(history, "${kind.name}-h") { hero = it } }
+            // En la tele, lo que está a medias sale en Inicio y en «Mi Noir+»: aquí lo primero son los estrenos
+            if (!d.tv && history.isNotEmpty()) item(key = "history") { ContinueRow(history, "${kind.name}-h") { hero = it } }
             when (mode) {
                 "plat" -> {
                     itemsIndexed(Platforms.main, key = { i, g -> "p$i:$g" }) { _, g ->

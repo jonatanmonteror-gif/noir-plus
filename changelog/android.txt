@@ -1,4 +1,7 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Arreglado: vuelven «Películas recomendadas para ti» y «Series recomendadas para ti» en Inicio. Se borraban al sincronizar.
+- Géneros: ordenados por fecha de estreno, lo más nuevo primero (en series cuenta el último capítulo).
+- Tele: «Continuar viendo» ya no sale en Películas y Series. Lo tienes en Inicio y en Mi Noir+.
 - Tele: Inicio nuevo a pantalla completa, con la imagen y el logo original de cada título, y la primera fila asomando por abajo. Los destacados cambian solos; con derecha en «Ver ficha» pasas al siguiente.
 - Tele: el menú pasa a la izquierda, recogido en iconos. Se abre con izquierda o con Atrás, y no cambia de sección hasta que pulsas OK.
 - Tele: la ficha de películas y series, también con imagen a pantalla completa y el logo del título.

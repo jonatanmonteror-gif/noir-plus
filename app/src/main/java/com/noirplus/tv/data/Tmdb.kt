@@ -211,7 +211,7 @@ object Tmdb {
             if (d > best) best = d
         }
         if (best > 0) return best
-        dates[item.key]?.let { return it }
+        dates[item.key]?.takeIf { it > 0 }?.let { return it }
         return (p.year ?: 0) * 10000
     }
 
@@ -799,7 +799,15 @@ object Tmdb {
             val o = JSONObject(f.readText())
             for (k in o.keys()) { val a = o.getJSONArray(k); genreMeta[k] = (0 until a.length()).map { a.optInt(it) } }
         }
+        runCatching {
+            datesFile()?.takeIf { it.exists() }?.forEachLine { l ->
+                val p = l.split('\t'); if (p.size == 2) p[1].toIntOrNull()?.let { dates[p[0]] = it }
+            }
+        }
     }
+
+    /** Las fechas de estreno se guardan aparte, para que el orden no se pierda al cerrar la app. */
+    private fun datesFile(): File? = genreFile?.parentFile?.let { File(it, "tmdb_fechas.tsv") }
 
     private fun saveGenres() {
         val f = genreFile ?: return
@@ -809,6 +817,12 @@ object Tmdb {
             val o = JSONObject()
             for ((k, v) in genreMeta) o.put(k, org.json.JSONArray(v))
             f.writeText(o.toString())
+        }
+        runCatching {
+            val df = datesFile() ?: return
+            val tmp = File(df.path + ".tmp")
+            tmp.bufferedWriter().use { w -> for ((k, v) in dates) { w.write(k); w.write("\t"); w.write(v.toString()); w.write("\n") } }
+            df.delete(); tmp.renameTo(df)
         }
     }
 
@@ -829,7 +843,11 @@ object Tmdb {
             val src = Repo.source ?: return@launch
             val items = runCatching { src.all(kind) }.getOrNull() ?: return@launch
             val cats = allCatalogs(kind).values
-            val pending = items.filter { genresOf(it, cats) == null }
+            // También lo reciente ya clasificado sin fecha exacta: si no, dentro del año saldría desordenado
+            val since = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - 1
+            val pending = items.filter {
+                genresOf(it, cats) == null || (it.key !in dates && !genreMeta[it.key].isNullOrEmpty() && (prep(it).year ?: 0) >= since && cats.none { c -> c.has(it) })
+            }
             if (pending.isEmpty()) return@launch
             val type = if (kind == Kind.SERIES) "tv" else "movie"
             val sem = Semaphore(2)
@@ -846,8 +864,8 @@ object Tmdb {
                                 val r = get("/search/$type", "query=${enc(q)}&include_adult=false$yp")
                                 if (r != null) {
                                     val first = r.optJSONArray("results")?.optJSONObject(0)
-                                    (first?.optString(if (type == "tv") "first_air_date" else "release_date") ?: "")
-                                        .replace("-", "").take(8).toIntOrNull()?.let { dates[item.key] = it }
+                                    dates[item.key] = (first?.optString(if (type == "tv") "first_air_date" else "release_date") ?: "")
+                                        .replace("-", "").take(8).toIntOrNull() ?: 0
                                     val g = first?.optJSONArray("genre_ids")
                                     genreMeta[item.key] = (0 until (g?.length() ?: 0)).map { g!!.optInt(it) }
                                     genreDirty = true

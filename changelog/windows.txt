@@ -1,4 +1,5 @@
 Novedades de la próxima versión de Windows. Una línea por punto, empezando por «- ».
+- Arreglado: las recomendaciones de Inicio ya no se pierden al sincronizar.
 - Inicio nuevo a pantalla completa, con la imagen y el logo original de cada título, y las filas subiendo por encima al bajar.
 - La ficha de películas y series, también con imagen a pantalla completa. Al bajar por los capítulos la imagen se apaga para leer bien.
 - Animaciones ligeras: en Ajustes eliges completas, suaves o ninguna.

@@ -89,7 +89,9 @@ object SyncCore {
     fun applyIncoming(local: SyncLocal, sections: List<String>, resp: JSONObject, oldState: JSONObject, sent: Outgoing): JSONObject {
         val newState = JSONObject()
         for (sec in sections) {
-            val srv = resp.optJSONObject(sec) ?: JSONObject()
+            // Si el servidor no devuelve la sección (no la conoce o no tiene nada), lo de este aparato no se toca.
+            // Antes se vaciaba, y con ella se perdía lo terminado: por eso desaparecían las recomendaciones.
+            val srv = resp.optJSONObject(sec) ?: continue
             val before = sent.sentHashes[sec] ?: emptyMap()
             val nowLocal = local.snapshot(sec)
             val dirty = mutableSetOf<String>()

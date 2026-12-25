@@ -145,10 +145,16 @@ if NEW:
     check("ofrece Ir a la ficha", "Ir a la ficha" in tx, tx[-200:]); key(OK, 4); shot("ficha-desde-continuar")
     tx = " / ".join(x for x in texts(tree()) if x); check("abre la ficha", "Tráiler" in tx, tx[:300]); key(BACK, 2)
     check("vuelve a Inicio", goto("Inicio")); tx = " / ".join(x for x in texts(tree()) if x); shot("inicio-etiquetas"); check("boton Ver ficha", "Ver ficha" in tx)
-    for i in range(3): key(D, 1.5)
+    reco = "recomendadas para ti" in tx
+    for i in range(3): key(D, 1.5); reco = reco or any("recomendadas para ti" in (x or "") for x in texts(tree()))
+    shot("recomendadas"); check("salen las recomendadas", reco)
     seen = set()
     for i in range(8): seen |= {x for x in texts(tree()) if x in ("Estreno", "Nueva temporada", "Nuevo capítulo")}; key(D, 1.5)
     shot("etiquetas"); check("etiquetas en las caratulas", len(seen) >= 2, str(seen))
+    # Géneros, y sin «Continuar viendo» en Películas
+    if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
+    check("vuelve a Peliculas", goto("Películas")); time.sleep(1.5); key(R, .8); key(R, .8); key(OK, 7); tx = " / ".join(x for x in texts(tree()) if x)
+    check("generos con filas", "Drama" in tx, tx[:400]); check("sin Continuar viendo en Peliculas", "Continuar viendo" not in tx); key(D, 2); f = foc(); shot("generos"); check("baja a un genero", f[0] not in (None, "?") and f[0][1] > 300, str(f))
     # Directo
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
     check("llega a Directo", goto("Directo")); shot("directo"); log(f"directo: {foc()}"); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")

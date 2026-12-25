@@ -32,9 +32,6 @@ object Library {
         return src.all(kind).filter { prefs.visible(kind, it.categoryId) }
     }
 
-    private fun List<Item>.newest() =
-        sortedWith(compareByDescending<Item> { it.added }.thenByDescending { it.year?.toIntOrNull() ?: 0 })
-
     /** Fecha (aaaammdd) de hace n días, para los tramos de Estrenos. */
     fun daysAgo(n: Int): Int {
         val c = java.util.Calendar.getInstance()
@@ -170,7 +167,8 @@ object Library {
                 // El gusto sale de lo que has visto COMPLETO (>=95%) y de lo que tienes en Mi lista
                 val need = prefs.watched().toSet()
                 val favKeys = prefs.favorites().map { it.key }.toSet()
-                val seedKeys = need + favKeys
+                // Si aún no hay nada de eso (tele nueva, p. ej.), vale lo que tienes a medias
+                val seedKeys = (need + favKeys).ifEmpty { prefs.history().map { it.parent ?: it.key }.toSet() }
                 if (seedKeys.isEmpty()) return@withContext emptyList()
                 val seeds = ArrayList<Item>()
                 for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in seedKeys }
@@ -241,13 +239,14 @@ object Library {
             }
             catId == NO_PLAT -> {
                 val cats = Tmdb.allCatalogs(kind).values
-                visibleAll(kind).filter { i -> val p = Tmdb.prep(i); cats.none { it.match(p) != null } }.newest()
+                visibleAll(kind).filter { i -> val p = Tmdb.prep(i); cats.none { it.match(p) != null } }.let { Tmdb.byRelease(it) }
             }
             catId.startsWith(GENRE) -> {
                 val g = catId.removePrefix(GENRE).toIntOrNull() ?: return@withContext emptyList()
                 val cats = Tmdb.allCatalogs(kind).values
-                visibleAll(kind).filter { Tmdb.genresOf(it, cats)?.contains(g) == true }
-                    .distinctBy { Tmdb.prep(it).key }.newest()
+                // Por fecha de estreno, como en Plataformas (en series cuenta el último capítulo)
+                Tmdb.byRelease(visibleAll(kind).filter { Tmdb.genresOf(it, cats)?.contains(g) == true }
+                    .distinctBy { Tmdb.prep(it).key })
             }
             else -> {
                 // Carpetas del proveedor: también por fecha de estreno de TMDB
