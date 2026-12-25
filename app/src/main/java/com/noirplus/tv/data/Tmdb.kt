@@ -846,7 +846,7 @@ object Tmdb {
             // También lo reciente ya clasificado sin fecha exacta: si no, dentro del año saldría desordenado
             val since = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - 1
             val pending = items.filter {
-                genresOf(it, cats) == null || (it.key !in dates && !genreMeta[it.key].isNullOrEmpty() && (prep(it).year ?: 0) >= since && cats.none { c -> c.has(it) })
+                genresOf(it, cats) == null || (!dates.containsKey(it.key) && !genreMeta[it.key].isNullOrEmpty() && (prep(it).year ?: 0) >= since && cats.none { c -> c.has(it) })
             }
             if (pending.isEmpty()) return@launch
             val type = if (kind == Kind.SERIES) "tv" else "movie"
