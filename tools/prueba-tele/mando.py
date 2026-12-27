@@ -159,17 +159,22 @@ if NEW:
     for i in range(4):
         if any((x or "") in ("Géneros",) for x in foc()[1]): break
         key(U, 1)
-    key(R, .8); key(R, .8); log(f"ver todas: {foc()}"); key(OK, 9); log(f"lista completa: {foc()}"); shot("ver-todas")
+    key(R, .8); key(R, .8); log(f"ver todas: {foc()}"); key(OK, 9); f = foc(); check("entra en la primera caratula", any((x or "").startswith("ES|") for x in f[1]), str(f)); shot("ver-todas")
     def titles(): return [x for x in texts(tree()) if x and x.startswith("ES|")][:5]
     t1 = titles(); names = {}
     for i in range(4):
         if any((x or "") in ("Fecha de estreno",) for x in foc()[1]): break
-        key(U if i else D, 1)
+        key(U, 1)
     f = foc(); check("se llega al orden", "Fecha de estreno" in f[1], str(f))
     key(R, .8); key(OK, 6); shot("orden-subido"); t2 = titles(); key(R, .8); key(OK, 6); shot("orden-valoradas"); t3 = titles()
     check("cada orden cambia la lista", bool(t1 and t2 and t3) and t1 != t2 and t2 != t3 and t1 != t3, f"{t1} {t2} {t3}")
     key(D, 1.2); f = foc(); check("baja a la lista", f[0] not in (None, "?") and any((x or "").startswith("ES|") for x in f[1]), str(f)); a0 = f
-    key(OK, 4); key(BACK, 3); f = foc(); shot("vuelta-lista"); check("al volver sigue en la misma", f[1][:1] == a0[1][:1], f"{a0} {f}"); key(BACK, 2)
+    tx = " / ".join(x for x in texts(tree()) if x); check("filtros con nombre", "Géneros" in tx and "Plataformas" in tx, tx[:300])
+    key(OK, 4); key(OK, 5); tx = " / ".join(x for x in texts(tree()) if x); shot("sonido-no-admitido"); check("avisa del sonido", "no admite" in tx, tx[:300])
+    for i in range(3):
+        key(BACK, 2)
+        if any((x or "").startswith("ES|") for x in foc()[1]): break
+    f = foc(); shot("vuelta-lista"); check("al volver sigue en la misma", f[1][:1] == a0[1][:1], f"{a0} {f}"); key(BACK, 2)
     # Directo
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
     check("llega a Directo", goto("Directo")); shot("directo"); log(f"directo: {foc()}"); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")

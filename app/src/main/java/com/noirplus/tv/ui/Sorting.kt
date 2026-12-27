@@ -236,12 +236,20 @@ fun <T> OptionPicker(
     }
 }
 
+/** «Géneros», «Drama» o «Géneros: 3», según lo elegido. */
+private fun filterLabel(name: String, picked: List<String>): String = when (picked.size) {
+    0 -> "$name  ▾"
+    1 -> "${picked[0]}  ▾"
+    else -> "$name: ${picked.size}  ▾"
+}
+
 /** Botón de filtrar por plataforma (datos de TMDB). null = todas. */
 @Composable
-fun PlatformButton(selected: Set<String>, options: List<String>, onChange: (Set<String>) -> Unit) {
+fun PlatformButton(selected: Set<String>, options: List<String>, named: Boolean = false, onChange: (Set<String>) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        RoundIconButton(PlatformIcon, "Plataformas", active = selected.isNotEmpty()) { open = true }
+        if (named) ModeChip(filterLabel("Plataformas", selected.toList()), selected.isNotEmpty(), "filter-plat", null) { open = true }
+        else RoundIconButton(PlatformIcon, "Plataformas", active = selected.isNotEmpty()) { open = true }
         // Se pueden marcar varias (p. ej. Netflix y Max); «Todas» las desmarca
         OptionPicker(open, "Plataformas (varias)", listOf<Pair<String?, String>>(null to "Todas las plataformas") + options.map { it to it },
             null, onPick = { v -> onChange(if (v == null) emptySet() else if (v in selected) selected - v else selected + v) },
@@ -261,10 +269,11 @@ fun ColumnsButton(cols: Int, onChange: (Int) -> Unit) {
 
 /** Botón de filtrar por género. null = todos. */
 @Composable
-fun GenreButton(selected: Set<Int>, genres: Map<Int, String>, onChange: (Set<Int>) -> Unit) {
+fun GenreButton(selected: Set<Int>, genres: Map<Int, String>, named: Boolean = false, onChange: (Set<Int>) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        RoundIconButton(GenreIcon, "Géneros", active = selected.isNotEmpty()) { open = true }
+        if (named) ModeChip(filterLabel("Géneros", selected.mapNotNull { genres[it] }), selected.isNotEmpty(), "filter-genre", null) { open = true }
+        else RoundIconButton(GenreIcon, "Géneros", active = selected.isNotEmpty()) { open = true }
         OptionPicker(open, "Géneros (varios)", listOf<Pair<Int?, String>>(null to "Todos los géneros") + genres.map { it.key to it.value },
             null, onPick = { v -> onChange(if (v == null) emptySet() else if (v in selected) selected - v else selected + v) },
             isSel = { v -> if (v == null) selected.isEmpty() else v in selected }, closeOnPick = false) { open = false }

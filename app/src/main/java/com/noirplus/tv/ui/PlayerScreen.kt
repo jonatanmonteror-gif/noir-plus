@@ -137,6 +137,9 @@ fun PlayerScreen(req: PlayRequest) {
     var error by remember { mutableStateOf<String?>(null) }
     // Directo: se está reintentando un canal que se ha cortado (aviso discreto "Reconectando…")
     var reconnecting by remember { mutableStateOf(false) }
+    // Sonido que este aparato no admite: aviso y, si hay otra pista que sí, se pasa a ella
+    var audioNote by remember { mutableStateOf<String?>(null) }
+    val audioState = remember { intArrayOf(0, 0, 0) } // [intentos de arreglo, 1 = audio quitado, 1 = ya avisado]
     var infoVisible by remember { mutableStateOf(true) }
     var controlsVisible by remember { mutableStateOf(false) }
     // Avance rápido con el mando: 10 s, y si se vuelve a pulsar seguido 20, 50 y 100 s
@@ -213,6 +216,7 @@ fun PlayerScreen(req: PlayRequest) {
                 lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 w.attributes = lp
             }
+            if (dims.tv) FrameRate.reset(activity)
             SubtitleClock.delayUs = 0L
             com.noirplus.tv.data.Sync.request(800)
         }
@@ -642,6 +646,12 @@ fun PlayerScreen(req: PlayRequest) {
         intro[2] = 0L
         error = null
         reconnecting = false
+        audioNote = null
+        audioState[0] = 0; audioState[2] = 0
+        if (audioState[1] == 1) {
+            audioState[1] = 0
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(MC.TRACK_TYPE_AUDIO, false).build()
+        }
         cues = emptyList()
         // Idioma de audio y subtítulos que elegiste la última vez en esta serie
         if (!cur.isLive) cur.parent?.let { prefs.seriesTracks(it) }?.let { (a, t) ->
@@ -672,6 +682,11 @@ fun PlayerScreen(req: PlayRequest) {
     }
 
     LaunchedEffect(speed) { exo.setPlaybackSpeed(speed) }
+
+    // Tele: la pantalla, a los fotogramas de la película o del capítulo (en directo no se toca, para no cortar al cambiar de canal)
+    LaunchedEffect(cur.key) { if (dims.tv && !cur.isLive && prefs.matchFps) FrameRate.match(activity, exo) }
+
+    LaunchedEffect(audioNote) { if (audioNote != null) { delay(9000); audioNote = null } }
 
     // Bucle del avance continuo: cada segundo salta los segundos de la velocidad elegida, hasta pausar
     LaunchedEffect(scanDir, scanIdx) {
@@ -777,6 +792,62 @@ fun PlayerScreen(req: PlayRequest) {
         }
     }
 
+    val thisDevice = if (dims.tv) "Esta tele" else "Este aparato"
+    fun langName(code: String?): String? = code?.takeIf { it.isNotBlank() && it != "und" }
+        ?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale("es", "ES")) }?.takeIf { it.isNotBlank() }
+
+    /** Avisa (una vez por vídeo) si el audio, o el del idioma preferido, no se puede oír en este aparato. */
+    fun checkAudio(tracks: androidx.media3.common.Tracks) {
+        if (audioState[2] == 1 || audioState[1] == 1) return
+        val groups = tracks.groups.filter { it.type == MC.TRACK_TYPE_AUDIO && it.length > 0 }
+        val bad = groups.filter { g -> (0 until g.length).none { g.isTrackSupported(it, true) } }
+        if (bad.isEmpty()) return
+        val msg = if (bad.size == groups.size) {
+            "$thisDevice no admite el sonido de este vídeo (${audioCodecName(bad[0].getTrackFormat(0).sampleMimeType)}): se ve sin audio."
+        } else {
+            val want = exo.trackSelectionParameters.preferredAudioLanguages.firstOrNull() ?: "es"
+            val lost = bad.firstOrNull { it.getTrackFormat(0).language == want }?.getTrackFormat(0) ?: return
+            val now = groups.firstOrNull { it.isSelected }?.getTrackFormat(0) ?: return
+            if (now.language == want) return
+            "$thisDevice no admite el audio en ${langName(want) ?: want} (${audioCodecName(lost.sampleMimeType)}): suena " +
+                (langName(now.language)?.let { "en $it." } ?: "otra pista.")
+        }
+        audioState[2] = 1
+        audioNote = msg
+        com.noirplus.tv.data.ErrorLog.note("Audio no compatible", null, bad.joinToString { audioCodecName(it.getTrackFormat(0).sampleMimeType) })
+    }
+
+    /** El fallo es del audio: primero se reintenta, después se pasa a otra pista y, si no hay, se sigue sin sonido. */
+    fun fixAudio(e: PlaybackException): Boolean {
+        val x = e as? androidx.media3.exoplayer.ExoPlaybackException
+        val isAudio = e.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+            e.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
+            (x != null && x.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER &&
+                x.rendererIndex in 0 until exo.rendererCount && exo.getRendererType(x.rendererIndex) == MC.TRACK_TYPE_AUDIO)
+        if (!isAudio || audioState[1] == 1) return false
+        audioState[0]++
+        if (audioState[0] > 1) {
+            val groups = exo.currentTracks.groups.filter { it.type == MC.TRACK_TYPE_AUDIO }
+            val now = groups.firstOrNull { it.isSelected }
+            val codec = audioCodecName(now?.getTrackFormat(0)?.sampleMimeType)
+            val other = if (audioState[0] == 2) groups.firstOrNull { g -> g !== now && g.isTrackSupported(0) } else null
+            val b = exo.trackSelectionParameters.buildUpon()
+            if (other != null) {
+                b.setOverrideForType(androidx.media3.common.TrackSelectionOverride(other.mediaTrackGroup, 0))
+                audioNote = "$thisDevice no ha podido con el audio ($codec): se ha puesto otra pista" +
+                    (langName(other.getTrackFormat(0).language)?.let { " ($it)." } ?: ".")
+            } else {
+                b.setTrackTypeDisabled(MC.TRACK_TYPE_AUDIO, true)
+                audioState[1] = 1
+                audioNote = "$thisDevice no ha podido con el sonido de este vídeo ($codec): se ve sin audio."
+            }
+            audioState[2] = 1
+            exo.trackSelectionParameters = b.build()
+        }
+        exo.prepare()
+        return true
+    }
+
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
@@ -789,6 +860,7 @@ fun PlayerScreen(req: PlayRequest) {
                     e.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
                     e.errorCode == PlaybackException.ERROR_CODE_UNSPECIFIED
                 when {
+                    fixAudio(e) -> {}
                     e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
                         exo.seekToDefaultPosition()
                         exo.prepare()
@@ -839,6 +911,7 @@ fun PlayerScreen(req: PlayRequest) {
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 tracksTick++
+                checkAudio(tracks)
             }
 
             override fun onCues(cueGroup: CueGroup) {
@@ -1401,6 +1474,11 @@ fun PlayerScreen(req: PlayRequest) {
             }
         }
 
+        audioNote?.takeIf { error == null }?.let {
+            Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp, start = 40.dp, end = 40.dp)
+                .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 18.dp, vertical = 10.dp))
+        }
+
         error?.let {
             Column(
                 Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.75f)).padding(28.dp),
@@ -1536,7 +1614,9 @@ private fun TrackChoices(exo: ExoPlayer, type: Int, tick: Int, allowOff: Boolean
         groups.forEach { g -> for (i in 0 until g.length) if (g.isTrackSupported(i)) add(Triple(g, i, trackName(g.getTrackFormat(i), size))) }
     }
     if (options.isEmpty()) {
-        Text(if (type == MC.TRACK_TYPE_TEXT) "Este vídeo no trae subtítulos." else "Solo hay una pista de audio.", color = Col.Sub, fontSize = 12.sp)
+        Text(if (type == MC.TRACK_TYPE_TEXT) "Este vídeo no trae subtítulos."
+            else if (groups.isNotEmpty()) "Este aparato no admite el sonido de este vídeo (${audioCodecName(groups[0].getTrackFormat(0).sampleMimeType)})."
+            else "Este vídeo no trae sonido.", color = Col.Sub, fontSize = 12.sp)
         return
     }
     var first = focus

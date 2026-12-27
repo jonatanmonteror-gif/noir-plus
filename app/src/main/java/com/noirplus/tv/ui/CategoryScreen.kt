@@ -157,6 +157,19 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
     }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Tele: al entrar, el mando empieza en la primera carátula (antes, en «Atrás»). Al volver de una ficha sigue donde estabas.
+    val firstFr = remember { FocusRequester() }
+    var entered by rememberSaveable { mutableStateOf(startSearch) }
+    val openedAt = remember { android.os.SystemClock.uptimeMillis() }
+    LaunchedEffect(shown.isNullOrEmpty()) {
+        if (!d.tv || entered || shown.isNullOrEmpty()) return@LaunchedEffect
+        entered = true
+        for (n in 0 until 12) {
+            delay(60)
+            if (com.noirplus.tv.KeyClock.last > openedAt) break // ya te has movido tú
+            if (runCatching { firstFr.requestFocus() }.isSuccess) break
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (d.compact) {
@@ -263,11 +276,11 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
                 )
                 RoundIconButton(Icons.Filled.Search, "Buscar") { searching = true }
             }
-            if (canGenre) {
+            if (canGenre && !d.tv) {
                 Spacer(Modifier.width(8.dp))
                 GenreButton(genres, Tmdb.genreNames(kind)) { g -> genresRaw = g.joinToString(",") }
             }
-            if (canFilter) {
+            if (canFilter && !d.tv) {
                 Spacer(Modifier.width(8.dp))
                 PlatformButton(platforms, Platforms.main) { p -> platformsRaw = Platforms.main.filter { it in p }.joinToString("|") }
             }
@@ -277,7 +290,10 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
             }
         }
         // Tele: el orden, a la vista y de una pulsación
-        if (d.tv && kind != Kind.LIVE) SortRow(sort) { m -> sortRaw = m.name; scope.launch { gridState.scrollToItem(0) } }
+        if (d.tv && kind != Kind.LIVE) SortRow(sort, {
+            if (canGenre) GenreButton(genres, Tmdb.genreNames(kind), named = true) { g -> genresRaw = g.joinToString(",") }
+            if (canFilter) PlatformButton(platforms, Platforms.main, named = true) { p -> platformsRaw = Platforms.main.filter { it in p }.joinToString("|") }
+        }, canGenre || canFilter) { m -> sortRaw = m.name; scope.launch { gridState.scrollToItem(0) } }
         if (query.isNotBlank() || platforms.isNotEmpty() || genres.isNotEmpty()) {
             Text(
                 listOfNotNull(
@@ -308,8 +324,8 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
                 horizontalArrangement = Arrangement.spacedBy(d.gap),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                itemsIndexed(list, key = { i, it2 -> "$i:${it2.key}" }) { _, item ->
-                    PosterCard(item, memKey = "cat/${item.key}", fill = true, onFocus = {}) { nav.push(Screen.Detail(item)) }
+                itemsIndexed(list, key = { i, it2 -> "$i:${it2.key}" }) { i, item ->
+                    PosterCard(item, memKey = "cat/${item.key}", fill = true, focusRequester = if (i == 0) firstFr else null, onFocus = {}) { nav.push(Screen.Detail(item)) }
                 }
             }
         }
@@ -319,7 +335,7 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
 /** «Ordenar por» en las listas completas de la tele. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun SortRow(sort: SortMode, onChange: (SortMode) -> Unit) {
+private fun SortRow(sort: SortMode, filters: @Composable () -> Unit, hasFilters: Boolean, onChange: (SortMode) -> Unit) {
     val d = LocalDims.current
     val selFr = remember { FocusRequester() }
     val opts = listOf(SortMode.RECENT to "Fecha de estreno", SortMode.ADDED to "Subido por el proveedor", SortMode.RATING to "Mejor valoradas")
@@ -333,5 +349,9 @@ private fun SortRow(sort: SortMode, onChange: (SortMode) -> Unit) {
     ) {
         Text("Ordenar por", color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
         opts.forEach { (m, label) -> ModeChip(label, m == sort, "sort-${m.name}", if (m == sort) selFr else null) { onChange(m) } }
+        if (hasFilters) {
+            Text("Filtrar", color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(start = 18.dp, end = 4.dp))
+            filters()
+        }
     }
 }
