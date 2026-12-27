@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Carpeta completa: cuadrícula con buscador dentro de la carpeta y orden. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
     val src = Repo.source ?: return Message("No hay ninguna lista configurada")
@@ -159,6 +160,8 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Tele: al entrar, el mando empieza en la primera carátula (antes, en «Atrás»). Al volver de una ficha sigue donde estabas.
     val firstFr = remember { FocusRequester() }
+    val sortFr = remember { FocusRequester() }
+    val gridFr = Modifier.focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Up) sortFr else FocusRequester.Default } }.focusGroup()
     var entered by rememberSaveable { mutableStateOf(startSearch) }
     val openedAt = remember { android.os.SystemClock.uptimeMillis() }
     LaunchedEffect(shown.isNullOrEmpty()) {
@@ -290,7 +293,7 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
             }
         }
         // Tele: el orden, a la vista y de una pulsación
-        if (d.tv && kind != Kind.LIVE) SortRow(sort, {
+        if (d.tv && kind != Kind.LIVE) SortRow(sort, sortFr, {
             if (canGenre) GenreButton(genres, Tmdb.genreNames(kind), named = true) { g -> genresRaw = g.joinToString(",") }
             if (canFilter) PlatformButton(platforms, Platforms.main, named = true) { p -> platformsRaw = Platforms.main.filter { it in p }.joinToString("|") }
         }, canGenre || canFilter) { m -> sortRaw = m.name; scope.launch { gridState.scrollToItem(0) } }
@@ -316,7 +319,8 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
                 platforms.isNotEmpty() -> "Nada de " + Platforms.main.filter { it in platforms }.joinToString(" ni ") + " aquí"
                 else -> "No hay contenido en esta categoría"
             })
-            else -> LazyVerticalGrid(
+            // Tele: subiendo desde las carátulas se llega siempre a «Ordenar por» (antes se saltaba hasta «Atrás»)
+            else -> Box(Modifier.fillMaxSize().then(if (d.tv && kind != Kind.LIVE) gridFr else Modifier)) { LazyVerticalGrid(
                 columns = if (LocalDims.current.compact) GridCells.Fixed(cols) else GridCells.Adaptive(LocalDims.current.poster),
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
@@ -327,7 +331,7 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
                 itemsIndexed(list, key = { i, it2 -> "$i:${it2.key}" }) { i, item ->
                     PosterCard(item, memKey = "cat/${item.key}", fill = true, focusRequester = if (i == 0) firstFr else null, onFocus = {}) { nav.push(Screen.Detail(item)) }
                 }
-            }
+            } }
         }
     }
 }
@@ -335,20 +339,20 @@ fun CategoryScreen(kind: Kind, cat: Category, startSearch: Boolean = false) {
 /** «Ordenar por» en las listas completas de la tele. */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun SortRow(sort: SortMode, filters: @Composable () -> Unit, hasFilters: Boolean, onChange: (SortMode) -> Unit) {
+private fun SortRow(sort: SortMode, selFr: FocusRequester, filters: @Composable () -> Unit, hasFilters: Boolean, onChange: (SortMode) -> Unit) {
     val d = LocalDims.current
-    val selFr = remember { FocusRequester() }
     val opts = listOf(SortMode.RECENT to "Fecha de estreno", SortMode.ADDED to "Subido por el proveedor", SortMode.RATING to "Mejor valoradas")
-    val hasSel = opts.any { it.first == sort }
+    // La opción a la que se llega: la elegida (o la primera, si en Ajustes está «Original»)
+    val target = opts.firstOrNull { it.first == sort }?.first ?: opts[0].first
     Row(
         Modifier.fillMaxWidth()
-            .focusProperties { enter = { if (hasSel) selFr else FocusRequester.Default } }.focusGroup()
+            .focusProperties { enter = { selFr } }.focusGroup()
             .padding(start = d.edge, end = d.edge, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Ordenar por", color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
-        opts.forEach { (m, label) -> ModeChip(label, m == sort, "sort-${m.name}", if (m == sort) selFr else null) { onChange(m) } }
+        opts.forEach { (m, label) -> ModeChip(label, m == sort, "sort-${m.name}", if (m == target) selFr else null) { onChange(m) } }
         if (hasFilters) {
             Text("Filtrar", color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(start = 18.dp, end = 4.dp))
             filters()
