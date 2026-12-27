@@ -120,6 +120,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("speedOnTv", false)
         set(v) { sp.edit().putBoolean("speedOnTv", v).apply(); bump() }
 
+    /** Tele: poner la pantalla a los fotogramas de la película (24, 25…). */
+    var matchFps: Boolean
+        get() = sp.getBoolean("matchFps", true)
+        set(v) { sp.edit().putBoolean("matchFps", v).apply(); bump() }
+
     /** "Mi contenido": URL del índice de tus vídeos (R2, etc.). */
     var myContentUrl: String
         get() = s("myContentUrl")

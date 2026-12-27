@@ -57,16 +57,54 @@ def goto(label):
     return False
 
 # 0. Tiempos, igual para las dos versiones y sin tocar el mando: recién instalada y con las listas ya guardadas
+def listas():
+    # Géneros, y sin «Continuar viendo» en Películas
+    if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
+    check("vuelve a Peliculas", goto("Películas")); time.sleep(1.5); key(R, .8); key(R, .8); key(OK, 7); tx = " / ".join(x for x in texts(tree()) if x)
+    check("generos con filas", "Drama" in tx, tx[:400]); check("sin Continuar viendo en Peliculas", "Continuar viendo" not in tx); key(D, 2); f = foc(); shot("generos"); check("baja a un genero", f[0] not in (None, "?") and f[0][1] > 300, str(f))
+    # Lista completa: cambiar el orden
+    for i in range(4):
+        if any((x or "") in ("Géneros",) for x in foc()[1]): break
+        key(U, 1)
+    key(R, .8); key(R, .8); log(f"ver todas: {foc()}"); key(OK, 9); f = foc(); check("entra en la primera caratula", any((x or "").startswith("ES|") for x in f[1]), str(f)); shot("ver-todas")
+    def titles(): return [x for x in texts(tree()) if x and x.startswith("ES|")][:5]
+    t1 = titles(); names = {}
+    for i in range(4):
+        if any((x or "") in ("Fecha de estreno",) for x in foc()[1]): break
+        key(U, 1)
+    f = foc(); check("se llega al orden", "Fecha de estreno" in f[1], str(f))
+    key(R, .8); key(OK, 6); shot("orden-subido"); t2 = titles(); key(R, .8); key(OK, 6); shot("orden-valoradas"); t3 = titles()
+    check("cada orden cambia la lista", bool(t1 and t2 and t3) and t1 != t2 and t2 != t3 and t1 != t3, f"{t1} {t2} {t3}")
+    key(D, 1.2); f = foc(); check("baja a la lista", f[0] not in (None, "?") and any((x or "").startswith("ES|") for x in f[1]), str(f)); a0 = f
+    key(U, 1.2); f = foc(); check("subir desde la lista llega al orden", "Mejor valoradas" in f[1], str(f))
+    key(R, .8); f = foc(); check("derecha llega a los filtros", any("Géneros" in (x or "") for x in f[1]), str(f)); key(OK, 1.5); shot("menu-generos"); key(D, .6); key(OK, 1); key(BACK, 6); f = foc(); shot("genero-elegido"); log(f"tras elegir genero: {f}")
+    check("cerrar el menu deja en el filtro", any("▾" in (x or "") for x in f[1]), str(f)); key(OK, 1.5); key(U, .6); key(U, .6); key(OK, 1); key(BACK, 5); shot("genero-quitado")
+    key(D, 1.5); a0 = f = foc(); check("y se vuelve a la lista", any((x or "").startswith("ES|") for x in f[1]), str(f))
+    tx = " / ".join(x for x in texts(tree()) if x); check("filtros con nombre", "Géneros" in tx and "Plataformas" in tx, tx[:300])
+    key(OK, 4); key(OK, 5); tx = " / ".join(x for x in texts(tree()) if x); shot("sonido-no-admitido"); check("avisa del sonido", "no admite" in tx, tx[:300])
+    for i in range(3):
+        key(BACK, 2)
+        if any((x or "").startswith("ES|") for x in foc()[1]): break
+    f = foc(); shot("vuelta-lista"); check("al volver sigue en la misma", f[1][:1] == a0[1][:1], f"{a0} {f}"); key(BACK, 2)
 def ready(limit=240):
     t = time.time()
     while time.time()-t < limit:
         if len({x for x in texts(tree()) if x and x.startswith("ES|")}) >= 4: return time.time()-t
         time.sleep(0.5)
+CORTA = "corta" in os.environ.get("GITHUB_REF_NAME", "")
 start(); log(f"TIEMPO recien instalada: {ready()}")
 time.sleep(12)
-for n_ in range(2):
+for n_ in range(0 if CORTA else 2):
     sh(f"am force-stop {PKG}"); time.sleep(4); start(); log(f"TIEMPO con listas guardadas: {ready()}"); time.sleep(6)
 sh(f"am force-stop {PKG}"); time.sleep(4)
+
+# Prueba corta (ramas con «corta»): solo listas completas, reproductor y Directo
+if CORTA:
+    start(); ready(); time.sleep(3); key(BACK, 1.5); listas()
+    if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
+    check("llega a Directo", goto("Directo")); key(D, 1.2); key(OK, 6); check("el canal se reproduce", sounding()); shot("canal")
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:1500])
+    log(f"FIN fallos={fails}"); sys.exit()
 
 # 1. Arranque: cuánto tarda en salir la primera carátula y si se puede bajar mientras carga
 t0 = time.time(); start(); time.sleep(2.5)
@@ -151,25 +189,7 @@ if NEW:
     seen = set()
     for i in range(8): seen |= {x for x in texts(tree()) if x in ("Estreno", "Nueva temporada", "Nuevo capítulo")}; key(D, 1.5)
     shot("etiquetas"); check("etiquetas en las caratulas", len(seen) >= 2, str(seen))
-    # Géneros, y sin «Continuar viendo» en Películas
-    if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
-    check("vuelve a Peliculas", goto("Películas")); time.sleep(1.5); key(R, .8); key(R, .8); key(OK, 7); tx = " / ".join(x for x in texts(tree()) if x)
-    check("generos con filas", "Drama" in tx, tx[:400]); check("sin Continuar viendo en Peliculas", "Continuar viendo" not in tx); key(D, 2); f = foc(); shot("generos"); check("baja a un genero", f[0] not in (None, "?") and f[0][1] > 300, str(f))
-    # Lista completa: cambiar el orden
-    for i in range(4):
-        if any((x or "") in ("Géneros",) for x in foc()[1]): break
-        key(U, 1)
-    key(R, .8); key(R, .8); log(f"ver todas: {foc()}"); key(OK, 9); log(f"lista completa: {foc()}"); shot("ver-todas")
-    def titles(): return [x for x in texts(tree()) if x and x.startswith("ES|")][:5]
-    t1 = titles(); names = {}
-    for i in range(4):
-        if any((x or "") in ("Fecha de estreno",) for x in foc()[1]): break
-        key(U if i else D, 1)
-    f = foc(); check("se llega al orden", "Fecha de estreno" in f[1], str(f))
-    key(R, .8); key(OK, 6); shot("orden-subido"); t2 = titles(); key(R, .8); key(OK, 6); shot("orden-valoradas"); t3 = titles()
-    check("cada orden cambia la lista", bool(t1 and t2 and t3) and t1 != t2 and t2 != t3 and t1 != t3, f"{t1} {t2} {t3}")
-    key(D, 1.2); f = foc(); check("baja a la lista", f[0] not in (None, "?") and any((x or "").startswith("ES|") for x in f[1]), str(f)); a0 = f
-    key(OK, 4); key(BACK, 3); f = foc(); shot("vuelta-lista"); check("al volver sigue en la misma", f[1][:1] == a0[1][:1], f"{a0} {f}"); key(BACK, 2)
+    listas()
     # Directo
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
     check("llega a Directo", goto("Directo")); shot("directo"); log(f"directo: {foc()}"); key(D, 1.2); shot("directo-foco"); key(OK, 6); shot("canal")

@@ -102,6 +102,10 @@ class H(BaseHTTPRequestHandler):
             if n in FILES: return self.out(FILES[n], "application/gzip")
             if n == "latest.json": return self.out(J({"tag": "v2.0.1", "code": 1}))
             return self.out(b"no", "text/plain", 404)
+        # Películas con sonido DTS, que la tele simulada no admite: las pares traen además otra pista en inglés
+        if u.path.startswith("/movie/") and os.path.exists(os.path.join(W, "dts1.mkv")):
+            i = u.path.split("/")[-1].split(".")[0]
+            if i.isdigit() and int(i) > 5000: return self.media(os.path.join(W, "dts2.mkv" if int(i) % 2 == 0 else "dts1.mkv"), "video/x-matroska")
         if u.path.startswith("/movie/"): return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
         # En el PC, la temporada 2 dura 10 minutos (para probar «Saltar intro»)
         if u.path.startswith("/series/") and os.environ.get("BASE") and u.path.split("/")[-1].split(".")[0][-2:-1] == "2": return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
