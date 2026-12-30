@@ -104,6 +104,24 @@ if CORTA:
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
     check("llega a Directo", goto("Directo")); key(D, 1.2); key(OK, 6); check("el canal se reproduce", sounding()); shot("canal")
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:1500])
+    check("llega a Ajustes", goto("Ajustes")); time.sleep(1); shot("ajustes-rapidos"); tx = " / ".join(x for x in texts(tree()) if x)
+    check("ajustes rapidos lo primero", "Actualizar la lista" in tx and "Actualizar la aplicación" in tx, tx[:400])
+    key(R, 1); f = foc(); log(f"derecha en ajustes: {f}")
+    for i in range(3):
+        if any("Actualizar la lista" in (x or "") for x in foc()[1]): break
+        key(U, .8)
+    f = foc(); check("se llega a Actualizar la lista", any("Actualizar la lista" in (x or "") for x in f[1]), str(f)); key(OK, 1.2); shot("lista-actualizando"); time.sleep(20); tx = " / ".join(x for x in texts(tree()) if x); shot("lista-actualizada")
+    check("actualiza la lista", "Listo" in tx or "Hace" in tx or "Ahora mismo" in tx, tx[:500]); f = foc(); check("el foco sigue ahi", any("Actualizar la lista" in (x or "") for x in f[1]), str(f))
+    # Al volver a abrir se actualiza sola (se retrasa la hora guardada quitando la espera de 3 minutos)
+    time.sleep(170); sh(f"am force-stop {PKG}"); time.sleep(2); start(); seen = ""
+    for i in range(40):
+        tx = " / ".join(x for x in texts(tree()) if x)
+        m = re.search(r"(Actualizando la lista…|Lista actualizada[^/]*|No se ha podido actualizar la lista)", tx)
+        if m: seen += m.group(1) + " | "; shot("aviso-lista")
+        if "Lista actualizada" in seen: break
+        time.sleep(1)
+    check("al abrir se actualiza sola", "Lista actualizada" in seen, seen[:300])
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres al final", PKG not in crash and alive(), crash[:1500])
     log(f"FIN fallos={fails}"); sys.exit()
 
 # 1. Arranque: cuánto tarda en salir la primera carátula y si se puede bajar mientras carga

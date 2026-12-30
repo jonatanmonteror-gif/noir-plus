@@ -144,8 +144,9 @@ fun SettingsContent() {
 
     var refreshStatus by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
-    val lastUpd = remember(Repo.dataVersion.intValue) {
-        val mins = (System.currentTimeMillis() - Repo.loadedAt) / 60_000
+    var quickSrv by remember { mutableStateOf<String?>(null) }
+    val lastUpd = remember(Repo.dataVersion.intValue, Repo.autoBusyState.value) {
+        val mins = (System.currentTimeMillis() - (prefs.lastListRefresh.takeIf { it > 0 } ?: Repo.loadedAt)) / 60_000
         when {
             mins < 1 -> "Ahora mismo"
             mins < 60 -> "Hace $mins min"
@@ -156,6 +157,7 @@ fun SettingsContent() {
 
     fun refresh(kinds: List<Kind>?) {
         if (refreshing) return
+        if (Repo.autoBusyState.value) { refreshStatus = "Ya se está actualizando sola. Tarda unos segundos."; return }
         refreshing = true
         scope.launch {
             val nf = java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "ES"))
@@ -178,21 +180,6 @@ fun SettingsContent() {
         }
     }
 
-    fun checkUpdates() {
-        updStatus = "Buscando…"
-        scope.launch {
-            val r = Updater.latest()
-            when {
-                r == null -> updStatus = "No se pudo comprobar. Revisa la conexión."
-                r.versionCode <= Updater.currentCode -> updStatus = "Tienes la última versión."
-                else -> {
-                    updRelease = r
-                    updStatus = "Disponible: ${r.name}"
-                }
-            }
-        }
-    }
-
     fun installUpdate(rel: Updater.Release) {
         if (updProgress != null) return
         updProgress = 0f
@@ -210,10 +197,60 @@ fun SettingsContent() {
         }
     }
 
+    fun checkUpdates(install: Boolean = false) {
+        updStatus = "Buscando…"
+        scope.launch {
+            val r = Updater.latest()
+            when {
+                r == null -> updStatus = "No se pudo comprobar. Revisa la conexión."
+                r.versionCode <= Updater.currentCode -> updStatus = "Tienes la última versión."
+                else -> {
+                    updRelease = r
+                    updStatus = "Disponible: ${r.name}"
+                    if (install) installUpdate(r)
+                }
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         // Dos columnas en la tele: categorías a la izquierda, sus opciones a la derecha.
         // En el móvil sigue siendo una lista que se desliza.
         val groups: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
+            "Ajustes rápidos" to {
+            Section("Ajustes rápidos", flat = true) {
+                Column {
+                    LinkRow("Actualizar la lista", if (refreshing || Repo.autoBusyState.value) "Actualizando…" else lastUpd, key = "q-list") { refresh(null) }
+                    refreshStatus?.let { Box(Modifier.padding(start = 8.dp, bottom = 6.dp)) { Note(it) } }
+                    // Busca y, si hay versión nueva, la descarga y abre el instalador de una vez
+                    LinkRow("Actualizar la aplicación", "Tienes la ${BuildConfig.VERSION_NAME}", key = "q-app") {
+                        val rel = updRelease
+                        if (updProgress != null || updStatus == "Buscando…") return@LinkRow
+                        if (rel != null) installUpdate(rel) else checkUpdates(install = true)
+                    }
+                    updStatus?.let { Box(Modifier.padding(start = 8.dp, bottom = 6.dp)) { Note(it) } }
+                    updProgress?.let {
+                        Box(Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f))) {
+                            Box(Modifier.fillMaxWidth(it).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White))
+                        }
+                    }
+                    if (prefs.type == "xtream") LinkRow("Comprobar el servidor", quickSrv ?: "Si va lento o no carga", key = "q-srv") {
+                        if (quickSrv == "Probando…") return@LinkRow
+                        quickSrv = "Probando…"
+                        scope.launch {
+                            quickSrv = if (runCatching { Repo.checkServer(force = true) }.getOrDefault(false)) "Cambiado a otro que funciona"
+                            else "El que usas es el correcto"
+                            Repo.serverNotice.value = null
+                        }
+                    }
+                    if (Sync.enabled && !prefs.isKids) LinkRow("Sincronizar con tus aparatos", Sync.status.value ?: "", key = "q-sync") { Sync.request(0) }
+                    if (prefs.profiles().size > 1) LinkRow("Cambiar de perfil", prefs.profile.name, key = "q-prof") { ProfileGate.open.value = true }
+                    if (prefs.pin.isNotEmpty() && prefs.unlocked) LinkRow("Volver a bloquear lo protegido con PIN", "Desbloqueado", key = "q-lock") { prefs.unlocked = false }
+                }
+                ChoiceRow("Siguiente episodio automático", listOf("Sí", "No"), if (prefs.autoNext) 0 else 1, "q-an") { prefs.autoNext = it == 0 }
+                Note("La lista se actualiza sola cada vez que abres Noir+.")
+            }
+            },
             "Perfiles" to {
             Section("Perfiles", flat = !d.compact) {
                 Column {

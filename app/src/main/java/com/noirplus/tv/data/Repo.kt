@@ -51,21 +51,58 @@ object Repo {
         return c.timeInMillis
     }
 
-    private var autoBusy = false
+    /** Se están actualizando las listas solas (para no bajarlas dos veces a la vez desde Ajustes). */
+    val autoBusyState = androidx.compose.runtime.mutableStateOf(false)
+    private var autoBusy: Boolean
+        get() = autoBusyState.value
+        set(v) { autoBusyState.value = v }
+    /** La app se acaba de abrir (o de volver a abrir): toca actualizar aunque no hayan pasado los 30 minutos. */
+    @Volatile var justOpened = false
+    /** Aviso discreto de la tele: «Actualizando la lista…» y, al acabar, lo nuevo que hay. */
+    val listNotice = androidx.compose.runtime.mutableStateOf<String?>(null)
     private var launchedAt = 0L
     /** Cuándo se abrió la app: la actualización automática solo salta si una hora fija pasa con la app abierta. */
     private val startedAt = System.currentTimeMillis()
 
-    /** Cada 30 minutos como mucho: al abrir (o volver a) la app y mientras está abierta, actualiza en segundo plano. */
+    /**
+     * Cada vez que se abre la app (salvo que se hayan actualizado hace menos de 3 minutos, para no machacar al proveedor
+     * al entrar y salir) y, mientras está abierta, cada 30 minutos. Siempre en segundo plano.
+     */
     suspend fun autoRefreshIfDue() {
         if (source == null || autoBusy) return
         // Viendo algo no se descargan listas: quitaría red y procesador al vídeo. Se hace al salir.
         if (DeviceGate.playing.isNotEmpty()) return
-        if (System.currentTimeMillis() - prefs.lastListRefresh < 30 * 60_000L) return
-        // Cuenta nueva: las listas se acaban de bajar al abrir, no se bajan otra vez nada más empezar
-        if (prefs.lastListRefresh == 0L && System.currentTimeMillis() - launchedAt < 10 * 60_000L) return
+        val opened = justOpened
+        justOpened = false
+        // Cuenta nueva: las listas se acaban de bajar al abrir, no se bajan otra vez nada más empezar.
+        // Se apunta la hora: antes no, y si nunca tenías la app abierta 10 minutos seguidos, no se actualizaban nunca.
+        if (prefs.lastListRefresh == 0L) { prefs.lastListRefresh = launchedAt; return }
+        if (System.currentTimeMillis() - prefs.lastListRefresh < (if (opened) 3 else 30) * 60_000L) return
         autoBusy = true
-        try { runCatching { checkServer() }; refresh(null) } finally { autoBusy = false }
+        listNotice.value = "Actualizando la lista…"
+        try {
+            runCatching { checkServer() }
+            var ok = 0
+            val news = mutableListOf<String>()
+            refresh(null) { st ->
+                if (st.count != null) {
+                    ok++
+                    if ((st.new ?: 0) > 0) news += "${st.new} " + when (st.kind) {
+                        Kind.MOVIE -> if (st.new == 1) "película" else "películas"
+                        Kind.SERIES -> if (st.new == 1) "serie" else "series"
+                        Kind.LIVE -> if (st.new == 1) "canal" else "canales"
+                    }
+                }
+            }
+            listNotice.value = when {
+                ok == 0 -> "No se ha podido actualizar la lista"
+                news.isEmpty() -> "Lista actualizada"
+                else -> "Lista actualizada  ·  Nuevo: " + news.joinToString(", ")
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            listNotice.value = null; justOpened = opened
+            throw c
+        } finally { autoBusy = false }
     }
 
 

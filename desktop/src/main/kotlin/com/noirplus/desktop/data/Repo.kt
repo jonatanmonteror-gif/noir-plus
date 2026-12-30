@@ -63,16 +63,20 @@ object Repo {
 
     private var autoBusy = false
     private var launchedAt = 0L
+    /** Noir+ se acaba de abrir: toca actualizar aunque no hayan pasado 30 minutos. */
+    private var justOpened = true
     /** La actualización automática solo salta si una hora fija pasa con Noir+ abierto (al abrir no se descarga nada). */
     private val startedAt = System.currentTimeMillis()
-    /** Cada 30 minutos como mucho: al abrir Noir+ y mientras está abierto, actualiza en segundo plano. */
+    /** Al abrir siempre (salvo que hayan pasado menos de 3 minutos) y luego cada 30 minutos: al abrir Noir+ y mientras está abierto, actualiza en segundo plano. */
     suspend fun autoRefreshIfDue() {
         if (source == null || autoBusy) return
         // Viendo algo no se descargan listas: quitaría red al vídeo. Se hace al terminar.
         if (DeviceGate.playing.isNotEmpty()) return
-        if (System.currentTimeMillis() - Store.lastListRefresh < 30 * 60_000L) return
-        // Cuenta nueva: las listas se acaban de bajar al abrir, no se bajan otra vez nada más empezar
-        if (Store.lastListRefresh == 0L && System.currentTimeMillis() - launchedAt < 10 * 60_000L) return
+        val opened = justOpened
+        justOpened = false
+        // Cuenta nueva: las listas se acaban de bajar al abrir. Se apunta la hora, para que la próxima vez sí se actualicen.
+        if (Store.lastListRefresh == 0L) { Store.lastListRefresh = launchedAt; return }
+        if (System.currentTimeMillis() - Store.lastListRefresh < (if (opened) 3 else 30) * 60_000L) return
         autoBusy = true
         try { runCatching { checkServer() }; refreshNow() } finally { autoBusy = false }
     }

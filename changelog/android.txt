@@ -1,4 +1,6 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- La lista se actualiza sola cada vez que abres la app. En la tele, un aviso pequeño te dice lo nuevo que ha entrado.
+- Ajustes rápidos: actualizar la lista, actualizar la app, comprobar el servidor, sincronizar y cambiar de perfil, todo junto y lo primero en Ajustes.
 - Tele: las películas y series se ven más fluidas. La pantalla se pone a los fotogramas de cada una (se puede quitar en Ajustes › Reproducción).
 - Si tu aparato no admite el sonido de un vídeo, ahora te avisa y pasa a otra pista de audio si la hay.
 - Tele: en las listas completas, el mando empieza en la primera carátula, y los filtros de géneros y plataformas llevan su nombre junto a «Ordenar por».
