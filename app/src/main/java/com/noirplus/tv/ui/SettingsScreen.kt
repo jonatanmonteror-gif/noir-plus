@@ -512,7 +512,10 @@ fun SettingsContent() {
         // Cada apartado con sus partes; si solo tiene una, sin rótulo (ya lo dice el icono)
         fun page(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, vararg parts: @Composable () -> Unit) = SettingsPage(name, icon,
             if (parts.size == 1) parts.toList()
-            else parts.map { part -> { androidx.compose.runtime.CompositionLocalProvider(LocalSectionTitles provides true) { part() } } })
+            else parts.map { part ->
+                val titled: @Composable () -> Unit = { androidx.compose.runtime.CompositionLocalProvider(LocalSectionTitles provides true) { part() } }
+                titled
+            })
         if (d.tv) {
             val kids = prefs.isKids
             TvSettingsPages(listOfNotNull(
