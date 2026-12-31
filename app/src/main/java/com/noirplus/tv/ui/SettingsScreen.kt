@@ -283,7 +283,7 @@ fun SettingsContent() {
                 if (d.tv) ChoiceRow("Igualar la pantalla a la película", listOf("Sí", "No"), if (prefs.matchFps) 0 else 1, "mfps",
                     note = "Películas y series sin tironcitos en los movimientos de cámara. Al empezar y al salir, la pantalla puede quedarse en negro un segundo. Si te molesta, quítalo.") { prefs.matchFps = it == 0 }
                 if (d.tv) ChoiceRow("Cambiar velocidad en la tele", listOf("Sí", "No"), if (prefs.speedOnTv) 0 else 1, "sptv",
-                    note = "Permite acelerar/ralentizar en la tele (en la ruedita). Mientras esté activado, el audio Dolby se oye en estéreo. Sal y vuelve a entrar en la peli tras cambiarlo.") { prefs.speedOnTv = it == 0 }
+                    note = "Permite acelerar/ralentizar en la tele (en la ruedita). Mientras esté activado, el Dolby no va tal cual a la barra de sonido: lo descodifica la app. Sal y vuelve a entrar en la peli tras cambiarlo.") { prefs.speedOnTv = it == 0 }
             }
     }
     val secSubs: @Composable () -> Unit = {

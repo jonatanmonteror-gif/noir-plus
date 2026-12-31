@@ -131,7 +131,7 @@ jobs:
           cat > noirplus.xml <<X
           <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
           <map><string name="type">xtream</string><string name="server">http://10.0.2.2:8080</string><string name="user">prueba</string><string name="pass">prueba</string>
-          <boolean name="gateOk" value="true" /><boolean name="gateLegacy" value="true" /><boolean name="accessOk" value="true" /><boolean name="seen20" value="true" /><int name="notesSeen" value="99999" /></map>
+          <boolean name="gateOk" value="true" /><boolean name="speedOnTv" value="true" /><boolean name="gateLegacy" value="true" /><boolean name="accessOk" value="true" /><boolean name="seen20" value="true" /><int name="notesSeen" value="99999" /></map>
           X
           adb push noirplus.xml /data/local/tmp/ && adb shell "run-as com.noirplus.tv mkdir -p shared_prefs; run-as com.noirplus.tv cp /data/local/tmp/noirplus.xml shared_prefs/noirplus.xml"
           adb logcat -c; adb logcat -s NoirFilas > /tmp/w/filas.log 2>&1 &

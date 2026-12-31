@@ -82,6 +82,14 @@ def listas():
     key(D, 1.5); a0 = f = foc(); check("y se vuelve a la lista", any((x or "").startswith("ES|") for x in f[1]), str(f))
     tx = " / ".join(x for x in texts(tree()) if x); check("filtros con nombre", "Géneros" in tx and "Plataformas" in tx, tx[:300])
     key(OK, 4); key(OK, 5); tx = " / ".join(x for x in texts(tree()) if x); shot("dolby"); check("Dolby 5.1 se oye y sin aviso", "no admite" not in tx and sounding(), tx[:300])
+    key(82, 1.5)
+    for i in range(8):
+        if any("Velocidad" in (x or "") for x in foc()[1]): break
+        key(D, .5)
+    key(OK, 1); key(D, .6); key(R, .5)
+    for i in range(10): key(OK, .3)
+    shot("velocidad"); time.sleep(10); v = [x.split("NoirVel")[-1] for x in adb("logcat", "-d", "-s", "NoirVel").decode(errors="replace").splitlines() if "real" in x]; r = float(v[-1].split("real")[-1]) if v else 0
+    check("la velocidad cambia de verdad con Dolby", 1.35 < r < 1.65 and sounding(), str(v[-2:])); key(BACK, 1)
     for i in range(3):
         key(BACK, 2)
         if any((x or "").startswith("ES|") for x in foc()[1]): break

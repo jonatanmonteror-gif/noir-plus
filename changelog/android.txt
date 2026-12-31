@@ -1,4 +1,5 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Tele: arreglado el cambio de velocidad, que no hacía nada en los vídeos con sonido Dolby.
 - Dolby Digital, Dolby Digital+ y DTS se oyen también en los aparatos que no los admiten (como algunos proyectores): el sonido lo descodifica la propia app.
 - En la ficha de una película, además de la fecha en cines, sale desde cuándo está en su plataforma. Si no se sabe, el día en que la subió tu proveedor.
 - Arreglado: a veces decía que tenías la última versión cuando ya había otra más nueva.
