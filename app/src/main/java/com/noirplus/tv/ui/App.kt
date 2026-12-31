@@ -220,15 +220,26 @@ fun App() {
             }
             if (top == Screen.Main) UpdateNotice()
             if (top == Screen.Main) DevPendingNotice()
-            // Listas: al abrir o volver a la app se actualizan si tienen más de 30 minutos (se mira cada 5 min)
+            // Listas: se actualizan cada vez que se abre la app o se vuelve a ella, y luego cada 30 minutos
             val resumes = Repo.resumeCount.intValue
             LaunchedEffect(resumes) {
                 // En la tele se espera un poco más: primero salen las filas con lo guardado y luego se actualizan las listas
-                delay(if (isTv) 40_000 else 5000)
+                Repo.justOpened = true
+                delay(if (isTv) 12_000 else 5000)
                 while (true) {
-                    runCatching { Repo.autoRefreshIfDue() }
-                    delay(5 * 60_000L)
+                    try { Repo.autoRefreshIfDue() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { }
+                    // Si estabas viendo algo no se ha podido: se mira más a menudo, para hacerlo en cuanto salgas
+                    delay(if (Repo.justOpened) 30_000L else 5 * 60_000L)
                 }
+            }
+            // Tele: aviso pequeño, sin quitar el mando de donde esté
+            Repo.listNotice.value?.let { msg ->
+                LaunchedEffect(msg) { if (!msg.endsWith("…")) { delay(6000); Repo.listNotice.value = null } }
+                if (dims.tv && top !is Screen.Player && top != Screen.Welcome && top != Screen.Setup)
+                    Box(Modifier.fillMaxSize().padding(end = 28.dp, bottom = 22.dp), contentAlignment = Alignment.BottomEnd) {
+                        Text(msg, color = Color.White, fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xE61E1E22)).padding(horizontal = 16.dp, vertical = 9.dp))
+                    }
             }
             // «Continuar viendo» elegido en la pantalla de inicio de la tele (si no hay que elegir antes el perfil)
             val pending = com.noirplus.tv.MainActivity.pendingPlay.value

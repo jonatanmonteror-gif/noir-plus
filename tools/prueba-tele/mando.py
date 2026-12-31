@@ -104,6 +104,55 @@ if CORTA:
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
     check("llega a Directo", goto("Directo")); key(D, 1.2); key(OK, 6); check("el canal se reproduce", sounding()); shot("canal")
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:1500])
+    def has(f, t): return any(t in (x or "") for x in f[1])
+    def todo(): return " / ".join(x for x in texts(tree()) if x)
+    check("abre el panel de ajustes", goto("Ajustes")); time.sleep(1); shot("ajustes-rapidos"); tx = todo(); f = foc()
+    check("ajustes rapidos", "Actualizar lista" in tx and "Actualizar app" in tx and "Todos los ajustes" in tx, tx[:500]); check("foco en Actualizar lista", has(f, "Actualizar lista"), str(f))
+    key(OK, 1.2); shot("lista-actualizando"); time.sleep(20); tx = todo(); shot("lista-actualizada")
+    check("actualiza la lista", "Listo" in tx or "Ahora mismo" in tx, tx[:500]); f = foc(); check("el foco sigue ahi", has(f, "Actualizar lista"), str(f))
+    for i in range(6):
+        if has(foc(), "Igualar pantalla") or has(foc(), "Siguiente"): break
+        key(D, .7)
+    a = foc(); key(OK, 1); b = foc(); shot("activado-desactivado"); key(OK, 1); c = foc()
+    check("activado / desactivado al pulsar", a[1] == c[1] and a[1] != b[1] and "ctivado" in str(a) + str(b), f"{a} {b} {c}")
+    key(L, .5); key(L, .5); key(L, .5); check("izquierda no se sale del panel", foc()[0] not in (None, "?") and "Todos los ajustes" in todo() and not in_menu(foc()), str(foc()))
+    key(BACK, 1.5); f = foc(); shot("panel-cerrado"); check("Atras cierra el panel", "Todos los ajustes" not in todo() and f[0] not in (None, "?") and not in_menu(f), str(f))
+    check("se vuelve a abrir", goto("Ajustes"))
+    for i in range(12):
+        if has(foc(), "Todos los ajustes"): break
+        key(D, .5)
+    f = foc(); check("baja hasta Todos los ajustes", has(f, "Todos los ajustes"), str(f)); shot("panel-abajo"); key(OK, 2.5); f = foc(); shot("todos-rapidos"); check("foco en el icono Rapidos", has(f, "Rápidos"), str(f))
+    for nm in ("Perfiles", "Cuenta", "Reproducción", "Subtítulos", "Imagen", "Contenido", "Aparatos", "Acerca de"):
+        key(R, 1.2); f = foc(); shot("todos-" + nm.split()[0]); check("icono " + nm, has(f, nm), str(f))
+    for i in range(5): key(L, .7)
+    f = foc(); check("vuelve a Reproduccion o Subtitulos", has(f, "Reproducción") or has(f, "Subtítulos"), str(f))
+    if not has(f, "Subtítulos"): key(R, 1)
+    ys = []
+    for i in range(7): key(D, .8); f = foc(); ys.append(f[0] and f[0] != "?" and f[0][1])
+    shot("subtitulos-abajo"); log(f"subtitulos hacia abajo: {ys}"); check("baja por las filas", all(ys) and len(set(ys)) >= 4, str(ys))
+    key(BACK, 1.2); f = foc(); check("Atras sube a los iconos", has(f, "Subtítulos"), str(f)); key(L, 1); key(D, .8)
+    for i in range(10):
+        if has(foc(), "Igualar"): break
+        key(D, .7)
+    a = foc(); key(OK, 1); b = foc(); shot("fila-activado"); key(OK, 1); check("fila activado / desactivado", a[1] != b[1] and has(a, "Igualar"), f"{a} {b}")
+    key(BACK, 1.2); key(BACK, 1.2); f = foc(); check("Atras otra vez abre el menu", in_menu(f), str(f))
+    # Entrar directo a un apartado
+    check("panel otra vez", goto("Ajustes"))
+    for i in range(12):
+        if foc()[1][:1] == ["Subtítulos"]: break
+        key(D, .5)
+    key(OK, 2.5); f = foc(); shot("directo-a-subtitulos"); check("entra en Subtitulos", has(f, "Subtítulos") and "Tipografía" in todo(), str(f))
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres en ajustes", PKG not in crash and alive(), crash[:1500])
+    # Al volver a abrir se actualiza sola (se retrasa la hora guardada quitando la espera de 3 minutos)
+    time.sleep(170); sh(f"am force-stop {PKG}"); time.sleep(2); start(); seen = ""
+    for i in range(40):
+        tx = " / ".join(x for x in texts(tree()) if x)
+        m = re.search(r"(Actualizando la lista…|Lista actualizada[^/]*|No se ha podido actualizar la lista)", tx)
+        if m: seen += m.group(1) + " | "; shot("aviso-lista")
+        if "Lista actualizada" in seen: break
+        time.sleep(1)
+    check("al abrir se actualiza sola", "Lista actualizada" in seen, seen[:300])
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres al final", PKG not in crash and alive(), crash[:1500])
     log(f"FIN fallos={fails}"); sys.exit()
 
 # 1. Arranque: cuánto tarda en salir la primera carátula y si se puede bajar mientras carga

@@ -1,5 +1,12 @@
 package com.noirplus.tv.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
 import android.content.Context
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -163,6 +171,24 @@ fun SubtitlePreview(pos: Int, offsetDp: Int, sizeSp: Int, box: Boolean, font: In
 @Composable
 fun SettingRow(label: String, note: String? = null, control: @Composable () -> Unit) {
     val compact = LocalDims.current.compact
+    if (LocalDims.current.tv) {
+        TvDivider()
+        // La fila entera cuenta para el mando y pasa el foco a su control: así arriba / abajo no se salta ninguna
+        val inner = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+        var onRow by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        // Con el foco dentro, la fila deja de contar: si no, Atrás se quedaba en ella (Compose sube al padre enfocable)
+        var inside by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(onRow) { if (onRow) runCatching { inner.requestFocus() } }
+        Row(Modifier.fillMaxWidth().onFocusChanged { onRow = it.isFocused }.focusProperties { canFocus = !inside }.focusable()
+            .heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 18.dp)) {
+                Text(label, color = Col.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                note?.let { Text(it, color = Color(0xFFA0A0A8), fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp)) }
+            }
+            Box(Modifier.widthIn(max = 440.dp).focusRequester(inner).onFocusChanged { inside = it.hasFocus }.focusGroup()) { control() }
+        }
+        return
+    }
     if (compact) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(label, color = Col.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -245,6 +271,8 @@ fun StepperRow(label: String, value: String, onMinus: () -> Unit, onPlus: () -> 
 
 @Composable
 fun ChoiceRow(label: String, options: List<String>, selected: Int, keyPrefix: String, note: String? = null, onSelect: (Int) -> Unit) {
+    // Tele: lo que es sí o no se cambia pulsando la fila, y a la derecha pone cómo está
+    if (LocalDims.current.tv && (options == listOf("Sí", "No") || options == listOf("Mostrar", "Ocultar"))) { TvDivider(); TvRow(label, onOff(selected == 0), note, "$keyPrefix-0") { onSelect(1 - selected) }; return }
     SettingRow(label, note) { Segmented(options, selected, keyPrefix, onSelect) }
 }
 

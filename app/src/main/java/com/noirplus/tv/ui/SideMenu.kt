@@ -112,9 +112,22 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
         back = null
         if (contentFocus) menuOn = false else seek++
     }
+    // Panel de ajustes rápidos: se abre encima y, al cerrarlo, vuelves a donde estabas
+    var panel by remember { mutableStateOf(false) }
+    fun closePanel(page: String? = null) {
+        panel = false
+        if (page != null) { back = null; TvSettingsNav.page.value = page; TvSettingsNav.entry.intValue++; tab = Tab.SETTINGS; shown = Tab.SETTINGS; seek++; return }
+        scope.launch {
+            withFrameNanos { }; withFrameNanos { }
+            if (!ProfileGate.open.value) runCatching { back?.requestFocus() }
+            back = null
+            if (!contentFocus && !ProfileGate.open.value) seek++
+        }
+    }
     fun select(e: Int) {
         if (e == PROFILE) { ProfileGate.open.value = true; return }
         val t = Tab.entries[e]
+        if (t == Tab.SETTINGS) { open = false; panel = true; return }
         if (t == tab) { closeMenu(); return }
         back = null; open = false
         tab = t; shown = t
@@ -128,12 +141,14 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
         var n = 0
         while (!contentFocus && !open) {
             // Si el foco lo tiene un aviso o un diálogo, no se le quita
-            if (menuFocus || !mem.any) runCatching { contentFr.requestFocus() }
+            if (!panel && (menuFocus || !mem.any)) runCatching { contentFr.requestFocus() }
             if (contentFocus) break
             delay(if (n++ < 60) 50 else 300)
         }
         if (!open) menuOn = false
     }
+    // Con el panel abierto, el menú recogido no puede quedarse con el foco
+    LaunchedEffect(panel, menuFocus) { if (panel && !menuFocus) menuOn = false }
     LaunchedEffect(contentFocus) { if (contentFocus && !open) menuOn = false }
     // Al entrar o al volver de una ficha; y si alguna vez nada tiene el foco, se recupera solo
     LaunchedEffect(Unit) {
@@ -142,7 +157,7 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
         var lost = 0
         while (true) {
             delay(500)
-            lost = if (mem.any || ProfileGate.open.value) 0 else lost + 1
+            lost = if (mem.any || panel || ProfileGate.open.value) 0 else lost + 1
             if (lost >= 2) { lost = 0; open = false; seek++ }
         }
     }
@@ -233,6 +248,7 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
                 if (e == Tab.MYLIST.ordinal) Spacer(Modifier.height(14.dp))
             }
         }
+        if (panel) QuickPanel(onClose = { closePanel() }, onPage = { closePanel(it) })
     }
 }
 

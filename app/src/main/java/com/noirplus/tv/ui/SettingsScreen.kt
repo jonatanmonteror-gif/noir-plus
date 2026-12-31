@@ -57,8 +57,19 @@ import com.noirplus.tv.data.Sync
 import com.noirplus.tv.data.Updater
 import kotlinx.coroutines.launch
 
+private val LocalSectionTitles = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 private fun Section(title: String, flat: Boolean = false, content: @Composable () -> Unit) {
+    // Tele: nada de desplegables; un rótulo si el apartado tiene varias partes, y las filas a la vista
+    if (LocalDims.current.tv) {
+        Column(Modifier.fillMaxWidth()) {
+            if (LocalSectionTitles.current) Text(title, color = Color(0xFFA0A0A8), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, top = 16.dp, bottom = 8.dp))
+            else Spacer(Modifier.height(6.dp))
+            content()
+        }
+        return
+    }
     // En modo "directo" no hay desplegable: el contenido se ve tal cual (para categorías de una sola sección).
     if (flat) {
         Column(
@@ -97,11 +108,15 @@ private fun Section(title: String, flat: Boolean = false, content: @Composable (
 }
 
 @Composable
-private fun Note(text: String) = Text(text, color = Col.Sub, fontSize = 12.sp, lineHeight = 16.sp)
+private fun Note(text: String) {
+    if (LocalDims.current.tv) Text(text, color = Color(0xFFA0A0A8), fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.widthIn(max = 820.dp).padding(horizontal = 14.dp, vertical = 8.dp))
+    else Text(text, color = Col.Sub, fontSize = 12.sp, lineHeight = 16.sp)
+}
 
 /** Fila que abre algo o ejecuta una acción, con valor a la derecha y flecha. */
 @Composable
-private fun LinkRow(label: String, value: String? = null, key: String, danger: Boolean = false, onClick: () -> Unit) {
+private fun LinkRow(label: String, value: String? = null, key: String, danger: Boolean = false, note: String? = null, onClick: () -> Unit) {
+    if (LocalDims.current.tv) { TvDivider(); TvRow(label, value, note, key, danger, chevron = true, onClick = onClick); return }
     Focusable(Modifier.fillMaxWidth(), key = key, shape = RoundedCornerShape(10.dp), focusScale = 1f, onClick = onClick) { focused ->
         Row(
             Modifier.fillMaxWidth().background(if (focused) Color.White else Color.Transparent).padding(horizontal = 8.dp, vertical = 9.dp),
@@ -138,83 +153,42 @@ fun SettingsContent() {
     var myContentDialog by remember { mutableStateOf(false) }
     var notesList by remember { mutableStateOf<List<com.noirplus.tv.data.Updater.Notes>?>(null) }
     LaunchedEffect(Unit) { Sync.request(0) }
-    var updStatus by remember { mutableStateOf<String?>(null) }
-    var updRelease by remember { mutableStateOf<Updater.Release?>(null) }
-    var updProgress by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(Unit) { Quick.clearOld() }
+    val updStatus by Quick.updStatus
+    val updRelease by Quick.updRelease
+    val updProgress by Quick.updProgress
 
-    var refreshStatus by remember { mutableStateOf<String?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
-    val lastUpd = remember(Repo.dataVersion.intValue) {
-        val mins = (System.currentTimeMillis() - Repo.loadedAt) / 60_000
-        when {
-            mins < 1 -> "Ahora mismo"
-            mins < 60 -> "Hace $mins min"
-            mins < 60 * 24 -> "Hace ${mins / 60} h"
-            else -> "Hace ${mins / 1440} días"
-        }
-    }
+    val refreshStatus by Quick.refreshStatus
+    val quickSrv by Quick.server
+    val lastUpd = Quick.listText()
+    fun refresh(kinds: List<Kind>?) = Quick.refresh(kinds)
+    fun checkUpdates() = Quick.checkUpdates(ctx)
+    fun installUpdate(rel: Updater.Release) = Quick.installUpdate(ctx, rel)
 
-    fun refresh(kinds: List<Kind>?) {
-        if (refreshing) return
-        refreshing = true
-        scope.launch {
-            val nf = java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "ES"))
-            val done = mutableListOf<String>()
-            val news = mutableListOf<String>()
-            Repo.refresh(kinds) { st ->
-                if (st.count != null && st.new != null) news += "${nf.format(st.new)} ${kindPlural(st.kind)}"
-                refreshStatus = when {
-                    st.error != null -> "Error en ${kindPlural(st.kind)}: ${st.error}"
-                    st.count == null -> (done + "actualizando ${kindPlural(st.kind)}…").joinToString("  ·  ")
-                    else -> {
-                        done += "${kindPlural(st.kind)} ✓"
-                        done.joinToString("  ·  ")
+    val secQuick: @Composable () -> Unit = {
+            Section("Ajustes rápidos", flat = true) {
+                Column {
+                    LinkRow("Actualizar la lista", lastUpd, key = "q-list", note = if (d.tv) "Trae lo último de tu proveedor. Se hace sola cada vez que abres Noir+." else null) { refresh(null) }
+                    refreshStatus?.let { Box(Modifier.padding(start = 8.dp, bottom = 6.dp)) { Note(it) } }
+                    // Busca y, si hay versión nueva, la descarga y abre el instalador de una vez
+                    LinkRow("Actualizar la aplicación", Quick.appText(), key = "q-app", note = if (d.tv) "Busca una versión nueva y, si la hay, la instala." else null) { Quick.updateApp(ctx) }
+                    updStatus?.let { Box(Modifier.padding(start = 8.dp, bottom = 6.dp)) { Note(it) } }
+                    updProgress?.let {
+                        Box(Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f))) {
+                            Box(Modifier.fillMaxWidth(it).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White))
+                        }
                     }
+                    if (prefs.type == "xtream") LinkRow("Comprobar el servidor", quickSrv ?: "", key = "q-srv", note = if (d.tv) "Si va lento o no carga: prueba los demás y se queda con uno que funcione." else null) { Quick.checkServer() }
+                    if (Sync.enabled && !prefs.isKids) LinkRow("Sincronizar con tus aparatos", Sync.status.value ?: "", key = "q-sync") { Sync.request(0) }
+                    if (prefs.profiles().size > 1) LinkRow("Cambiar de perfil", prefs.profile.name, key = "q-prof") { ProfileGate.open.value = true }
+                    if (prefs.pin.isNotEmpty() && prefs.unlocked) LinkRow("Volver a bloquear lo protegido con PIN", "Desbloqueado", key = "q-lock") { prefs.unlocked = false }
                 }
+                ChoiceRow("Siguiente episodio automático", listOf("Sí", "No"), if (prefs.autoNext) 0 else 1, "q-an") { prefs.autoNext = it == 0 }
+                if (d.tv) ChoiceRow("Igualar la pantalla a la película", listOf("Sí", "No"), if (prefs.matchFps) 0 else 1, "q-mfps") { prefs.matchFps = it == 0 }
+                if (!d.tv) Note("La lista se actualiza sola cada vez que abres Noir+.")
             }
-            refreshStatus = "Listo: " + done.joinToString("  ·  ") +
-                if (news.isNotEmpty()) "\nNuevo desde la última actualización: " + news.joinToString(", ") else ""
-            refreshing = false
-        }
     }
-
-    fun checkUpdates() {
-        updStatus = "Buscando…"
-        scope.launch {
-            val r = Updater.latest()
-            when {
-                r == null -> updStatus = "No se pudo comprobar. Revisa la conexión."
-                r.versionCode <= Updater.currentCode -> updStatus = "Tienes la última versión."
-                else -> {
-                    updRelease = r
-                    updStatus = "Disponible: ${r.name}"
-                }
-            }
-        }
-    }
-
-    fun installUpdate(rel: Updater.Release) {
-        if (updProgress != null) return
-        updProgress = 0f
-        updStatus = "Descargando…"
-        scope.launch {
-            try {
-                val f = Updater.download(ctx, rel) { p -> updProgress = p }
-                updStatus = "Verificado. Abriendo el instalador…"
-                if (!Updater.install(ctx, f)) updStatus = "Permite «Instalar apps desconocidas» para Noir+ y vuelve a pulsar."
-            } catch (t: Throwable) {
-                updStatus = t.message ?: "Error al descargar"
-            } finally {
-                updProgress = null
-            }
-        }
-    }
-
-    Box(Modifier.fillMaxSize()) {
-        // Dos columnas en la tele: categorías a la izquierda, sus opciones a la derecha.
-        // En el móvil sigue siendo una lista que se desliza.
-        val groups: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
-            "Perfiles" to {
+    val secProfiles: @Composable () -> Unit = {
             Section("Perfiles", flat = !d.compact) {
                 Column {
                     if (prefs.isKids) {
@@ -233,12 +207,12 @@ fun SettingsContent() {
                 }
                 Note("Los perfiles van con la lista de este aparato (como en Netflix): comparten la misma lista, cada uno con su «Continuar viendo», Mi lista y valoraciones. Al abrir la app eliges con cuál entras. El infantil no ve Adultos, ni carpetas con PIN, ni +18. Se sincronizan con tus otros aparatos que tengan la misma lista.")
             }
-            },
-            if (!prefs.isKids) "Cuenta" to {
+    }
+    val secAccount: @Composable () -> Unit = {
             if (!prefs.isKids) Section("Cuenta", flat = !d.compact) {
                 Column {
-                    Text(if (prefs.type == "xtream") "Xtream Codes · ${prefs.user}" else "Lista M3U", color = Col.Text, fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium)
+                    Text(if (prefs.type == "xtream") "Xtream Codes · ${prefs.user}" else "Lista M3U", color = Col.Text, fontSize = if (d.tv) 16.sp else 14.sp,
+                        fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = if (d.tv) 14.dp else 0.dp))
                     // La dirección del servidor solo la ven los aparatos de desarrollador
                     if (prefs.type == "xtream" && com.noirplus.tv.data.DeviceGate.admin.value) Note(prefs.server)
                     Note(info ?: "Comprobando cuenta…")
@@ -248,7 +222,7 @@ fun SettingsContent() {
                     val servers = remember(prefs.server, prefs.servers) { Repo.knownServers() }
                     var srvMsg by remember { mutableStateOf<String?>(null) }
                     if (servers.size > 1) Column {
-                        Text("Servidor", color = Col.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        if (!d.tv) Text("Servidor", color = Col.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         servers.forEachIndexed { i, s ->
                             val host = runCatching { android.net.Uri.parse(s).host }.getOrNull() ?: s
                             val inUse = i == 0
@@ -281,8 +255,8 @@ fun SettingsContent() {
                     }
                 }
             }
-            } else null,
-            "Reproducción" to {
+    }
+    val secPlayer: @Composable () -> Unit = {
             Section("Reproductor") {
                 Note("Cada opción va en un sitio: como botón en pantalla o dentro de la ruedita, nunca en los dos. Dentro de la ruedita cada opción se despliega al pulsarla.")
                 QuickToggle("Audio (idioma)", "audio")
@@ -291,13 +265,15 @@ fun SettingsContent() {
                 if (!d.tv) QuickToggle("Velocidad", "speed")  // en móvil: botón o ruedita (en la tele siempre va en la ruedita)
                 QuickToggle("Formato de imagen", "format")
                 if (d.tv) ChoiceRow("Igualar la pantalla a la película", listOf("Sí", "No"), if (prefs.matchFps) 0 else 1, "mfps",
-                    note = "Películas y series sin tironcitos en los movimientos de cámara. Al empezar y al salir, la pantalla puede quedarse en negro un segundo. Si te molesta, pon «No».") { prefs.matchFps = it == 0 }
+                    note = "Películas y series sin tironcitos en los movimientos de cámara. Al empezar y al salir, la pantalla puede quedarse en negro un segundo. Si te molesta, quítalo.") { prefs.matchFps = it == 0 }
                 if (d.tv) ChoiceRow("Cambiar velocidad en la tele", listOf("Sí", "No"), if (prefs.speedOnTv) 0 else 1, "sptv",
                     note = "Permite acelerar/ralentizar en la tele (en la ruedita). Mientras esté activado, el audio Dolby se oye en estéreo. Sal y vuelve a entrar en la peli tras cambiarlo.") { prefs.speedOnTv = it == 0 }
             }
+    }
+    val secSubs: @Composable () -> Unit = {
             Section("Subtítulos") {
                 SubtitlePreview(prefs.subPos, prefs.subOffset, prefs.subSizeSp, prefs.subBg == 1, prefs.subFont,
-                    Modifier.fillMaxWidth().aspectRatio(16f / 6.5f))
+                    (if (d.tv) Modifier.padding(start = 14.dp, bottom = 12.dp).width(420.dp) else Modifier.fillMaxWidth()).aspectRatio(16f / 6.5f))
                 ChoiceRow("Posición", SubPositions, prefs.subPos, "sp") { prefs.subPos = it }
                 StepperRow("Altura", "${if (prefs.subOffset > 0) "+" else ""}${prefs.subOffset}", { prefs.subOffset -= 4 }, { prefs.subOffset += 4 }, "so",
                     note = "Ajuste fino dentro de la posición elegida.")
@@ -308,6 +284,8 @@ fun SettingsContent() {
                 SettingRow("Tipografía") { FontPicker(prefs.subFont, "sf") { prefs.subFont = it } }
                 ChoiceRow("Fondo", listOf("Sombra", "Caja semitransparente"), prefs.subBg, "sb") { prefs.subBg = it }
             }
+    }
+    val secEpisodes: @Composable () -> Unit = {
             Section("Episodios y canales") {
                 ChoiceRow("Pestaña «Programación»", listOf("Sí", "No"), if (prefs.guideEnabled) 0 else 1, "gde",
                     note = "La guía de TV. Desactivada de serie; actívala si la quieres ver.") { prefs.guideEnabled = it == 0 }
@@ -326,8 +304,8 @@ fun SettingsContent() {
                     note = "Lo que tienes a medias sale también en la pantalla de inicio de Android TV, si tu tele lo admite.") { prefs.watchNext = it == 0 }
                 LinkRow("Borrar «Continuar viendo»", key = "set-clearh") { prefs.clearHistory() }
             }
-            },
-            "Imagen" to {
+    }
+    val secLook: @Composable () -> Unit = {
             Section("Aspecto", flat = !d.compact) {
                 if (d.tv) ChoiceRow("Animaciones", listOf("Completas", "Suaves", "Ninguna"), 2 - prefs.animLevel, "anim",
                     note = "Si notas tirones, pon «Suaves» o «Ninguna».") { prefs.animLevel = 2 - it }
@@ -342,8 +320,8 @@ fun SettingsContent() {
                 ChoiceRow("Columnas en las carpetas", listOf("2", "3", "4"), prefs.gridCols - 2, "gc",
                     note = "En el móvil, al abrir «Ver todo» o «Todas». También se cambia dentro de la propia lista.") { prefs.gridCols = it + 2 }
             }
-            },
-            "Listas" to {
+    }
+    val secLists: @Composable () -> Unit = {
             Section("Actualizar listas") {
                 Note("Tu proveedor añade contenido a diario. Actualiza para traer lo último sin cerrar la app.")
                 Column {
@@ -354,6 +332,8 @@ fun SettingsContent() {
                 }
                 refreshStatus?.let { Note(it) }
             }
+    }
+    val secRecent: @Composable () -> Unit = {
             Section("Recién subido") {
                 Note("Lo último que ha añadido tu proveedor en los últimos 3 meses, de lo más nuevo a lo más antiguo (aunque sean títulos antiguos).")
                 Column {
@@ -365,6 +345,8 @@ fun SettingsContent() {
                     }
                 }
             }
+    }
+    val secMyContent: @Composable () -> Unit = {
             Section("Mi contenido") {
                 Note("Tus propios vídeos, aparte de la lista del proveedor. Aparecen en Inicio en sus propias filas. Pega el enlace de tu índice (por ejemplo, tu bucket de Cloudflare R2) y actívalo en este aparato.")
                 run {
@@ -373,13 +355,15 @@ fun SettingsContent() {
                         key = "mc-url") { myContentDialog = true }
                 }
                 ChoiceRow("Mostrar en este aparato", listOf("Sí", "No"), if (prefs.myContentOn) 0 else 1, "mc-on",
-                    note = "De serie viene en «No».") { prefs.myContentOn = it == 0 }
+                    note = "De serie viene desactivado.") { prefs.myContentOn = it == 0 }
             }
+    }
+    val secPlatforms: @Composable () -> Unit = {
             Section("Plataformas", flat = !d.compact) {
                 Note("Cada película y serie muestra en qué plataforma está en España. Datos de TMDB (themoviedb.org) y JustWatch. Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.")
             }
-            },
-            "Avanzado" to {
+    }
+    val secSync: @Composable () -> Unit = {
             if (!prefs.isKids) Section("Sincronización") {
                 val sv = Sync.version.intValue
                 Note("Recuerda lo que has visto, Mi lista, tus valoraciones y algunos ajustes entre la tele, el móvil y Windows con la misma cuenta.")
@@ -420,6 +404,8 @@ fun SettingsContent() {
                     if (sv < 0) Spacer(Modifier)
                 }
             }
+    }
+    val secParental: @Composable () -> Unit = {
             if (!prefs.isKids) Section("Contenido y control parental") {
                 Column {
                     LinkRow("Ocultar y proteger carpetas", key = "set-folders") { nav.push(Screen.Folders) }
@@ -433,6 +419,8 @@ fun SettingsContent() {
                     }
                 }
             }
+    }
+    val secErrors: @Composable () -> Unit = {
             Section("Registro de errores") {
                 val ev = com.noirplus.tv.data.ErrorLog.version.intValue
                 val n = remember(ev) { com.noirplus.tv.data.ErrorLog.count() }
@@ -458,6 +446,8 @@ fun SettingsContent() {
                     LinkRow("Borrar registro", key = "err-clear", danger = true) { com.noirplus.tv.data.ErrorLog.clear() }
                 }
             }
+    }
+    val secUpdates: @Composable () -> Unit = {
             Section("Actualizaciones") {
                 val rel = updRelease
                 Column {
@@ -476,14 +466,71 @@ fun SettingsContent() {
                 }
                 Note("Cada versión se comprueba con su huella SHA-256 antes de instalarse.")
             }
+    }
+    val secDev: @Composable () -> Unit = {
             if (com.noirplus.tv.data.DeviceGate.admin.value) Section("Desarrollador · Aparatos") {
                 Note("Quién usa Noir+ y desde dónde (ubicación aproximada). Elige uno para permitirlo o bloquearlo.")
                 DevicesAdmin()
             }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Dos columnas en la tele: categorías a la izquierda, sus opciones a la derecha.
+        // En el móvil sigue siendo una lista que se desliza.
+        val groups: List<Pair<String, @Composable () -> Unit>> = listOfNotNull(
+            "Ajustes rápidos" to {
+            secQuick()
+            },
+            "Perfiles" to {
+            secProfiles()
+            },
+            if (!prefs.isKids) "Cuenta" to {
+            secAccount()
+            } else null,
+            "Reproducción" to {
+            secPlayer()
+            secSubs()
+            secEpisodes()
+            },
+            "Imagen" to {
+            secLook()
+            },
+            "Listas" to {
+            secLists()
+            secRecent()
+            secMyContent()
+            secPlatforms()
+            },
+            "Avanzado" to {
+            secSync()
+            secParental()
+            secErrors()
+            secUpdates()
+            secDev()
             },
         )
 
-        if (d.compact) {
+        // Cada apartado con sus partes; si solo tiene una, sin rótulo (ya lo dice el icono)
+        fun page(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, vararg parts: @Composable () -> Unit) = SettingsPage(name, icon,
+            if (parts.size == 1) parts.toList()
+            else parts.map { part ->
+                val titled: @Composable () -> Unit = { androidx.compose.runtime.CompositionLocalProvider(LocalSectionTitles provides true) { part() } }
+                titled
+            })
+        if (d.tv) {
+            val kids = prefs.isKids
+            TvSettingsPages(listOfNotNull(
+                page("Rápidos", SetIcons.Bolt, secQuick),
+                page("Perfiles", SetIcons.User, secProfiles),
+                if (kids) null else page("Cuenta", SetIcons.Key, secAccount),
+                page("Reproducción", SetIcons.Play, secPlayer, secEpisodes),
+                page("Subtítulos", SetIcons.Subs, secSubs),
+                page("Imagen", SetIcons.Image, secLook),
+                page("Contenido", SetIcons.Folder, secParental, secMyContent, secRecent, secLists, secPlatforms),
+                if (kids && !com.noirplus.tv.data.DeviceGate.admin.value) null else page("Aparatos", SetIcons.Devices, secSync, secDev),
+                page("Acerca de", SetIcons.Info, secUpdates, secErrors),
+            ))
+        } else if (d.compact) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(start = d.edge, end = d.edge, top = 12.dp, bottom = d.bottomPad),

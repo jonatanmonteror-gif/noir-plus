@@ -119,7 +119,7 @@ private fun Shell() {
             kotlinx.coroutines.delay(180_000)
         }
     }
-    // Listas: al abrir se actualizan si tienen más de 30 minutos, y luego cada 30 minutos (se mira cada 5 min)
+    // Listas: se actualizan siempre al abrir, y luego cada 30 minutos (se mira cada 5 min)
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(8_000)
         while (true) {
