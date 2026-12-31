@@ -76,7 +76,7 @@ def opciones():
     shot("opciones-ajustar"); check("agranda la letra", any("24" == x for x in texts(tree())), str([x for x in texts(tree()) if x][:30]))
     key(BACK, 1.2); f = foc(); check("Atras vuelve a Subtitulos", tiene("Subtítulos"), str(f))
     key(R, .7); key(R, .7); check("Imagen", tiene("Imagen"), str(foc())); key(U, .6); key(R, .5); key(OK, 1); shot("opciones-imagen"); check("rellenar", tiene("Rellenar"), str(foc())); key(L, .5); key(OK, .6); key(D, .6)
-    key(L, .7); check("Velocidad", tiene("Velocidad"), str(foc())); key(U, .6); check("arriba va a la que hay puesta", tiene("1×"), str(foc())); key(R, .5); key(R, .5); key(OK, 1); shot("opciones-velocidad"); check("velocidad 1,5", tiene("1,5×"), str(foc()))
+    key(L, .7); check("Velocidad", tiene("Velocidad"), str(foc())); key(U, .6); check("arriba va a la que hay puesta", tiene("1×"), str(foc())); tx = [x for x in texts(tree()) if x and x.endswith("×") and len(x) < 6]; check("solo las cuatro velocidades", set(tx) == {"0,75×", "1×", "1,25×", "1,5×"}, str(tx)); key(R, .5); key(R, .5); key(OK, 1); shot("opciones-velocidad"); check("velocidad 1,5", tiene("1,5×"), str(foc()))
 def listas():
     # Géneros, y sin «Continuar viendo» en Películas
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)

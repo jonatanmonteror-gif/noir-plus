@@ -1479,15 +1479,15 @@ fun PlayerScreen(req: PlayRequest) {
                         add(OptChoice("Ajustar…") { expanded["sub"] = true; panelSub = true })
                     }, if (subs.isEmpty()) noTracks(exo, MC.TRACK_TYPE_TEXT) else null))
                 fun x(v: Float) = String.format(java.util.Locale("es", "ES"), "%.2f", v).trimEnd('0').trimEnd(',') + "×"
-                // Las que se ven más seguidas en esta tele con este vídeo (24 fotogramas a 1,25× son 30 justos)
+                // Las cuatro que usa Jonatan. Si con este vídeo hay otra entre 1,20× y 1,30× que va más seguida, también
+                // (los de 25 fotogramas, a 1,20×, son 30 justos; los de 24 lo son a 1,25×)
                 val smooth = remember(fps) { FrameRate.smooth(FrameRate.modes(activity).map { it.hz }, fps) }
-                add(OptItem("speed", "Velocidad", com.noirplus.tv.R.drawable.ic_speed, x(speed), buildList {
-                    // Las habituales de un toque y, en las puntas, de 0,05 en 0,05 (entre 0,50× y 2,00×)
-                    add(OptChoice("−0,05") { speed = ((speed * 20f).roundToInt() - 1).coerceAtLeast(10) / 20f })
-                    (listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f) + smooth).distinct().sorted().forEach { v -> add(OptChoice(x(v), abs(speed - v) < 0.01f) { speed = v }) }
-                    add(OptChoice("+0,05") { speed = ((speed * 20f).roundToInt() + 1).coerceAtMost(40) / 20f })
-                }, if (!prefs.speedOnTv) "Con sonido Dolby, activa antes «Cambiar velocidad en la tele» en Ajustes › Reproducción."
-                    else if (smooth.isNotEmpty() && !cur.isLive) "La imagen va más seguida a " + smooth.joinToString(" o ") { x(it) } else null))
+                val speeds = (listOf(0.75f, 1f, 1.25f, 1.5f) + smooth.filter { it in 1.19f..1.31f }).distinct().sorted()
+                val best = speeds.filter { it in smooth }
+                add(OptItem("speed", "Velocidad", com.noirplus.tv.R.drawable.ic_speed, x(speed),
+                    speeds.map { v -> OptChoice(x(v), abs(speed - v) < 0.01f) { speed = v } },
+                    if (!prefs.speedOnTv) "Con sonido Dolby, activa antes «Cambiar velocidad en la tele» en Ajustes › Reproducción."
+                    else if (best.isNotEmpty() && !cur.isLive) "La imagen va más seguida a " + best.joinToString(" o ") { x(it) } else null))
                 add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, ResizeModes[resize].second,
                     ResizeModes.mapIndexed { i, m -> OptChoice(m.second, resize == i) { resize = i } }))
                 // Directo con varias calidades del mismo canal
