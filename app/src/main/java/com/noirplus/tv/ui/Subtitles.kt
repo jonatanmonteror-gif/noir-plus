@@ -4,6 +4,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import android.content.Context
@@ -175,14 +176,16 @@ fun SettingRow(label: String, note: String? = null, control: @Composable () -> U
         // La fila entera cuenta para el mando y pasa el foco a su control: así arriba / abajo no se salta ninguna
         val inner = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
         var onRow by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        // Con el foco dentro, la fila deja de contar: si no, Atrás se quedaba en ella (Compose sube al padre enfocable)
+        var inside by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
         androidx.compose.runtime.LaunchedEffect(onRow) { if (onRow) runCatching { inner.requestFocus() } }
-        Row(Modifier.fillMaxWidth().onFocusChanged { onRow = it.isFocused }.focusable()
+        Row(Modifier.fillMaxWidth().onFocusChanged { onRow = it.isFocused }.focusProperties { canFocus = !inside }.focusable()
             .heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 18.dp)) {
                 Text(label, color = Col.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 note?.let { Text(it, color = Color(0xFFA0A0A8), fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp)) }
             }
-            Box(Modifier.widthIn(max = 440.dp).focusRequester(inner).focusGroup()) { control() }
+            Box(Modifier.widthIn(max = 440.dp).focusRequester(inner).onFocusChanged { inside = it.hasFocus }.focusGroup()) { control() }
         }
         return
     }
