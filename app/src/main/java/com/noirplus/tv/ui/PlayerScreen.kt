@@ -1160,7 +1160,7 @@ fun PlayerScreen(req: PlayRequest) {
                 cues,
                 pos = prefs.subPos,
                 // Suben para que no los tapen los controles ni las opciones
-                offsetDp = prefs.subOffset + if (prefs.subPos != 0) 0 else if (panelOpen && dims.tv) 205 else if (controlsVisible) 60 else 0,
+                offsetDp = prefs.subOffset + if (prefs.subPos != 0) 0 else if (panelOpen && dims.tv) 238 else if (controlsVisible) 60 else 0,
                 sizeSp = prefs.subSizeSp,
                 box = prefs.subBg == 1,
                 font = prefs.subFont,
