@@ -38,9 +38,12 @@ object Updater {
     /** Historial de novedades de Windows (descarga directa de la versión fija "windows"). */
     suspend fun changelog(): List<Notes> = runCatching {
         withContext(Dispatchers.IO) {
-            val req = Request.Builder().url("https://jonatanmontero.es/noir/dl.php?f=windows/changelog-windows.json")
-                .header("User-Agent", "NoirPlus-Desktop").build()
-            val txt = Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null } ?: "[]"
+            val txt = bases.firstNotNullOfOrNull { b ->
+                runCatching {
+                    val req = Request.Builder().url(b + "changelog-windows.json").header("User-Agent", "NoirPlus-Desktop").build()
+                    Http.client.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+                }.getOrNull()
+            } ?: "[]"
             val arr = JSONArray(txt)
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -50,22 +53,21 @@ object Updater {
         }
     }.getOrDefault(emptyList())
 
-    /** Primero la versión fija "windows" (descarga directa, sin límite de consultas); si no existe, la API. */
+    // La versión fija "windows" se mira en GitHub y en tu web, y vale la más nueva: si una se queda atrasada, no tapa a la otra
+    private val bases = listOf("https://github.com/$REPO/releases/download/windows/", "https://jonatanmontero.es/noir/dl.php?f=windows/")
+
+    /** null = ya tienes la última. Si no responde ninguna de las dos, se pregunta a la API. */
     suspend fun check(): Release? {
-        val fixed = runCatching { checkFixed() }
-        return if (fixed.isSuccess) fixed.getOrNull() else checkApi()
+        val found = withContext(Dispatchers.IO) { bases.mapNotNull { b -> fixedVersion(b)?.let { b to it } } }
+        if (found.isEmpty()) return checkApi()
+        val (base, v) = found.maxByOrNull { num(it.second) }!!
+        return if (num(v) <= num(BuildInfo.VERSION)) null else Release(v, base + "NoirPlus-Setup.exe", base + "NoirPlus-Setup.exe.sha256")
     }
 
-    /** null = ya tienes la última. Lanza error si la versión fija no está disponible. */
-    private suspend fun checkFixed(): Release? = withContext(Dispatchers.IO) {
-        // Desde tu web (así el código en GitHub puede ser privado)
-        val base = "https://jonatanmontero.es/noir/dl.php?f=windows"
-        val req = Request.Builder().url("$base/windows-version.txt").header("User-Agent", "NoirPlus-Desktop").build()
-        val v = Http.client.newCall(req).execute().use { r -> if (!r.isSuccessful) null else r.body?.string()?.trim() }
-            ?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) } ?: throw IllegalStateException("sin versión fija")
-        if (num(v) <= num(BuildInfo.VERSION)) null
-        else Release(v, "$base/NoirPlus-Setup.exe", "$base/NoirPlus-Setup.exe.sha256")
-    }
+    private fun fixedVersion(base: String): String? = runCatching {
+        val req = Request.Builder().url(base + "windows-version.txt").header("User-Agent", "NoirPlus-Desktop").build()
+        Http.client.newCall(req).execute().use { r -> if (!r.isSuccessful) null else r.body?.string()?.trim() }?.takeIf { it.matches(Regex("""\d+\.\d+\.\d+""")) }
+    }.getOrNull()
 
     private suspend fun checkApi(): Release? = withContext(Dispatchers.IO) {
         // GitHub mezcla las versiones de Android y Windows: se leen varias páginas

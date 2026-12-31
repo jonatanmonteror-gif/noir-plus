@@ -99,6 +99,7 @@ jobs:
           cp -r tools/prueba-tele /tmp/prueba
           [ -n "${{ matrix.ref }}" ] && { rm -rf app; git checkout -q ${{ matrix.ref }} -- app; }
           grep -rl "https://jonatanmontero.es" app/src/main/java | xargs sed -i 's#https://jonatanmontero.es#http://10.0.2.2:8080#g'
+          sed -i 's#https://github.com/$REPO#http://10.0.2.2:8080/gh#g; s#https://api.github.com/repos/$REPO#http://10.0.2.2:8080/gh/api#g' app/src/main/java/com/noirplus/tv/data/Updater.kt
           grep -rlE "api.themoviedb.org|image.tmdb.org" app/src/main/java | xargs sed -i 's#https://api.themoviedb.org/3#http://10.0.2.2:8080/tmdb#g; s#https://image.tmdb.org/t/p#http://10.0.2.2:8080/img#g'
           gradle :app:assembleDebug --no-daemon -q 2>&1 | grep -v "^w:" | tail -20
           ls -la app/build/outputs/apk/debug

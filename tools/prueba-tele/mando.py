@@ -180,6 +180,11 @@ if CORTA:
         key(D, .5)
     key(OK, 2.5); f = foc(); shot("directo-a-subtitulos"); check("entra en Subtitulos", has(f, "Subtítulos") and "Tipografía" in todo(), str(f))
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres en ajustes", PKG not in crash and alive(), crash[:1500])
+    # La web va atrasada y GitHub tiene una versión nueva: se tiene que enterar
+    import urllib.request
+    urllib.request.urlopen("http://localhost:8080/gh/publicar", timeout=5).read()
+    goto("Ajustes"); key(R, .6); key(OK, 5); f = foc(); tx = todo(); shot("version-nueva"); check("encuentra la version nueva aunque la web vaya atrasada", tiene("Actualizar app") and ("Hay una nueva" in tx or "Descargando" in tx or "2.0.9894" in tx or "404" in tx), f"{f} {tx[-400:]}"); key(BACK, 1.5)
+    check("sin saludo", "Buen" not in todo())
     # Al volver a abrir se actualiza sola (se retrasa la hora guardada quitando la espera de 3 minutos)
     time.sleep(170); sh(f"am force-stop {PKG}"); time.sleep(2); start(); seen = ""
     for i in range(40):

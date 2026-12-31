@@ -8,6 +8,8 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.noirplus.tv.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -39,8 +41,8 @@ object Updater {
 
     /** Historial de novedades de Android (se publica con cada versión; descarga directa, sin límite de consultas). */
     suspend fun changelog(): List<Notes> = runCatching {
-        val txt = runCatching { Http.get(DL + "changelog.json") }.getOrNull()
-            ?: Http.get("https://github.com/$REPO/releases/latest/download/changelog.json")
+        val txt = runCatching { Http.get("https://github.com/$REPO/releases/latest/download/changelog.json") }.getOrNull()
+            ?: Http.get(DL + "changelog.json")
         val arr = org.json.JSONArray(txt)
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -50,10 +52,15 @@ object Updater {
     }.getOrDefault(emptyList())
 
     /**
-     * Última versión publicada. Primero por la web de GitHub (sin límite de consultas: se lee a dónde
-     * redirige «releases/latest»); si falla, por la API (máx. 60 consultas por hora y casa).
+     * Última versión publicada. Se pregunta a tu web y a la de GitHub (sin límite de consultas: se lee a dónde
+     * redirige «releases/latest») y vale la más nueva: así, si una se queda atrasada, no tapa a la otra.
+     * Si fallan las dos, por la API (máx. 60 consultas por hora y casa).
      */
-    suspend fun latest(): Release? = latestByServer() ?: latestByRedirect() ?: latestByApi()
+    suspend fun latest(): Release? = coroutineScope {
+        val web = async { latestByServer() }
+        val gh = async { latestByRedirect() }
+        listOfNotNull(gh.await(), web.await()).maxByOrNull { it.versionCode } ?: latestByApi()
+    }
 
     /** Primero tu web: dice qué versión hay y sirve el APK. */
     private suspend fun latestByServer(): Release? = runCatching {

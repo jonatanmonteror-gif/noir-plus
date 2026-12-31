@@ -40,6 +40,7 @@ PNG = open(os.path.join(W, "p.png"), "rb").read()
 J = lambda x: json.dumps(x).encode()
 MOV, SER = J(movies), J(series)
 SYNC = {"updated": NOW, "blocked": False}
+NUEVA = []
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, f, *a): print(time.strftime("%H:%M:%S"), f % a, flush=True)
@@ -69,6 +70,11 @@ class H(BaseHTTPRequestHandler):
                 if not o or v["t"] >= o["t"]: SYNC[s][k] = v
         self.out(J(SYNC))
     do_PUT = do_POST
+    def do_HEAD(self):
+        p = urlparse(self.path).path
+        if p == "/gh/releases/latest" and NUEVA: self.send_response(302); self.send_header("Location", "/gh/releases/tag/v2.0.9999")
+        else: self.send_response(200 if p.startswith("/gh/releases/tag/") else 404)
+        self.send_header("Content-Length", "0"); self.end_headers()
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/p.png": return self.out(PNG, "image/png")
@@ -97,6 +103,9 @@ class H(BaseHTTPRequestHandler):
             f = os.path.join(W, os.path.basename(u.path))
             if os.path.exists(f): return self.out(open(f, "rb").read(), "image/png" if f.endswith("png") else "image/jpeg")
             return self.out(PNG, "image/png")
+        # GitHub: sin versión nueva hasta que la prueba la «publica» (la web, mientras, sigue diciendo que no hay)
+        if u.path == "/gh/publicar": NUEVA.append(1); return self.out(b"ok", "text/plain")
+        if u.path.startswith("/gh/"): return self.out(b"no", "text/plain", 404)
         if "dl.php" in u.path:
             n = q.get("f", "").split("/")[-1]
             if n in FILES: return self.out(FILES[n], "application/gzip")

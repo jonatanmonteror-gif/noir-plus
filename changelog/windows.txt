@@ -1,4 +1,7 @@
 Novedades de la próxima versión de Windows. Una línea por punto, empezando por «- ».
+- Arreglado: a veces decía que tenías la última versión cuando ya había otra más nueva.
+- Arreglado: la guía de canales, los próximos estrenos y las plataformas se habían quedado sin actualizar desde el 26 de diciembre.
+- Se quita el saludo («Buenos días…») de Inicio.
 - Películas y Series se abren directamente en Plataformas, con lo último estrenado primero. Se quita «Estrenos», que ya sobraba.
 - Nuevo en Ajustes › Pantalla: orden de películas y series por estreno, mejor valoradas o lo último que ha subido el proveedor.
 - La lista se actualiza sola cada vez que abres Noir+.
