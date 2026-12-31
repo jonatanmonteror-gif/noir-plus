@@ -85,12 +85,30 @@ private fun Header(item: Item, d: Details?, extra: String?) {
             modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))
                 .padding(horizontal = 12.dp, vertical = 6.dp))
     }
-    d?.cast?.takeIf { it.isNotBlank() }?.let {
-        Text("Reparto: $it", color = Col.Sub, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 10.dp).widthIn(max = 720.dp))
+    // Cada nombre lleva a lo que tienes suyo en tu lista
+    fun names(t: String?) = t.orEmpty().split(',', ';').map { it.trim() }.filter { it.length > 2 }.distinct()
+    val people by produceState(names(d?.director).take(2) to names(d?.cast).take(12), item.key, d) {
+        var (dir, cast) = names(d?.director).take(2) to names(d?.cast).take(12)
+        if (d != null && cast.isEmpty()) (d.tmdbId?.takeIf { it.isNotBlank() && it != "0" } ?: item.tmdb?.takeIf { it.isNotBlank() && it != "0" })?.let { id ->
+            Imdb.upExtra(if (item.kind == Kind.SERIES) "tv" else "movie", id)?.let { x -> cast = x.cast; if (dir.isEmpty()) dir = names(x.director) }
+        }
+        value = dir to cast
     }
-    d?.director?.takeIf { it.isNotBlank() }?.let {
-        Text("Dirección: $it", color = Col.Sub, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+    PeopleLine("Reparto", people.second)
+    PeopleLine("Dirección", people.first)
+}
+
+@Composable
+private fun PeopleLine(label: String, names: List<String>) {
+    if (names.isEmpty()) return
+    val nav = LocalNav.current
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(Modifier.padding(top = 10.dp).widthIn(max = 720.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = Col.Sub, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, end = 4.dp))
+        names.forEach { n ->
+            Text(n, color = Col.Text.copy(alpha = 0.9f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))
+                .clickable { nav.push(Screen.Person(null, n)) }.pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 11.dp, vertical = 5.dp))
+        }
     }
 }
 

@@ -440,6 +440,11 @@ object Library {
     /** Lo más visto ahora en plataformas en España. */
     const val TREND = "__trend"
 
+    /** Lo que ha hecho una persona ("__person:<id de TMDB>") y hay en tu lista. */
+    const val PERSON = "__person:"
+    /** Parecido a algo que has terminado ("__because:<clave>"). */
+    const val BECAUSE = "__because:"
+
     fun isVirtual(id: String) = id.startsWith("__")
     fun isPlatform(id: String) = id.startsWith(PLAT) || id == NO_PLAT
 
@@ -481,7 +486,7 @@ object Library {
     private fun stamp(catId: String) = baseStamp() + when {
         // Solo cambia si cambia lo que ves o tu lista (no con cada ajuste que se guarda)
         catId == RECO -> "|r" + listOf(Store.watched(), Store.favorites().map { it.key }, Store.history().map { it.parent ?: it.key }.sorted()).hashCode() + "|" + Tmdb.version.intValue
-        catId.startsWith(PLAT) || catId.startsWith(NEW) || catId == TREND -> ""
+        catId.startsWith(PLAT) || catId.startsWith(NEW) || catId == TREND || catId.startsWith(PERSON) || catId.startsWith(BECAUSE) -> ""
         else -> "|" + Tmdb.version.intValue
     } + if (sortable(catId)) "|o" + Store.rowSort else ""
 
@@ -512,7 +517,10 @@ object Library {
         fun saved() = hits[key]?.takeIf { it.stamp == stamp(catId) && (it.list.isNotEmpty() || System.currentTimeMillis() - it.at < 60_000L) }?.list
         saved()?.let { return it }
         // Los catálogos se esperan fuera del turno, para no parar a las demás filas
-        if (catId == TREND) Tmdb.catalog(kind, Tmdb.TRENDING) else if (!catId.startsWith(NEW)) Tmdb.allCatalogs(kind)
+        if (catId == TREND) Tmdb.catalog(kind, Tmdb.TRENDING) 
+        else if (catId.startsWith(PERSON)) People.credits(catId.removePrefix(PERSON))
+        else if (catId.startsWith(BECAUSE)) { val k = catId.removePrefix(BECAUSE); Repo.source?.all(kind)?.firstOrNull { it.key == k }?.let { People.similar(it) } }
+        else if (!catId.startsWith(NEW)) Tmdb.allCatalogs(kind)
         return gate.withPermit {
             saved() ?: run {
                 val base = baseStamp()
@@ -566,6 +574,14 @@ object Library {
                     .distinctBy { Tmdb.prep(it.first).key }
                     .sortedWith(compareByDescending<Pair<Item, Int>> { it.second }.thenByDescending { it.first.added })
                     .map { it.first }.take(40).toList()
+            }
+            catId.startsWith(PERSON) -> People.inMyList(kind, People.credits(catId.removePrefix(PERSON)))
+            catId.startsWith(BECAUSE) -> {
+                val k = catId.removePrefix(BECAUSE)
+                val seed = src.all(kind).firstOrNull { it.key == k } ?: return@withContext emptyList()
+                // Sin lo que ya has visto o tienes a medias
+                val seen = (Store.watched() + Store.history().map { h -> h.parent ?: h.key } + k).toSet()
+                People.inMyList(kind, People.similar(seed), seen).take(40)
             }
             catId == TREND -> {
                 val c = Tmdb.catalog(kind, Tmdb.TRENDING) ?: return@withContext emptyList()

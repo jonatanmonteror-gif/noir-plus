@@ -188,6 +188,11 @@ fun HomeScreen() {
                 if (rec.isNotEmpty()) { SectionTitle("Series recomendadas para ti") { nav.tab(Screen.Series) }; ScrollRow(rec, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } } }
             }
         }
+        item(key = "because") {
+            val last = remember(changes) { Store.watched().firstOrNull() }
+            val seed by produceState<Item?>(null, last, dv, Store.profileId) { value = runCatching { People.because() }.getOrNull() }
+            seed?.let { b -> CategoryRow(b.kind, Category(Library.BECAUSE + b.key, "Porque viste ${Tmdb.clean(b.name).first}")) }
+        }
         // Las mismas filas que en la tele. «Mi lista» está en «Mi Noir+». Las vacías no se muestran.
         items(HOME_ROWS, key = { (k, c) -> "hr:$k:${c.id}" }) { (k, c) -> CategoryRow(k, c) }
     }
@@ -575,6 +580,12 @@ fun SearchScreen() {
     }
     val changes = Store.changes.intValue
     val recents = remember(changes) { Store.recentSearches }
+    // Actores y directores con ese nombre
+    val people by produceState(emptyList<People.Person>(), query) {
+        if (query.trim().length < 3) { value = emptyList(); return@produceState }
+        delay(400)
+        value = runCatching { People.search(query) }.getOrDefault(emptyList())
+    }
     fun setQuery(v: String) { query = v; ScreenMemo.query = v }
     fun setTab(k: Kind?) { tab = k; ScreenMemo.tab = k }
     fun open(it: Item, group: List<Item>) {
@@ -588,6 +599,13 @@ fun SearchScreen() {
         SearchBox(query, "Películas, series o canales", Modifier.padding(horizontal = 40.dp).width(520.dp), autoFocus = true) { setQuery(it) }
         val r = found
         val short = query.trim().length < 2
+        if (people.isNotEmpty() && !short) {
+            Text("Actores y directores", color = Col.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 40.dp, top = 18.dp))
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(Modifier.padding(start = 40.dp, top = 10.dp, end = 40.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                people.forEach { p -> PickChip("${p.name}  ·  ${p.job}", false) { nav.push(Screen.Person(p.id, p.name)) } }
+            }
+        }
         when {
             index == null -> Loading()
             short && recents.isEmpty() -> Message("Escribe al menos 2 letras")
@@ -603,6 +621,7 @@ fun SearchScreen() {
                 }
             }
             r == null -> Loading()
+            r.second.values.all { it.isEmpty() } && people.isNotEmpty() -> Unit
             r.second.values.all { it.isEmpty() } -> Message("Sin resultados para «${query.trim()}»")
             else -> {
                 val groups = r.second
@@ -630,6 +649,40 @@ fun SearchScreen() {
                         contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 20.dp, bottom = 40.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(22.dp),
                     ) { itemsIndexed(g, key = { _, it -> it.key }) { _, it -> PosterCard(it, width = 170.dp) { open(it, g) } } }
+                }
+            }
+        }
+    }
+}
+
+/** Lo que tienes en tu lista de un actor, una actriz, un director o una directora. */
+@Composable
+fun PersonScreen(id: String?, name: String) {
+    val nav = LocalNav.current
+    val dv = Repo.dataVersion.intValue
+    val found by produceState<List<Pair<Kind, List<Item>>>?>(null, id, name, dv) {
+        val pid = id ?: People.search(name).firstOrNull()?.id
+        value = if (pid == null) emptyList() else listOf(Kind.MOVIE, Kind.SERIES).map { k ->
+            k to try { Library.items(k, Library.PERSON + pid) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { emptyList() }
+        }.filter { it.second.isNotEmpty() }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = 40.dp, top = 24.dp, end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", color = Col.Text, fontSize = 30.sp, modifier = Modifier.clickable { nav.pop() }.pointerHoverIcon(PointerIcon.Hand).padding(end = 14.dp))
+            Text(name, color = Col.Text, fontSize = 30.sp, fontFamily = InterDisplay, fontWeight = FontWeight.Bold)
+        }
+        val f = found
+        when {
+            f == null -> Loading()
+            f.isEmpty() -> Message("No hay nada de $name en tu lista")
+            else -> {
+                val n = f.sumOf { it.second.size }
+                Text(if (n == 1) "1 título en tu lista" else "$n títulos en tu lista", color = Col.Sub, fontSize = 14.sp, modifier = Modifier.padding(start = 40.dp, top = 6.dp))
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp)) {
+                    items(f, key = { it.first.name }) { (k, l) ->
+                        SectionTitle(if (k == Kind.MOVIE) "Películas" else "Series")
+                        ScrollRow(l, { it.key }) { PosterCard(it) { nav.push(Screen.Detail(it)) } }
+                    }
                 }
             }
         }

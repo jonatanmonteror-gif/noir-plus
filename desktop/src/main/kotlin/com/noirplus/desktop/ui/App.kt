@@ -170,6 +170,7 @@ private fun Shell() {
                         is Screen.Detail -> DetailScreen(s.item)
                         is Screen.Category -> CategoryScreen(s.kind, s.cat)
                         is Screen.Player -> {}
+                        is Screen.Person -> PersonScreen(s.id, s.name)
                         is Screen.UpInfo -> UpcomingInfoScreen(s.up)
                     }
                     }
