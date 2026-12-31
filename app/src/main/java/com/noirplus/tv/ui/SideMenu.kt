@@ -241,7 +241,7 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
                 },
         ) {
             Box(Modifier.height(46.dp).padding(start = 12.dp).graphicsLayer { alpha = p; translationX = (1f - p) * -14.dp.toPx() }) {
-                Column { Logo(17); Greeting() }
+                Logo(17)
             }
             entries.forEach { e ->
                 if (e == Tab.SETTINGS.ordinal) Spacer(Modifier.weight(1f))

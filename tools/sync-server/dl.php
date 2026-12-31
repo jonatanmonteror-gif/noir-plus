@@ -22,10 +22,18 @@ $dir = __DIR__ . '/data/dl';
 
 function fail(int $code, string $msg): void { http_response_code($code); header('Content-Type: text/plain; charset=utf-8'); exit($msg); }
 
-/** Llamada a GitHub (con GH_TOKEN si está puesto: necesario cuando el repositorio es privado). */
+/**
+ * Llamada a GitHub con GH_TOKEN, si está puesto (necesario cuando el repositorio es privado). Si con él falla (p. ej. ha
+ * caducado, y GitHub lo rechaza aunque el repositorio sea público), se prueba sin él.
+ */
 function gh(string $url, bool $raw = false, ?string $saveTo = null): ?string {
+    $has = defined('GH_TOKEN') && GH_TOKEN !== '';
+    $r = gh_call($url, $raw, $saveTo, $has);
+    return $r === null && $has ? gh_call($url, $raw, $saveTo, false) : $r;
+}
+function gh_call(string $url, bool $raw, ?string $saveTo, bool $token): ?string {
     $h = ['User-Agent: NoirPlus-Server', 'Accept: ' . ($raw ? 'application/octet-stream' : 'application/vnd.github+json'), 'X-GitHub-Api-Version: 2022-11-28'];
-    if (defined('GH_TOKEN') && GH_TOKEN !== '') $h[] = 'Authorization: Bearer ' . GH_TOKEN;
+    if ($token) $h[] = 'Authorization: Bearer ' . GH_TOKEN;
     $ch = curl_init($url);
     $fp = null;
     curl_setopt_array($ch, [CURLOPT_HTTPHEADER => $h, CURLOPT_FOLLOWLOCATION => true, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => $saveTo ? 600 : 20, CURLOPT_FAILONERROR => true]);

@@ -221,8 +221,6 @@ fun CineHome(featured: List<Item>, rows: LazyListScope.() -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "hero") {
                 Box(Modifier.fillMaxWidth().height(heroH)) {
-                    Text(greeting() + (Store.name.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""), color = Col.Sub, fontSize = 16.sp, fontFamily = Playfair,
-                        modifier = Modifier.padding(start = 40.dp, top = 30.dp))
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 40.dp, bottom = 26.dp).width(640.dp)) {
                         AnimatedContent(item, contentKey = { it?.key }, transitionSpec = {
                             when (level) {

@@ -1,4 +1,7 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Arreglado: a veces decía que tenías la última versión cuando ya había otra más nueva.
+- Arreglado: la guía de canales, los próximos estrenos y las plataformas se habían quedado sin actualizar desde el 26 de diciembre.
+- Se quita el saludo («Buenos días…») de la cabecera y del menú.
 - Tele: al salir de un vídeo o de un canal, sigue viéndose mientras eliges otra cosa. En Ajustes › Reproducción eliges dónde: en una esquina, en la portada de Inicio, de fondo, en una barra abajo, o que se pare.
 - Tele: para cerrar el vídeo en pequeño, mantén pulsado Atrás. Para volver a verlo entero, «Volver al vídeo» en el menú.
 - Películas y Series se abren directamente en Plataformas, con lo último estrenado primero. Se quita «Estrenos», que ya sobraba.

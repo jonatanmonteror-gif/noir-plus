@@ -15,6 +15,16 @@ object Http {
         .readTimeout(90, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        // Guía, estrenos y plataformas: primero de GitHub, donde se preparan; tu web queda de reserva. Si solo se
+        // mirase la web y esta se quedase con una copia vieja (pasó el 26 dic 2026), nadie se enteraría.
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val f = if (req.url.host == "jonatanmontero.es") req.url.queryParameter("f")?.removePrefix("catalog/") else null
+            if (f == null || f.contains('/')) return@addInterceptor chain.proceed(req)
+            val direct = req.newBuilder().url("https://github.com/jonatanmonteror-gif/noir-plus/releases/download/catalog/$f").build()
+            val r = try { chain.proceed(direct) } catch (e: IOException) { if (chain.call().isCanceled()) throw e else null }
+            if (r != null && r.isSuccessful) r else { r?.close(); chain.proceed(req) }
+        }
         .build()
 
     suspend fun get(url: String): String = withContext(Dispatchers.IO) {

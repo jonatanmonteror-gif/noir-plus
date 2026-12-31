@@ -162,10 +162,7 @@ private fun BigScreenMain() {
                 .padding(start = d.edge, end = d.edge, top = 16.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Logo(22)
-                Greeting(Modifier.padding(top = 2.dp))
-            }
+            Logo(22)
             Spacer(Modifier.width(18.dp))
             // Al cambiar de pestaña con el mando: solo cambia si llegas con las flechas, no si el foco cae solo
             val onTab: (Tab) -> Unit = { t ->
@@ -905,19 +902,6 @@ private fun BrowseModes(kind: Kind, mode: String, onChange: (String) -> Unit) {
             }
         }
     }
-}
-
-/** "Buenos días, Jonatan" según la hora. */
-@Composable
-fun Greeting(modifier: Modifier = Modifier) {
-    val name = Repo.prefs.name.takeIf { it.isNotBlank() } ?: return
-    val h = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-    val hello = when (h) {
-        in 6..13 -> "Buenos días"
-        in 14..20 -> "Buenas tardes"
-        else -> "Buenas noches"
-    }
-    Text("$hello, $name", modifier, color = Col.Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
 }
 
 /** TV/tablet: cabecera fija y filas debajo. Móvil: la cabecera se desplaza con la lista. */
