@@ -1,4 +1,5 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Tele: las opciones mientras ves algo (audio, subtítulos, velocidad, imagen) salen ahora abajo y centradas, justo encima del tiempo. Izquierda y derecha eligen qué cambiar, y arriba, el valor.
 - Tele: en Ajustes › Acerca de se puede instalar «Noir Inicio», la pantalla de inicio para el proyector.
 - Tele: arreglado el cambio de velocidad, que no hacía nada en los vídeos con sonido Dolby.
 - Dolby Digital, Dolby Digital+ y DTS se oyen también en los aparatos que no los admiten (como algunos proyectores): el sonido lo descodifica la propia app.

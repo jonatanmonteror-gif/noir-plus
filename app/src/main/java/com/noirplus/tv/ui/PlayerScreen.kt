@@ -112,9 +112,8 @@ fun PlayerScreen(req: PlayRequest) {
     val src = Repo.source
     val prefs = Repo.prefs
     val dims = LocalDims.current
-    // En la tele: audio y subtítulos van en la flecha arriba, y la velocidad se desactiva (nunca funciona en TV).
-    // Así, dentro de la ruedita quedan solo opciones de subtítulos y formato de imagen (y la calidad si hay varias).
-    val wheelKeys = if (dims.tv) listOf("subopts", "format") else QuickKeys
+    // Móvil: lo que cabe en la ruedita. En la tele van siempre todas juntas, abajo y centradas (OptionStrip).
+    val wheelKeys = QuickKeys
     val nav = LocalNav.current
 
     // Si esto mismo estaba puesto en pequeño, se sigue con ese reproductor, sin cortes; si había otra cosa, se suelta
@@ -165,8 +164,11 @@ fun PlayerScreen(req: PlayRequest) {
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     var speed by remember { mutableFloatStateOf(adopted?.exo?.playbackParameters?.speed ?: 1f) }
     var tracksTick by remember { mutableIntStateOf(0) }
+    // Tele: dentro de «Ajustar subtítulos» (Atrás vuelve a las opciones)
+    var panelSub by remember { mutableStateOf(false) }
     fun openPanel(sec: String) {
-        if (sec == "all") expanded.clear()
+        panelSub = sec == "subopts"
+        expanded.clear()
         panelSection = sec
         panelOpen = true
     }
@@ -409,7 +411,7 @@ fun PlayerScreen(req: PlayRequest) {
         // Con el panel de opciones abierto, el mando lo controla Compose (Atrás lo cierra).
         if (panelOpen) {
             if (ev.keyCode == KeyEvent.KEYCODE_BACK) {
-                if (!down) panelOpen = false
+                if (!down) { if (dims.tv && panelSub && panelSection != "subopts") panelSub = false else panelOpen = false }
                 return true
             }
             return false
@@ -1044,7 +1046,7 @@ fun PlayerScreen(req: PlayRequest) {
                             formatToast++
                         }
                         // La ruedita solo aparece si queda algo dentro (lo que es botón no se repite en ella)
-                        if (wheelKeys.any { !prefs.quick(it) } || qualities.size > 1) add(com.noirplus.tv.R.drawable.ic_gear, "Opciones") { openPanel("all") }
+                        if (dims.tv || wheelKeys.any { !prefs.quick(it) } || qualities.size > 1) add(com.noirplus.tv.R.drawable.ic_gear, "Opciones") { openPanel("all") }
                     }
                     // En la tele la barra de progreso no se puede seleccionar con el mando (se avanza con izquierda/derecha)
                     if (dims.tv) findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.apply { isFocusable = false; isFocusableInTouchMode = false }
@@ -1102,7 +1104,8 @@ fun PlayerScreen(req: PlayRequest) {
             SubtitleLayer(
                 cues,
                 pos = prefs.subPos,
-                offsetDp = prefs.subOffset + if (controlsVisible && prefs.subPos == 0) 60 else 0,
+                // Suben para que no los tapen los controles ni las opciones
+                offsetDp = prefs.subOffset + if (prefs.subPos != 0) 0 else if (panelOpen && dims.tv) 240 else if (controlsVisible) 60 else 0,
                 sizeSp = prefs.subSizeSp,
                 box = prefs.subBg == 1,
                 font = prefs.subFont,
@@ -1431,8 +1434,64 @@ fun PlayerScreen(req: PlayRequest) {
             }
         }
 
-        // Panel de opciones (compacto): todo desde la ruedita, o una sección desde su acceso rápido
-        if (panelOpen) {
+        // Tele: opciones abajo y centradas, encima del tiempo
+        if (panelOpen && dims.tv) {
+            LaunchedEffect(Unit) { infoVisible = false; viewRef[0]?.hideController() }
+            val items = if (panelSub) listOf(
+                OptItem("delay", "Retardo", null, fmtDelay(sessionDelay), listOf(
+                    OptChoice("−0,1 s") { sessionDelay = (sessionDelay - 100).coerceAtLeast(-2000) },
+                    OptChoice("Sin retardo", sessionDelay == 0) { sessionDelay = 0 },
+                    OptChoice("+0,1 s") { sessionDelay = (sessionDelay + 100).coerceAtMost(2000) })),
+                OptItem("pos", "Posición", null, SubPositions[prefs.subPos], SubPositions.mapIndexed { i, n -> OptChoice(n, prefs.subPos == i) { prefs.subPos = i } }),
+                OptItem("height", "Altura", null, "${if (prefs.subOffset > 0) "+" else ""}${prefs.subOffset}", listOf(
+                    OptChoice("Más abajo") { prefs.subOffset -= 4 },
+                    OptChoice("Normal", prefs.subOffset == 0) { prefs.subOffset = 0 },
+                    OptChoice("Más arriba") { prefs.subOffset += 4 })),
+                OptItem("size", "Tamaño", null, "${prefs.subSizeSp}", listOf(
+                    OptChoice("Más pequeño") { prefs.subSizeSp -= 1 },
+                    OptChoice("Normal", prefs.subSizeSp == 20) { prefs.subSizeSp = 20 },
+                    OptChoice("Más grande") { prefs.subSizeSp += 1 })),
+                OptItem("font", "Letra", null, SubFontNames[prefs.subFont], SubFontNames.mapIndexed { i, n -> OptChoice(n, prefs.subFont == i, i) { prefs.subFont = i } }),
+                OptItem("bg", "Fondo", null, SubBgs[prefs.subBg], SubBgs.mapIndexed { i, n -> OptChoice(n, prefs.subBg == i) { prefs.subBg = i } }),
+            ) else buildList {
+                val audio = trackOptions(exo, MC.TRACK_TYPE_AUDIO, tracksTick)
+                add(OptItem("audio", "Audio", com.noirplus.tv.R.drawable.ic_audio, audio.firstOrNull { it.on }?.name ?: "—",
+                    audio.map { t -> OptChoice(t.name, t.on) { t.pick(); t.lang?.let { l -> cur.parent?.let { p -> prefs.setSeriesTrack(p, audio = l) } } } },
+                    if (audio.isEmpty()) noTracks(exo, MC.TRACK_TYPE_AUDIO) else null))
+                val subs = trackOptions(exo, MC.TRACK_TYPE_TEXT, tracksTick)
+                add(OptItem("cc", "Subtítulos", com.noirplus.tv.R.drawable.ic_cc, subs.firstOrNull { it.on }?.name ?: "No",
+                    if (subs.isEmpty()) emptyList() else buildList {
+                        add(OptChoice("Desactivados", subs.none { it.on }) {
+                            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, true).build()
+                            cur.parent?.let { prefs.setSeriesTrack(it, text = "off") }
+                        })
+                        subs.forEach { t -> add(OptChoice(t.name, t.on) { t.pick(); t.lang?.let { l -> cur.parent?.let { p -> prefs.setSeriesTrack(p, text = l) } } }) }
+                        add(OptChoice("Ajustar…") { expanded["sub"] = true; panelSub = true })
+                    }, if (subs.isEmpty()) noTracks(exo, MC.TRACK_TYPE_TEXT) else null))
+                fun x(v: Float) = String.format(java.util.Locale("es", "ES"), "%.2f", v).trimEnd('0').trimEnd(',') + "×"
+                add(OptItem("speed", "Velocidad", com.noirplus.tv.R.drawable.ic_speed, x(speed), buildList {
+                    // Las habituales de un toque y, en las puntas, de 0,05 en 0,05 (entre 0,50× y 2,00×)
+                    add(OptChoice("−0,05") { speed = ((speed * 20f).roundToInt() - 1).coerceAtLeast(10) / 20f })
+                    listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { v -> add(OptChoice(x(v), abs(speed - v) < 0.01f) { speed = v }) }
+                    add(OptChoice("+0,05") { speed = ((speed * 20f).roundToInt() + 1).coerceAtMost(40) / 20f })
+                }, if (!prefs.speedOnTv) "Con sonido Dolby, activa antes «Cambiar velocidad en la tele» en Ajustes › Reproducción." else null))
+                add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, ResizeModes[resize].second,
+                    ResizeModes.mapIndexed { i, m -> OptChoice(m.second, resize == i) { resize = i } }))
+                // Directo con varias calidades del mismo canal
+                if (qualities.size > 1) add(OptItem("quality", "Calidad", com.noirplus.tv.R.drawable.ic_gear, qualities.getOrNull(qIdx)?.let { qualityName(it.name) } ?: "",
+                    qualities.mapIndexed { i, q -> OptChoice(qualityName(q.name), i == qIdx) { if (src != null && i != qIdx) { qIdx = i; triedAlt = false; url = src.streamUrl(q) } } }))
+            }
+            OptionStrip(
+                if (panelSub) "Ajustar subtítulos" else if (cur.isLive) channel?.name ?: req.title else cur.title,
+                items,
+                start = when { panelSub -> "delay"; panelSection == "subopts" || expanded["sub"] == true -> "cc"; panelSection == "av" || panelSection == "all" -> "audio"; else -> panelSection },
+                level = if (panelSub) 1 else 0,
+                position = { exo.currentPosition }, duration = { if (cur.isLive) 0L else exo.duration },
+            ) { panelOpen = false }
+        }
+
+        // Móvil. Panel de opciones (compacto): todo desde la ruedita, o una sección desde su acceso rápido
+        if (panelOpen && !dims.tv) {
             LaunchedEffect(panelSection) {
                 delay(120)
                 runCatching { panelFr.requestFocus() }
@@ -1441,7 +1500,7 @@ fun PlayerScreen(req: PlayRequest) {
             val all = sec == "all"
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).pointerInput(Unit) { detectTapGestures { panelOpen = false } })
             Column(
-                Modifier.align(Alignment.CenterEnd).padding(14.dp).width(if (dims.tv) 340.dp else 300.dp)
+                Modifier.align(Alignment.CenterEnd).padding(14.dp).width(300.dp)
                     .clip(RoundedCornerShape(16.dp)).background(Col.Surface.copy(alpha = 0.96f))
                     .pointerInput(Unit) { detectTapGestures { } }
                     .verticalScroll(rememberScrollState())
@@ -1467,15 +1526,13 @@ fun PlayerScreen(req: PlayRequest) {
                 // Desde un botón: directamente esa sección abierta.
                 @Composable
                 fun section(key: String, label: String): Boolean {
-                    // Flecha arriba en la tele: audio y subtítulos juntos
+                    // Audio y subtítulos juntos
                     if (sec == "av") {
                         if (key != "audio" && key != "cc") return false
                         Text(label, color = Col.Sub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = if (key == "cc") 6.dp else 0.dp))
                         return true
                     }
-                    // En la tele, audio y subtítulos solo en la flecha arriba: no se repiten dentro de la ruedita.
-                    if (all && dims.tv && (key == "audio" || key == "cc")) return false
                     if (!all) return sec == key
                     if (prefs.quick(key)) return false
                     val open = expanded[key] == true
@@ -1507,11 +1564,10 @@ fun PlayerScreen(req: PlayRequest) {
                     Segmented(listOf("Sombra", "Caja"), prefs.subBg, "pb") { prefs.subBg = it }
                 }
                 if (section("speed", "Velocidad")) {
-                    // Pasos de 0,05 (1,05 · 1,10 · 1,15 …), entre 0,50× y 2,00×. También en la tele.
+                    // Pasos de 0,05 (1,05 · 1,10 · 1,15 …), entre 0,50× y 2,00×.
                     MiniStepper(String.format(java.util.Locale("es", "ES"), "%.2f×", speed), "sp",
                         { speed = ((speed * 20f).roundToInt() - 1).coerceAtLeast(10) / 20f },
                         { speed = ((speed * 20f).roundToInt() + 1).coerceAtMost(40) / 20f }, focus = fr())
-                    if (dims.tv && !prefs.speedOnTv) Text("Para que funcione también con sonido Dolby, activa «Cambiar velocidad en la tele» en Ajustes › Reproducción.", color = Col.Sub, fontSize = 12.sp, lineHeight = 16.sp)
                 }
                 if (section("format", "Formato de imagen")) {
                     Segmented(ResizeModes.map { it.second }, resize, "pr") { resize = it }
@@ -1679,36 +1735,54 @@ private fun trackName(f: androidx.media3.common.Format, i: Int): String {
 @OptIn(UnstableApi::class)
 @Composable
 private fun TrackChoices(exo: ExoPlayer, type: Int, tick: Int, allowOff: Boolean, focus: FocusRequester?, onPick: (String?) -> Unit = {}) {
-    val groups = remember(tick) { exo.currentTracks.groups.filter { it.type == type } }
-    val disabled = remember(tick) { exo.trackSelectionParameters.disabledTrackTypes.contains(type) }
-    val anySelected = groups.any { g -> (0 until g.length).any { g.isTrackSelected(it) } }
-    val options = buildList {
-        groups.forEach { g -> for (i in 0 until g.length) if (g.isTrackSupported(i)) add(Triple(g, i, trackName(g.getTrackFormat(i), size))) }
-    }
+    val options = trackOptions(exo, type, tick)
     if (options.isEmpty()) {
-        Text(if (type == MC.TRACK_TYPE_TEXT) "Este vídeo no trae subtítulos."
-            else if (groups.isNotEmpty()) "Este aparato no admite el sonido de este vídeo (${audioCodecName(groups[0].getTrackFormat(0).sampleMimeType)})."
-            else "Este vídeo no trae sonido.", color = Col.Sub, fontSize = 12.sp)
+        Text(noTracks(exo, type), color = Col.Sub, fontSize = 12.sp)
         return
     }
     var first = focus
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (allowOff) {
-            TrackRow("Desactivados", selected = disabled || !anySelected, focus = first.also { first = null }) {
+            TrackRow("Desactivados", selected = options.none { it.on }, focus = first.also { first = null }) {
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, true).build()
                 onPick(null)
             }
         }
-        options.forEach { (g, i, name) ->
-            TrackRow(name, selected = !disabled && g.isTrackSelected(i), focus = first.also { first = null }) {
+        options.forEach { t ->
+            TrackRow(t.name, selected = t.on, focus = first.also { first = null }) { t.pick(); t.lang?.let { onPick(it) } }
+        }
+    }
+}
+
+/** Una pista de audio o de subtítulos que se puede poner. */
+private class TrackOpt(val name: String, val on: Boolean, val lang: String?, val pick: () -> Unit)
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun trackOptions(exo: ExoPlayer, type: Int, tick: Int): List<TrackOpt> = remember(tick, type) {
+    val disabled = exo.trackSelectionParameters.disabledTrackTypes.contains(type)
+    buildList {
+        exo.currentTracks.groups.filter { it.type == type }.forEach { g ->
+            for (i in 0 until g.length) if (g.isTrackSupported(i)) add(TrackOpt(
+                trackName(g.getTrackFormat(i), size), !disabled && g.isTrackSelected(i),
+                g.getTrackFormat(i).language?.takeIf { it.isNotBlank() && it != "und" },
+            ) {
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(type, false)
                     .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i))
                     .build()
-                g.getTrackFormat(i).language?.takeIf { it.isNotBlank() && it != "und" }?.let { onPick(it) }
-            }
+            })
         }
     }
+}
+
+/** Por qué no hay nada que elegir. */
+@OptIn(UnstableApi::class)
+private fun noTracks(exo: ExoPlayer, type: Int): String {
+    val g = exo.currentTracks.groups.firstOrNull { it.type == type }
+    return if (type == MC.TRACK_TYPE_TEXT) "Este vídeo no trae subtítulos."
+        else if (g != null) "Este aparato no admite el sonido de este vídeo (${audioCodecName(g.getTrackFormat(0).sampleMimeType)})."
+        else "Este vídeo no trae sonido."
 }
 
 @Composable
