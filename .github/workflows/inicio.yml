@@ -1,0 +1,89 @@
+name: Inicio del proyector
+
+# «Noir Inicio»: la pantalla de inicio para el proyector (carpeta inicio/).
+# En ramas inicio/** solo se compila y se prueba; en main, además, se publica en la versión fija «proyector».
+on:
+  push:
+    branches: [main, 'inicio/**']
+    paths:
+      - 'inicio/**'
+      - '.github/workflows/inicio.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: inicio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probar:
+    if: ${{ github.ref_name != 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        with:
+          gradle-version: '8.9'
+      - name: Compilar
+        run: cd inicio && gradle assembleDebug --no-daemon -q 2>&1 | grep -v "^w:" | tail -30; exit ${PIPESTATUS[0]}
+      - name: Probar en un aparato simulado de 1280 × 720 con Android 11
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q imagemagick >/dev/null 2>&1
+          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator
+          export ANDROID_AVD_HOME=$HOME/.android/avd ANDROID_USER_HOME=$HOME/.android; mkdir -p $ANDROID_AVD_HOME /tmp/c
+          IMG="system-images;android-30;android-tv;x86"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "$IMG" emulator platform-tools > /tmp/sdk.log 2>&1 || tail -5 /tmp/sdk.log
+          echo no | avdmanager create avd -n p -k "$IMG" -d tv_720p --force
+          emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 > /tmp/emu.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/emu.log; exit 1; }; sleep 15
+          adb install -g inicio/build/outputs/apk/debug/inicio-debug.apk || adb install -g $(ls inicio/build/outputs/apk/debug/*.apk | head -1)
+          python3 inicio/prueba.py
+          cd /tmp/c && montage *.png -tile 2x -geometry 800x450+4+4 -background '#333' hoja.jpg 2>/dev/null
+          for h in hoja*.jpg; do echo "HOJA $h"; base64 -w 3000 "$h" | sed 's/^/B64 /'; done
+
+  publicar:
+    if: ${{ github.ref_name == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        with:
+          gradle-version: '8.9'
+      - name: Compilar y firmar
+        env:
+          NOIR_KEY_PASSWORD: ${{ secrets.NOIR_KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in app/noirplus.jks.enc -out app/noirplus.jks -pass env:NOIR_KEY_PASSWORD
+          (cd inicio && gradle assembleRelease --no-daemon)
+      - name: Borrar clave descifrada
+        if: always()
+        run: rm -f app/noirplus.jks
+      - name: Publicar (versión fija «proyector», no es la «latest»)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp $(ls inicio/build/outputs/apk/release/*.apk | head -1) NoirInicio.apk
+          sha256sum NoirInicio.apk | cut -d' ' -f1 > NoirInicio.apk.sha256
+          echo "1.${{ github.run_number }}" > inicio-version.txt
+          gh release view proyector --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create proyector --repo "$GITHUB_REPOSITORY" --title "Noir Inicio (proyector)" --notes "Pantalla de inicio para el proyector." --prerelease --latest=false
+          gh release upload proyector NoirInicio.apk NoirInicio.apk.sha256 inicio-version.txt --repo "$GITHUB_REPOSITORY" --clobber
