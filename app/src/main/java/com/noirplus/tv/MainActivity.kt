@@ -44,6 +44,11 @@ class MainActivity : ComponentActivity() {
         com.noirplus.tv.data.Sync.request(0)
     }
 
+    override fun onDestroy() {
+        com.noirplus.tv.ui.Mini.close()
+        super.onDestroy()
+    }
+
     override fun onStart() {
         super.onStart()
         Repo.resumeCount.intValue = Repo.resumeCount.intValue + 1
@@ -77,6 +82,7 @@ class MainActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in arrowKeys) KeyClock.last = android.os.SystemClock.uptimeMillis()
         val handler = keyHandler
         if (handler != null && handler(event)) return true
+        if (handler == null && miniKey(event)) return true
         // Al mantener pulsada una flecha, el mando repite muy rápido y las filas se quedaban
         // "moviéndose solas" después de soltar. Se deja pasar como mucho un paso cada 130 ms.
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 && event.keyCode in arrowKeys) {
@@ -85,6 +91,21 @@ class MainActivity : ComponentActivity() {
             lastRepeatAt = now
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Con un vídeo en pequeño: Atrás mantenido lo cierra, y los botones de pausa y parar del mando van a él. */
+    private var eatBack = false
+    private fun miniKey(ev: KeyEvent): Boolean {
+        val down = ev.action == KeyEvent.ACTION_DOWN
+        if (ev.keyCode == KeyEvent.KEYCODE_BACK && eatBack) { if (!down) eatBack = false; return true }
+        val mini = com.noirplus.tv.ui.Mini
+        if (!mini.active) return false
+        when (ev.keyCode) {
+            KeyEvent.KEYCODE_BACK -> if (down && ev.repeatCount > 0) { eatBack = true; mini.close(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down && ev.repeatCount == 0) mini.toggle(); return true }
+            KeyEvent.KEYCODE_MEDIA_STOP -> { if (down) mini.close(); return true }
+        }
+        return false
     }
 
     private val arrowKeys = setOf(

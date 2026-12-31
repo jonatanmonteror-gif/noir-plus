@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 private val RAIL = 66.dp
 private val ITEM_W = 214.dp
 private const val PROFILE = -1
+private const val WATCH = -2
 
 /**
  * Pantalla principal de la tele: menú lateral recogido en iconos y el contenido al lado.
@@ -65,6 +66,7 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
     val scope = rememberCoroutineScope()
     val fm = LocalFocusManager.current
     val ctx = LocalContext.current
+    val nav = LocalNav.current
     var tab by TvTabs.tab
     var shown by TvTabs.shown
     LaunchedEffect(tab) { shown = tab }
@@ -72,9 +74,10 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
     val ch = prefs.changes.intValue
     LaunchedEffect(ch) { if (tab == Tab.GUIDE && !prefs.guideEnabled) tab = Tab.HOME }
     val multi = remember(ch) { prefs.profiles().size > 1 }
-    val entries: List<Int> = remember(ch, multi) {
+    val watching = Mini.active
+    val entries: List<Int> = remember(ch, multi, watching) {
         val myOn = prefs.myContentOn && prefs.myContentUrl.isNotBlank() && prefs.profile.myContent
-        (if (multi) listOf(PROFILE) else emptyList()) + listOfNotNull(
+        (if (watching) listOf(WATCH) else emptyList()) + (if (multi) listOf(PROFILE) else emptyList()) + listOfNotNull(
             Tab.MYLIST, Tab.SEARCH, Tab.HOME, Tab.SERIES, Tab.MOVIES, Tab.LIVE, Tab.GUIDE.takeIf { prefs.guideEnabled },
             Tab.UPCOMING, Tab.MYCONTENT.takeIf { myOn }, Tab.SETTINGS,
         ).map { it.ordinal }
@@ -126,6 +129,7 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
     }
     fun select(e: Int) {
         if (e == PROFILE) { ProfileGate.open.value = true; return }
+        if (e == WATCH) { Mini.expand(nav, mem); return }
         val t = Tab.entries[e]
         if (t == Tab.SETTINGS) { open = false; panel = true; return }
         if (t == tab) { closeMenu(); return }
@@ -180,6 +184,8 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
     val dims = remember(base) { base.copy(edge = 26.dp) }
 
     Box(Modifier.fillMaxSize()) {
+        // Vídeo que sigue de fondo, detrás de todo
+        if (Mini.place(nav) == Mini.BACK) Mini.session.value?.let { MiniBackdrop(it) }
         // Entrada de cada sección: aparece desde el negro (la anterior se quita del todo antes)
         key(shown) {
             val a = remember { Animatable(if (level == 0) 1f else 0f) }
@@ -239,18 +245,25 @@ internal fun TvMain(content: @Composable (Tab) -> Unit) {
             }
             entries.forEach { e ->
                 if (e == Tab.SETTINGS.ordinal) Spacer(Modifier.weight(1f))
-                val t = if (e == PROFILE) null else Tab.entries[e]
+                val t = if (e < 0) null else Tab.entries[e]
                 MenuItem(
-                    label = t?.label ?: remember(ch) { prefs.profile.name }, icon = iconOf(t), selected = t == tab,
+                    label = t?.label ?: if (e == WATCH) "Volver al vídeo" else prefs.profile.name, icon = if (e == WATCH) SetIcons.Expand else iconOf(t), selected = t == tab,
                     requester = fr(e), wide = menuOn || unfolded, p = { p }, onFocus = { TvMenu.focused = e }, onClick = { if (open) select(e) else open = true },
                 )
                 // Lo tuyo, separado de las secciones
                 if (e == Tab.MYLIST.ordinal) Spacer(Modifier.height(14.dp))
             }
         }
-        if (panel) QuickPanel(onClose = { closePanel() }, onPage = { closePanel(it) })
+    }
+    // El panel se dibuja por encima del vídeo en pequeño (lo pone App)
+    DisposableEffect(panel) {
+        TvOverlay.content.value = if (panel) ({ QuickPanel(onClose = { closePanel() }, onPage = { closePanel(it) }) }) else null
+        onDispose { TvOverlay.content.value = null }
     }
 }
+
+/** Lo que va por encima de todo, incluido el vídeo en pequeño. */
+internal object TvOverlay { val content = mutableStateOf<(@Composable () -> Unit)?>(null) }
 
 private object TvMenu { var focused = Tab.HOME.ordinal }
 
@@ -299,4 +312,5 @@ private val icons: Map<Tab?, ImageVector> by lazy {
         Tab.SETTINGS to line("ajustes") { seg(4f, 8f, 13f, 8f); circle(15.2f, 8f, 2.2f); seg(17.4f, 8f, 20f, 8f); seg(4f, 16f, 6.6f, 16f); circle(8.8f, 16f, 2.2f); seg(11f, 16f, 20f, 16f) },
     )
 }
+internal fun menuIcon(t: Tab): ImageVector = iconOf(t)
 private fun iconOf(t: Tab?): ImageVector = icons[t] ?: icons.getValue(Tab.HOME)

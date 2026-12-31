@@ -40,7 +40,7 @@ def alive(): return bool(sh(f"pidof {PKG}").strip())
 def sounding():
     pid = sh(f"pidof {PKG}").strip()
     return any("state:started" in l and pid in l for l in sh("dumpsys audio | grep -i 'state:'").splitlines())
-MENU = ["Mi Noir+", "Buscar", "Inicio", "Series", "Películas", "Directo", "Programación", "Próximos", "Ajustes"]
+MENU = ["Mi Noir+", "Buscar", "Inicio", "Series", "Películas", "Directo", "Programación", "Próximos", "Ajustes", "Volver al vídeo"]
 def in_menu(f): return f[0] not in (None, "?") and f[0][0] < 40 and any(x in MENU for x in f[1])
 def goto(label):
     """Abre el menú lateral con Atrás, busca la sección con arriba/abajo y entra con OK."""
@@ -48,9 +48,9 @@ def goto(label):
         if in_menu(foc()): break
         key(BACK, 1.2)
     if not in_menu(foc()): return False
-    for _ in range(9): key(U, 0.15)
+    for _ in range(11): key(U, 0.15)
     time.sleep(0.6)
-    for _ in range(10):
+    for _ in range(12):
         f = foc()
         if label in f[1]: key(OK, 3.5); return True
         key(D, 0.4)
@@ -60,7 +60,7 @@ def goto(label):
 def listas():
     # Géneros, y sin «Continuar viendo» en Películas
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
-    check("vuelve a Peliculas", goto("Películas")); time.sleep(1.5); key(R, .8); key(R, .8); key(OK, 7); tx = " / ".join(x for x in texts(tree()) if x)
+    check("vuelve a Peliculas", goto("Películas")); time.sleep(1.5); key(R, .8); key(OK, 7); tx = " / ".join(x for x in texts(tree()) if x)
     check("generos con filas", "Drama" in tx, tx[:400]); check("sin Continuar viendo en Peliculas", "Continuar viendo" not in tx); key(D, 2); f = foc(); shot("generos"); check("baja a un genero", f[0] not in (None, "?") and f[0][1] > 300, str(f))
     # Lista completa: cambiar el orden
     for i in range(4):
@@ -86,6 +86,43 @@ def listas():
         key(BACK, 2)
         if any((x or "").startswith("ES|") for x in foc()[1]): break
     f = foc(); shot("vuelta-lista"); check("al volver sigue en la misma", f[1][:1] == a0[1][:1], f"{a0} {f}"); key(BACK, 2)
+def largo_atras(): sh("input keyevent --longpress 4"); time.sleep(2)
+def tiene(t): return any(t in (x or "") for x in foc()[1])
+def modo(nombre):
+    """Ajustes › Reproducción › dónde sigue el vídeo."""
+    ok = goto("Ajustes")
+    for i in range(10):
+        if foc()[1][:1] == ["Reproducción"]: break
+        key(D, .5)
+    key(OK, 2.5)
+    for i in range(8):
+        if tiene(nombre): break
+        key(D, .7)
+    ok = ok and tiene(nombre); key(OK, 1); check("ajuste: " + nombre, ok and tiene("En uso"), str(foc()))
+def canal():
+    goto("Directo"); key(D, 1.2); key(OK, 6); return sounding()
+def mini():
+    """Al salir de un canal, el vídeo sigue (los cuatro sitios y que se pare)."""
+    key(BACK, 3); shot("esquina"); f = foc(); check("al salir, el canal sigue sonando", sounding()); check("esquina: el mando sigue en la lista", f[0] not in (None, "?") and not in_menu(f), str(f))
+    check("esquina: llega a Peliculas", goto("Películas")); time.sleep(8); shot("esquina-peliculas"); check("esquina: sigue en Peliculas", sounding())
+    check("menu: Volver al video", goto("Volver al vídeo")); shot("esquina-vuelve"); check("vuelve entero y sin cortes", sounding()); key(D, 5); shot("esquina-otro-canal"); check("y se puede cambiar de canal", sounding())
+    key(BACK, 3); check("otra vez en pequeño", sounding()); largo_atras(); shot("esquina-cerrada"); check("Atras mantenido lo cierra", not sounding() and alive())
+    modo("En la portada"); check("portada: canal", canal()); key(BACK, 3); check("portada: llega a Inicio", goto("Inicio")); time.sleep(1); shot("portada-video"); f = foc()
+    check("portada: suena y foco en Pantalla completa", sounding() and "Pantalla completa" in f[1], str(f)); key(D, 2); shot("portada-bajando"); key(U, 1.5); key(OK, 4); shot("portada-entera"); check("portada: vuelve entero", sounding()); key(BACK, 2); largo_atras()
+    modo("De fondo"); check("fondo: canal", canal()); key(BACK, 2); shot("fondo-menu"); f = foc(); check("fondo: menu encima y foco en el canal", "VIENDO" in f[1] and sounding(), str(f))
+    key(R, .8); a = foc(); key(OK, 6); shot("fondo-otro-canal"); check("fondo: cambia de canal", sounding(), str(a)); key(BACK, 2); key(L, .6); key(L, .8); f = foc(); shot("fondo-izquierda"); log(f"fondo izquierda: {f}")
+    for i in range(8):
+        if tiene("Películas"): break
+        key(D if i > 3 else U, .5)
+    check("fondo: menu con el mando", tiene("Películas"), str(foc())); key(OK, 6); shot("fondo-peliculas"); f = foc(); check("fondo: sigue detras de Peliculas", sounding() and f[0] not in (None, "?") and not in_menu(f), str(f)); largo_atras(); shot("fondo-cerrado"); check("fondo: se cierra", not sounding())
+    modo("Barra abajo"); check("barra: canal", canal()); key(BACK, 3); goto("Series"); time.sleep(6); shot("barra"); check("barra: suena", sounding())
+    goto("Próximos"); time.sleep(2)
+    for i in range(14):
+        if any(x in ("Pausa", "Pantalla completa", "Cerrar el vídeo") for x in foc()[1]): break
+        key(D, .6)
+    f = foc(); shot("barra-botones"); check("barra: se llega a sus botones", any(x in ("Pausa", "Pantalla completa", "Cerrar el vídeo") for x in f[1]), str(f)); largo_atras(); check("barra: se cierra", not sounding())
+    modo("Que se pare"); check("parar: canal", canal()); key(BACK, 3); check("parar: se para al salir", not sounding())
+    modo("En una esquina")
 def ready(limit=240):
     t = time.time()
     while time.time()-t < limit:
@@ -102,7 +139,7 @@ sh(f"am force-stop {PKG}"); time.sleep(4)
 if CORTA:
     start(); ready(); time.sleep(3); key(BACK, 1.5); listas()
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
-    check("llega a Directo", goto("Directo")); key(D, 1.2); key(OK, 6); check("el canal se reproduce", sounding()); shot("canal")
+    check("llega a Directo", goto("Directo")); key(D, 1.2); key(OK, 6); check("el canal se reproduce", sounding()); shot("canal"); mini()
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:1500])
     def has(f, t): return any(t in (x or "") for x in f[1])
     def todo(): return " / ".join(x for x in texts(tree()) if x)
@@ -194,8 +231,8 @@ if NEW:
     check("izquierda en la primera caratula abre el menu", in_menu(f), str(f)); key(R, 1.2); f = foc(); check("y derecha vuelve a la misma", f == a0 and a_ != a0, f"{a0} {f}")
     key(D, 1); key(D, 1); key(L, 1.2); f = foc(); check("tambien desde filas de abajo", in_menu(f), str(f)); key(R, 1.2)
     # Peliculas
-    check("llega a Peliculas", goto("Películas")); time.sleep(1.5); f = foc(); shot("abre-en-estrenos"); check("se abre en Estrenos", any("Estrenos" in (x or "") for x in f[1]), str(f))
-    key(R, 1); key(OK, 6)
+    check("llega a Peliculas", goto("Películas")); time.sleep(1.5); f = foc(); shot("abre-en-plataformas"); check("se abre en Plataformas", any("Plataformas" in (x or "") for x in f[1]), str(f)); check("sin Estrenos", "Estrenos" not in texts(tree()))
+    time.sleep(4)
     key(D, 1.5); f = foc(); shot("peliculas-netflix"); check("baja a Netflix", f[0] not in (None, "?") and f[0][1] > 300, str(f))
     key(OK, 3); shot("ficha"); key(OK, 6); shot("video")
     key(R, 0.5); shot("video-toque"); time.sleep(2)
@@ -204,11 +241,6 @@ if NEW:
     check("Home para el video", b4 and not sounding())
     start(); time.sleep(3); shot("vuelta-de-home"); key(BACK, 1); key(BACK, 2); f = foc(); shot("vuelta-ficha"); log(f"vuelta: {f}")
     key(BACK, 2); f = foc(); shot("vuelta-peliculas"); check("al volver el foco sigue en su sitio", f[0] not in (None, "?") and f[0][1] > 300, str(f))
-    # Estrenos
-    for k_ in (BACK, R): key(k_, 1.5); log(f"  tecla {k_}: {foc()}")
-    f = foc(); check("tras Atras, se vuelve a las opciones", any("Plataformas" in (x or "") for x in f[1]), str(f))
-    key(L, 1); log(f"  izquierda: {foc()}"); key(OK, 6); key(D, 3); shot("peliculas-estrenos"); f = foc()
-    check("Estrenos", f[0] not in (None, "?") and f[0][1] > 300, str(f)); log("textos: " + " / ".join(x for x in texts(tree()) if x)[:500])
     # Pulsaciones al azar por las filas: el foco no puede desaparecer nunca
     import random; random.seed(3); lost = []; path = []
     for i in range(60):

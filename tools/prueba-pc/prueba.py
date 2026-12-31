@@ -64,9 +64,7 @@ menu("Inicio", 2); menu("Peliculas", 0); di("TIEMPO Películas (primera vez):", 
 time.sleep(6)
 menu("Inicio", 2); menu("Series", 0); di("TIEMPO Series (al volver):", caratulas()); time.sleep(3)
 if MODO == "nueva":
-    clic(310, 97, .1); di("TIEMPO Estrenos:", caratulas()); time.sleep(4)
-    f = foto("estrenos"); comprueba("Estrenos por fecha y series nuevas", hay(f, "esta semana", "nuevas"))
-    sh("xdotool", "mousemove", "900", "700", *(["click", "5"] * 12)); time.sleep(2); foto("estrenos-abajo")
+    f = foto("plataformas"); comprueba("Series se abre en Plataformas y sin Estrenos", hay(f, "plataformas") and not hay(f, "estrenos"))
     menu("Buscar", 2); sh("xdotool", "type", "--delay", "60", "sombra"); time.sleep(3); f = foto("buscar")
     comprueba("buscador por tipos", hay(f, "películas", "series"))
     sh("xdotool", "type", "--delay", "60", " sombra sombra 0"); time.sleep(2.5)

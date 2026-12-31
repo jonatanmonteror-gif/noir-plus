@@ -1,4 +1,8 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Tele: al salir de un vídeo o de un canal, sigue viéndose mientras eliges otra cosa. En Ajustes › Reproducción eliges dónde: en una esquina, en la portada de Inicio, de fondo, en una barra abajo, o que se pare.
+- Tele: para cerrar el vídeo en pequeño, mantén pulsado Atrás. Para volver a verlo entero, «Volver al vídeo» en el menú.
+- Películas y Series se abren directamente en Plataformas, con lo último estrenado primero. Se quita «Estrenos», que ya sobraba.
+- El orden de Plataformas, Géneros y las listas se elige en Ajustes: por estreno, mejor valoradas o lo último que ha subido el proveedor.
 - La lista se actualiza sola cada vez que abres la app. En la tele, un aviso pequeño te dice lo nuevo que ha entrado.
 - Tele: al entrar en Ajustes se abre un panel a la derecha con lo más usado: actualizar la lista, actualizar la app, servidor, siguiente capítulo, igualar pantalla y perfil. Atrás te deja donde estabas.
 - Tele: «Todos los ajustes», nuevo: una tira de iconos arriba y sus opciones debajo. Lo que era sí o no ahora se cambia pulsando: Activado o Desactivado.

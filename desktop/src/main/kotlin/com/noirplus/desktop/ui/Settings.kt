@@ -134,6 +134,10 @@ fun SettingsScreen() {
         Card("Pantalla") {
             Text("Cómo se abre Noir+", color = Col.Text, fontSize = 14.sp)
             Seg(listOf("Pantalla completa" to "full", "En ventana" to "window"), { Store.windowMode }) { Store.windowMode = it }
+            Text("Orden de películas y series", color = Col.Text, fontSize = 14.sp)
+            Seg(listOf("Estreno" to "release", "Valoradas" to "rating", "Subido" to "added"), { Store.rowSort }) { Store.rowSort = it }
+            Text("En Plataformas, en Géneros y al abrir una lista completa. Estreno: lo último estrenado (en series, el último capítulo). Subido: lo último que ha añadido tu proveedor.",
+                color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp)
             Text("Animaciones", color = Col.Text, fontSize = 14.sp)
             Seg(listOf("Completas" to "2", "Suaves" to "1", "Ninguna" to "0"), { Store.animLevel.toString() }) { Store.animLevel = it.toInt() }
             Text("Pantalla completa: ocupa toda la pantalla, sin barra de título. En ventana: normal, con su barra. Viene en pantalla completa de fábrica.",

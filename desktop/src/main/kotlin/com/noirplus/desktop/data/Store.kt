@@ -138,6 +138,11 @@ object Store {
         q.put(k, v); save()
     }
 
+    /** Orden de películas y series: "release" (estreno), "rating" (mejor valoradas) o "added" (subido por el proveedor). */
+    var rowSort: String
+        get() = s("rowSort").takeIf { it == "rating" || it == "added" } ?: "release"
+        set(v) { o.put("rowSort", v); save() }
+
     /** Animaciones: 2 completas, 1 suaves, 0 ninguna. */
     var animLevel: Int
         get() = o.optInt("animLevel", 2).coerceIn(0, 2)

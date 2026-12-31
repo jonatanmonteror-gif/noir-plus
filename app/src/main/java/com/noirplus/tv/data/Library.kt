@@ -1,5 +1,6 @@
 package com.noirplus.tv.data
 
+import com.noirplus.tv.ui.sortedFor
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -83,6 +84,16 @@ object Library {
         catId.startsWith(GENRE) -> "|g" + Tmdb.genreVersion.intValue
         catId == RECO -> "|r" + Repo.prefs.changes.intValue
         else -> ""
+    } + if (sortable(catId)) "|o" + Repo.prefs.defaultSort.name else ""
+
+    /** Filas que siguen el orden elegido en Ajustes: plataformas, géneros y carpetas del proveedor. */
+    private fun sortable(catId: String) = catId.startsWith(PLAT) || catId.startsWith(GENRE) || catId == NO_PLAT || !isVirtual(catId)
+
+    /** Todas salen ya por fecha de estreno: solo se reordena si en Ajustes hay otra cosa. */
+    private suspend fun ordered(kind: Kind, catId: String, l: List<Item>): List<Item> {
+        val m = Repo.prefs.defaultSort
+        if (kind == Kind.LIVE || m == com.noirplus.tv.ui.SortMode.RECENT || !sortable(catId)) return l
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { l.sortedFor(m) }
     }
 
     /** Lo ya calculado de una fila, al momento (para pintar sin esperar al volver atrás), o null. */
@@ -106,7 +117,7 @@ object Library {
                 val t = System.currentTimeMillis()
                 val whole = if (kind == Kind.LIVE || catId.startsWith(NEW)) null
                     else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { visibleAll(kind) }.getOrNull()?.also { Tmdb.loadPreps(kind, it) } }
-                compute(kind, catId).also {
+                ordered(kind, catId, compute(kind, catId)).also {
                     if (whole != null) Tmdb.savePreps(kind, whole)
                     hits[key] = Hit(st, System.currentTimeMillis(), it)
                     android.util.Log.d("NoirFilas", "$key: ${it.size} en ${System.currentTimeMillis() - t} ms (turno: ${t - asked} ms)")

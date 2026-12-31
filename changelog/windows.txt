@@ -1,4 +1,6 @@
 Novedades de la próxima versión de Windows. Una línea por punto, empezando por «- ».
+- Películas y Series se abren directamente en Plataformas, con lo último estrenado primero. Se quita «Estrenos», que ya sobraba.
+- Nuevo en Ajustes › Pantalla: orden de películas y series por estreno, mejor valoradas o lo último que ha subido el proveedor.
 - La lista se actualiza sola cada vez que abres Noir+.
 - Arreglado: las recomendaciones de Inicio ya no se pierden al sincronizar.
 - Inicio nuevo a pantalla completa, con la imagen y el logo original de cada título, y las filas subiendo por encima al bajar.

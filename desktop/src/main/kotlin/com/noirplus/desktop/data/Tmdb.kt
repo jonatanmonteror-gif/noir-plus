@@ -477,6 +477,20 @@ object Library {
         catId == RECO -> "|r" + listOf(Store.watched(), Store.favorites().map { it.key }, Store.history().map { it.parent ?: it.key }.sorted()).hashCode() + "|" + Tmdb.version.intValue
         catId.startsWith(PLAT) || catId.startsWith(NEW) || catId == TREND -> ""
         else -> "|" + Tmdb.version.intValue
+    } + if (sortable(catId)) "|o" + Store.rowSort else ""
+
+    /** Filas que siguen el orden elegido en Ajustes: plataformas, géneros y carpetas del proveedor. */
+    fun sortable(catId: String) = isPlatform(catId) || catId.startsWith(GENRE) || !isVirtual(catId)
+
+    /** Todas salen ya por fecha de estreno: solo se reordena si en Ajustes hay otra cosa. */
+    private suspend fun ordered(catId: String, l: List<Item>): List<Item> {
+        val m = Store.rowSort
+        if (m == "release" || !sortable(catId)) return l
+        return withContext(Dispatchers.Default) {
+            if (m == "added") l.sortedByDescending { it.added }
+            else l.map { it to (Imdb.cached(it)?.rating ?: it.rating?.replace(',', '.')?.toFloatOrNull() ?: 0f) }
+                .sortedWith(compareByDescending<Pair<Item, Float>> { it.second }.thenByDescending { it.first.added }).map { it.first }
+        }
     }
 
     /** Lo ya calculado de una fila, al momento, o null. */
@@ -496,7 +510,7 @@ object Library {
         return gate.withPermit {
             saved() ?: run {
                 val base = baseStamp()
-                compute(kind, catId).also { if (base == baseStamp()) hits[key] = Hit(stamp(catId), System.currentTimeMillis(), it) }
+                ordered(catId, compute(kind, catId)).also { if (base == baseStamp()) hits[key] = Hit(stamp(catId), System.currentTimeMillis(), it) }
             }
         }
     }

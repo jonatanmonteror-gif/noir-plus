@@ -120,6 +120,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("speedOnTv", false)
         set(v) { sp.edit().putBoolean("speedOnTv", v).apply(); bump() }
 
+    /** Tele: dónde sigue el vídeo al salir del reproductor (ver ui/Mini.kt): "esquina", "portada", "fondo", "barra" o "no" (se para). */
+    var miniMode: String
+        get() = s("miniMode").ifEmpty { "esquina" }
+        set(v) { sp.edit().putString("miniMode", v).apply(); bump() }
+
     /** Tele: poner la pantalla a los fotogramas de la película (24, 25…). */
     var matchFps: Boolean
         get() = sp.getBoolean("matchFps", true)
@@ -379,9 +384,11 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putBoolean("guideEnabled", v).apply(); bump() }
 
     /** Columnas en las cuadrículas del móvil (2 o 3). */
-    /** Orden con el que se abren las carpetas ("Ver todo", "Todas"). Por defecto, lo más reciente primero. */
+    /** Orden de películas y series en las filas y en «Ver todo». Por defecto, por fecha de estreno. */
     var defaultSort: com.noirplus.tv.ui.SortMode
         get() = runCatching { com.noirplus.tv.ui.SortMode.valueOf(s("defaultSort")) }.getOrDefault(com.noirplus.tv.ui.SortMode.RECENT)
+            // El antiguo «Original» es ahora «Subido por el proveedor»
+            .let { if (it == com.noirplus.tv.ui.SortMode.DEFAULT) com.noirplus.tv.ui.SortMode.ADDED else it }
         set(v) { sp.edit().putString("defaultSort", v.name).apply(); bump() }
 
     var gridCols: Int
