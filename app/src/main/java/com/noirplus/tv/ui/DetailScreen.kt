@@ -87,7 +87,7 @@ private fun fmt(ms: Long): String {
 }
 
 /** Quita el nombre de la serie y el "S01E02" que muchos paneles ponen en el título. */
-private fun cleanTitle(title: String, series: String): String {
+internal fun cleanTitle(title: String, series: String): String {
     var t = title.trim()
     // Nombre de la serie al principio, aunque lleve "(2026)" u otro sufijo entre paréntesis.
     val base = series.replace(Regex("\\s*\\([^)]*\\)\\s*$"), "").trim()
@@ -255,7 +255,7 @@ private fun PhoneActions(fav: Boolean, onFav: () -> Unit, onPlay: () -> Unit, on
 }
 
 @Composable
-private fun PhonePlot(details: Details?, item: Item, expanded: Boolean) {
+private fun PhonePlot(details: Details?, item: Item, expanded: Boolean, crew: (() -> Unit)?) {
     val plot = details?.plot ?: item.plot ?: return
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp).animateContentSize()) {
         Text(plot, color = Col.Text.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
@@ -264,6 +264,7 @@ private fun PhonePlot(details: Details?, item: Item, expanded: Boolean) {
             listOfNotNull(details?.director?.let { "Dirección: $it" }, details?.cast?.let { "Reparto: $it" }).forEach {
                 Text(it, color = Col.Sub, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 8.dp))
             }
+            crew?.let { ActionButton("Ver qué más tienes suyo", modifier = Modifier.padding(top = 12.dp)) { it() } }
         }
     }
 }
@@ -329,6 +330,7 @@ private fun MovieDetail(item: Item) {
     val changes = prefs.changes.intValue
     val details by produceState<Details?>(null) { value = runCatching { src.movieDetails(item) }.getOrNull() }
     val trailer = rememberTrailer(item) { details?.tmdbId }
+    val crew = rememberCrew(item, details)
     val progress = remember(changes) { prefs.progress(item.key) }
     val fav = remember(changes) { prefs.isFavorite(item.key) }
     val playFr = remember { FocusRequester() }
@@ -365,7 +367,7 @@ private fun MovieDetail(item: Item) {
             Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
                 if (prefs.ratingsEnabled) MyRatingLine(item.key, { rate(item.rateTarget()) })
             }
-            PhonePlot(details, item, expanded)
+            PhonePlot(details, item, expanded, crew)
             if (progress != null) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     ActionButton("Ver desde el principio") { play(0) }
@@ -408,6 +410,7 @@ private fun MovieDetail(item: Item) {
                 ActionButton(if (fav) "✓  En mi lista" else "+  Mi lista", key = "d-fav") { prefs.toggleFavorite(item) }
                 if (prefs.ratingsEnabled) ActionButton(mine?.let { "Tu nota ${fmtStars(it.stars)} ★" } ?: "Valorar", key = "d-rate") { rate(item.rateTarget()) }
                 ActionButton("Tráiler", key = "d-trailer") { trailer() }
+                crew?.let { ActionButton("Reparto", key = "d-crew") { it() } }
             }
             // Resto de la saga que tienes en tu lista (sin título, para que quede limpio)
             val saga by produceState(emptyList<Item>(), item.key, details?.tmdbId) {
@@ -444,6 +447,7 @@ private fun SeriesDetail(item: Item) {
         value = r
     }
     val trailer = rememberTrailer(item) { sd?.details?.tmdbId }
+    val crew = rememberCrew(item, sd?.details)
     val seasons = sd?.seasons?.keys?.toList() ?: emptyList()
     var season by rememberSaveable { mutableIntStateOf(-1) }
     val last = remember(changes) { prefs.lastOf(item.key) }
@@ -540,7 +544,7 @@ private fun SeriesDetail(item: Item) {
             Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
                 if (prefs.ratingsEnabled) MyRatingLine(item.key, { rate(item.rateTarget()) })
             }
-            PhonePlot(sd?.details, item, expanded)
+            PhonePlot(sd?.details, item, expanded, crew)
             when {
                 sd == null && !failed -> Text("Cargando episodios…", color = Col.Sub, modifier = Modifier.padding(horizontal = 20.dp))
                 seasons.isEmpty() -> Text("No hay episodios disponibles", color = Col.Sub, modifier = Modifier.padding(horizontal = 20.dp))
@@ -593,6 +597,7 @@ private fun SeriesDetail(item: Item) {
                     val mineS = remember(changes) { prefs.rating(item.key) }
                     if (prefs.ratingsEnabled) ActionButton(mineS?.let { "Tu nota ${fmtStars(it.stars)} ★" } ?: "Valorar", key = "s-rate") { rate(item.rateTarget()) }
                     ActionButton("Tráiler", key = "s-trailer") { trailer() }
+                    crew?.let { ActionButton("Reparto", key = "s-crew") { it() } }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -636,6 +641,29 @@ private fun SeriesDetail(item: Item) {
     }
 }
 
+
+/** Abre la lista de nombres de la ficha para ver qué más tienes de cada uno, o null si no se sabe ninguno. */
+@Composable
+private fun rememberCrew(item: Item, details: Details?): (() -> Unit)? {
+    val nav = LocalNav.current
+    val menu = LocalItemMenu.current
+    fun names(s: String?) = s.orEmpty().split(',', ';').map { it.trim() }.filter { it.length > 2 }
+    // Lo que diga el proveedor; si no trae reparto, el de TMDB
+    val list by produceState(emptyList<Pair<String, String>>(), item.key, details) {
+        val d = details ?: return@produceState
+        var directors = names(d.director); var cast = names(d.cast)
+        if (cast.isEmpty()) runCatching {
+            val id = d.tmdbId?.takeIf { it.isNotBlank() && it != "0" } ?: com.noirplus.tv.data.Tmdb.idOf(item)
+            id?.let { com.noirplus.tv.data.Tmdb.upExtra(if (item.kind == com.noirplus.tv.data.Kind.SERIES) "tv" else "movie", it) }?.let { x -> cast = x.cast; if (directors.isEmpty()) directors = names(x.director) }
+        }
+        value = (directors.take(2).map { it to "Dirección" } + cast.take(10).map { it to "" }).distinctBy { it.first }
+    }
+    if (list.isEmpty()) return null
+    return {
+        menu(MenuTarget(com.noirplus.tv.data.Tmdb.clean(item.name).first, item.image, CREW_LABEL, favItem = null, rate = null,
+            actions = list.map { (n, job) -> (if (job.isEmpty()) n else "$n  ·  $job") to { nav.push(Screen.Person(null, n)) } }))
+    }
+}
 
 /**
  * Abre el tráiler en español en YouTube. Si TMDB no tiene uno en español, busca en YouTube

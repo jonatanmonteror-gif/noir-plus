@@ -87,9 +87,10 @@ class NoirRenderersFactory(ctx: Context, private val forcePcm: Boolean = false) 
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean,
     ): androidx.media3.exoplayer.audio.AudioSink? {
-        if (!forcePcm) return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
-        return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder()
-            .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+        val b = if (forcePcm) androidx.media3.exoplayer.audio.DefaultAudioSink.Builder()
+                .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+            else androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+        return b.setAudioProcessors(arrayOf(VoiceProcessor())) // voces claras y modo noche
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build()

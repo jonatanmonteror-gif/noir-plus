@@ -87,7 +87,7 @@ class H(BaseHTTPRequestHandler):
             if a == "get_vod_categories": return self.out(J(cats(12, "PELICULAS")))
             if a == "get_series_categories": return self.out(J(cats(8, "SERIES")))
             if a == "get_live_categories": return self.out(J([{"category_id": "1", "category_name": "ES| TDT"}]))
-            if a == "get_vod_info": return self.out(J({"info": {"plot": "Una historia inventada para la prueba.", "genre": "Drama", "duration": "01:30:00"}}))
+            if a == "get_vod_info": return self.out(J({"info": {"plot": "Una historia inventada para la prueba.", "cast": "Marta Nieto, Otro Actor Inventado", "director": "Directora Inventada", "genre": "Drama", "duration": "01:30:00"}}))
             if a == "get_series_info":
                 s = q.get("series_id")
                 return self.out(J({"info": {"plot": "Serie inventada."}, "episodes": {str(t): [{"id": f"{s}{t}{e}", "title": f"Capitulo {e}", "season": t, "episode_num": e, "container_extension": "mp4", "info": {}} for e in range(1, 9)] for t in range(1, 4)}}))
@@ -98,6 +98,14 @@ class H(BaseHTTPRequestHandler):
             if u.path.endswith("/images"):
                 k = int(m[-2]) % 4 if m[-2].isdigit() else 0
                 return self.out(J({"backdrops": [{"iso_639_1": None, "file_path": f"/b{k}.jpg"}], "logos": [] if k == 3 else [{"iso_639_1": "es", "file_path": f"/l{k}.png"}]}))
+            # Una actriz inventada, con películas y series de la lista (una sin id de TMDB, para buscarla por el nombre)
+            if u.path.endswith("/search/person"):
+                return self.out(J({"results": [{"id": 77, "name": "Marta Nieto", "gender": 1, "known_for_department": "Acting"}] if "marta" in q.get("query", "").lower() else []}))
+            if u.path.endswith("/person/77/combined_credits"):
+                def pel(i): return {"id": 100000+i if i % 3 else 1, "media_type": "movie", "title": title(i), "release_date": f"{2026-i%30}-05-05", "genre_ids": [18], "character": "X"}
+                return self.out(J({"cast": [pel(i) for i in (1, 2, 3, 40, 41, 99999)] + [{"id": 500004, "media_type": "tv", "name": title(4), "first_air_date": "2022-05-01", "genre_ids": [18]}, {"id": 500005, "media_type": "tv", "name": title(5), "genre_ids": [10767]}], "crew": []}))
+            if u.path.endswith("/recommendations") and q.get("page") == "1":
+                return self.out(J({"results": [{"id": 500000+i, "name": title(i), "first_air_date": "2020-01-01"} if m[2] == "tv" else {"id": 100000+i, "title": title(i), "release_date": "2020-01-01"} for i in range(20, 36)]}))
             return self.out(b"{}")
         if u.path.startswith("/img/"):
             f = os.path.join(W, os.path.basename(u.path))
@@ -118,6 +126,7 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith("/movie/"): return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
         # En el PC, la temporada 2 dura 10 minutos (para probar «Saltar intro»)
         if u.path.startswith("/series/") and os.environ.get("BASE") and u.path.split("/")[-1].split(".")[0][-2:-1] == "2": return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
+        if u.path.startswith("/series/") and "menu" in os.environ.get("GITHUB_REF_NAME", ""): return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
         if u.path.startswith("/series/"): return self.media(os.path.join(W, "corto.mp4"), "video/mp4")
         if u.path.startswith("/live/"):
             return self.media(os.path.join(W, "live.m3u8"), "application/vnd.apple.mpegurl") if u.path.endswith("m3u8") else self.media(os.path.join(W, "seg0.ts"), "video/mp2t")

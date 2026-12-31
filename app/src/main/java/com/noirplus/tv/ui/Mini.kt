@@ -123,6 +123,7 @@ object Mini {
         val c = s.req
         val prefs = Repo.prefs
         prefs.markWatched(c.parent ?: c.key)
+        if (Sleep.atEnd.value) { Sleep.clear(); close(save = false); return }
         val n = if (c.episodeIndex >= 0) episodeRequest(c, c.episodeIndex + 1) else null
         if (n == null) { prefs.removeProgress(c.key); close(save = false); return }
         prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))

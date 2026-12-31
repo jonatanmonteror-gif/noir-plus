@@ -99,6 +99,14 @@ fun SearchContent() {
         }
     }
 
+    // Actores y directores con ese nombre
+    val people by produceState(emptyList<com.noirplus.tv.data.Tmdb.Person>(), query) {
+        val q = query.trim()
+        if (q.length < 3) { value = emptyList(); return@produceState }
+        delay(450)
+        value = runCatching { com.noirplus.tv.data.Tmdb.people(q) }.getOrDefault(emptyList())
+    }
+
     fun keepQuery() {
         val q = query.trim()
         if (q.length >= 2) prefs.recentSearches = listOf(q) + prefs.recentSearches.filter { !it.equals(q, true) }
@@ -126,6 +134,18 @@ fun SearchContent() {
         }
     }
 
+    val peopleRow: @Composable () -> Unit = {
+        Column {
+            SectionTitle("Actores y directores")
+            TvHorizontalScroll {
+                LazyRow(contentPadding = PaddingValues(horizontal = edge, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(people, key = { it.id }) { p -> CategoryChip("${p.name}  ·  ${p.job}", selected = false) { keepQuery(); nav.push(Screen.Person(p.id, p.name)) } }
+                }
+            }
+        }
+    }
+    // Con nombre y apellido (o si no hay ningún título) salen primero; si no, debajo de los títulos
+    val peopleFirst = people.isNotEmpty() && (query.trim().contains(' ') || results?.isEmpty() == true)
     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
         Row(Modifier.then(if (d.tv) Modifier.focusProperties { enter = { fieldFr } }.focusGroup() else Modifier).padding(horizontal = edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
@@ -165,10 +185,11 @@ fun SearchContent() {
                 }
             }
             index == null || res == null -> Message("Buscando…")
-            res.isEmpty() -> Message("Sin resultados para «${query.trim()}»")
+            res.isEmpty() && people.isEmpty() -> Message("Sin resultados para «${query.trim()}»")
             // Tele y tableta: una fila por tipo. Móvil: cuadrícula con su título
             !d.compact -> TvRowScroll {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = d.bottomPad)) {
+                    if (peopleFirst) item(key = "people") { peopleRow() }
                     GROUPS.forEach { (k, label) ->
                         val l = res[k].orEmpty()
                         if (l.isNotEmpty()) item(key = label) {
@@ -178,9 +199,12 @@ fun SearchContent() {
                             }
                         }
                     }
+                    if (people.isNotEmpty() && !peopleFirst) item(key = "people") { peopleRow() }
                 }
             }
-            else -> LazyVerticalGrid(
+            else -> Column(Modifier.fillMaxSize()) {
+                if (people.isNotEmpty()) peopleRow()
+                LazyVerticalGrid(
                 columns = GridCells.Fixed(prefs.gridCols),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = edge, end = edge, top = 16.dp, bottom = d.bottomPad),
@@ -195,6 +219,7 @@ fun SearchContent() {
                             PosterCard(item, memKey = "search/${item.key}", fill = true, onFocus = {}) { open(item) }
                         }
                     }
+                }
                 }
             }
         }

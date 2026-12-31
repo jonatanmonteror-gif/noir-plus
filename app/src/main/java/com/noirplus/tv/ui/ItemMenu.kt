@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +37,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +73,8 @@ data class MenuTarget(
     /** Acciones extra (p. ej. «Volver a empezar»). */
     val actions: List<Pair<String, () -> Unit>> = emptyList(),
 )
+
+internal const val CREW_LABEL = "Reparto y dirección"
 
 /** Abre el menú de opciones (pulsación larga) desde cualquier pantalla. */
 val LocalItemMenu = staticCompositionLocalOf<(MenuTarget) -> Unit> { {} }
@@ -175,7 +181,7 @@ private fun ItemMenu(t: MenuTarget, onRate: (RateTarget) -> Unit, onClose: () ->
                         }
                     }
                 } else
-                Column(Modifier.padding(top = 6.dp)) {
+                Column(Modifier.padding(top = 6.dp).heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                     val fav = t.favItem
                     val live = fav?.kind == com.noirplus.tv.data.Kind.LIVE
                     var first = true
@@ -192,7 +198,8 @@ private fun ItemMenu(t: MenuTarget, onRate: (RateTarget) -> Unit, onClose: () ->
                         first = false
                     }
                     t.actions.forEach { (label, act) ->
-                        MenuRow(if (label.startsWith("Quitar")) androidx.compose.material.icons.Icons.Filled.Close
+                        MenuRow(if (t.label == CREW_LABEL) androidx.compose.material.icons.Icons.Filled.Person
+                            else if (label.startsWith("Quitar")) androidx.compose.material.icons.Icons.Filled.Close
                             else if (label.startsWith("Ir a la ficha")) androidx.compose.material.icons.Icons.Filled.Info
                             else if (label.startsWith("Ver ")) androidx.compose.material.icons.Icons.Filled.PlayArrow else androidx.compose.material.icons.Icons.Filled.Refresh,
                             label, focusRequester = if (first) firstFr else null) { onClose(); act() }
