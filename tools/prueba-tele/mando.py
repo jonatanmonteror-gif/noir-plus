@@ -212,6 +212,43 @@ if "gustos" in os.environ.get("GITHUB_REF_NAME", ""):
     lg = sh(f"run-as {PKG} cat shared_prefs/noirplus.xml"); m = re.search(r'name="taste">([^<]*)<', lg); log("cuenta: " + (m.group(1)[-160:].replace("&#9;", " ").replace("&#10;", " / ").replace("\t", " ").replace("\n", " / ") if m else "nada"))
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
 
+# Qué va en la barra (ramas con «barra»): se cambia en Ajustes y se mira en el reproductor
+if "barra" in os.environ.get("GITHUB_REF_NAME", ""):
+    has = lambda t: any(t in (x or "") for x in foc()[1]); todo = lambda: " / ".join(x for x in texts(tree()) if x)
+    def fuera():
+        for i in range(6):
+            if in_menu(foc()): break
+            key(BACK, 2)
+    def ver(n):
+        goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 6); key(OK, 2) if not sounding() else None; key(U, 1.5); shot(n); return todo()
+    start(); ready(); time.sleep(3); tx = ver("barra-antes"); check("de serie", "Ajustar subtítulos" not in tx and all(t in tx for t in ("Capítulos", "Audio", "Subtítulos", "Velocidad", "Apagar", "Más")), tx[:300]); key(BACK, 1); fuera()
+    ok = goto("Ajustes")
+    for i in range(10):
+        if foc()[1][:1] == ["Reproducción"]: break
+        key(D, .5)
+    key(OK, 2.5)
+    def fila(nombre):
+        """Baja hasta la fila de esa opción (su texto queda a la altura del foco)."""
+        for i in range(22):
+            t = tree(); f = foc()
+            y = [int(re.findall(r"\d+", e.get("bounds"))[1]) for e in t.iter("node") if (e.get("text") or "") == nombre] if t is not None else []
+            if f[0] not in (None, "?") and y and any(f[0][1] - 40 < v < f[0][3] + 20 for v in y) and any(x in ("En la barra", "En «Más»", "Oculto") for x in f[1]): return True
+            key(D, .6)
+        return False
+    check("fila Ajustar subtítulos", fila("Ajustar subtítulos"), str(foc())); shot("ajustes-barra")
+    for i in range(3): key(L, .4)
+    check("en la barra", has("En la barra"), str(foc())); key(OK, .8)
+    check("fila Apagar", fila("Apagar"), str(foc()))
+    for i in range(3): key(R, .4)
+    check("oculto", has("Oculto"), str(foc())); key(OK, .8); shot("ajustes-barra-cambiada"); fuera()
+    tx = ver("barra-despues"); check("cambia la barra", "Ajustar subtítulos" in tx and "Apagar" not in tx, tx[:300])
+    key(R, .5); key(R, .5); check("se llega", has("Ajustar subtítulos"), str(foc())); key(OK, 1.2); check("se abre", has("Retardo"), str(foc())); shot("barra-ajustar"); key(BACK, 1.2); check("Atras vuelve a la barra", has("Ajustar subtítulos") and "Velocidad" in todo(), str(foc()))
+    for i in range(4):
+        if has("Más"): break
+        key(R, .5)
+    key(OK, 1.2); tx = todo(); check("en Más quedan Sonido e Imagen", has("Sonido") and "Imagen" in tx and "Ajustar" not in tx, tx[:300]); key(BACK, 1.2); check("Atras vuelve a Más", has("Más"), str(foc()))
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
+
 # Solo las opciones del reproductor (ramas con «menu»)
 if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
     start(); ready(); time.sleep(3)

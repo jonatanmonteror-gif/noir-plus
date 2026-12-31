@@ -112,11 +112,11 @@ fun OptionStrip(
                 .padding(horizontal = 56.dp).padding(bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(14.dp))
             // Siempre el mismo alto: así el título no da saltos al pasar por «Más»
             Column(Modifier.heightIn(min = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-            item.note?.let { Text(it, color = Color(0xFFD6D6DC), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = if (has) 8.dp else 6.dp)) }
+            item.note?.let { Text(it, color = Color(0xFFD6D6DC), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = if (has) 8.dp else 6.dp)) }
             if (item.episodes.isNotEmpty()) EpisodePicker(item.episodes, valueFr, chipFr, item.onEpisode)
             else if (has) key(level, item.key) {
                 val cur = item.choices.indexOfFirst { it.on }.let { if (it >= 0) it else item.choices.size / 2 }
@@ -140,7 +140,7 @@ fun OptionStrip(
                                     .padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 230.dp),
                                 color = if (f) Color.Black else if (c.on) Color.White else Color(0xFFC9C9D0),
                                 fontFamily = if (c.font >= 0) subFontFamily(c.font) else null,
-                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -166,7 +166,7 @@ fun OptionStrip(
                             if (o.plain) {
                                 // Sin fondo: elegido, el texto en blanco y una raya debajo
                                 Box(Modifier.height(42.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                                    Text(o.label, color = if (f) Color.White else Color(0xFFB4B4BC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text(o.label, color = if (f) Color.White else Color(0xFFB4B4BC), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     if (f) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).width(24.dp).height(2.dp).clip(RoundedCornerShape(50)).background(Color.White))
                                 }
                                 return@Focusable
@@ -177,8 +177,8 @@ fun OptionStrip(
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 o.icon?.let { Image(painterResource(it), null, Modifier.size(17.dp), colorFilter = ColorFilter.tint(ink)) }
-                                Text(o.label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                if (o.value.isNotEmpty()) Text(o.value, color = if (f) Color.Black.copy(alpha = 0.6f) else Color(0xFFB4B4BC), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                                Text(o.label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                if (o.value.isNotEmpty()) Text(o.value, color = if (f) Color.Black.copy(alpha = 0.6f) else Color(0xFFB4B4BC), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
                             }
                         }
@@ -187,11 +187,11 @@ fun OptionStrip(
             }
             if (dur > 0) {
                 Row(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(clock(pos), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(clock(pos), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.26f))) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / dur).coerceIn(0f, 1f)).background(Color.White))
                     }
-                    Text(clock(dur), color = Col.Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(clock(dur), color = Col.Sub, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -229,7 +229,7 @@ private fun EpisodePicker(all: List<OptEpisode>, cardFr: FocusRequester, chipFr:
                     shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = if (n == season) seasonFr else null, onClick = { season = n },
                 ) { f ->
                     Text("Temporada $n", Modifier.background(if (f) Color.White else if (n == season) Color.White.copy(alpha = 0.24f) else Color.Transparent)
-                        .padding(horizontal = 13.dp, vertical = 7.dp), color = if (f) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        .padding(horizontal = 13.dp, vertical = 7.dp), color = if (f) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -258,7 +258,7 @@ private fun EpisodePicker(all: List<OptEpisode>, cardFr: FocusRequester, chipFr:
                                 }
                             }
                             Text(e.title, Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = if (f) Color.Black else Color.White,
-                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

@@ -274,12 +274,21 @@ fun SettingsContent() {
     }
     val secPlayer: @Composable () -> Unit = {
             Section("Reproductor") {
-                Note(if (d.tv) "Mientras ves algo, la flecha arriba (o la ruedita) abre abajo todas las opciones. Aquí eliges cuáles tienen además su propio botón." else "Cada opción va en un sitio: como botón en pantalla o dentro de la ruedita, nunca en los dos. Dentro de la ruedita cada opción se despliega al pulsarla.")
-                QuickToggle("Audio (idioma)", "audio")
-                QuickToggle("Subtítulos (elegir pista)", "cc")
-                QuickToggle("Opciones de subtítulos", "subopts")
-                if (!d.tv) QuickToggle("Velocidad", "speed")  // en la tele va siempre en las opciones de abajo
-                QuickToggle("Formato de imagen", "format")
+                if (d.tv) {
+                    Note("La botonera que sale con la flecha arriba mientras ves algo. Elige qué va en la barra, qué se guarda en «Más» y qué no quieres ver.")
+                    listOf("eps" to "Capítulos", "audio" to "Audio", "cc" to "Subtítulos", "subs" to "Ajustar subtítulos", "speed" to "Velocidad",
+                        "sleep" to "Apagar", "sound" to "Sonido", "format" to "Imagen").forEach { (k, label) ->
+                        val at = remember(prefs.changes.intValue) { prefs.barPlace(k) }
+                        ChoiceRow(label, listOf("En la barra", "En «Más»", "Oculto"), at, "bar-$k") { prefs.setBarPlace(k, it) }
+                    }
+                } else {
+                    Note("Cada opción va en un sitio: como botón en pantalla o dentro de la ruedita, nunca en los dos. Dentro de la ruedita cada opción se despliega al pulsarla.")
+                    QuickToggle("Audio (idioma)", "audio")
+                    QuickToggle("Subtítulos (elegir pista)", "cc")
+                    QuickToggle("Opciones de subtítulos", "subopts")
+                    QuickToggle("Velocidad", "speed")
+                    QuickToggle("Formato de imagen", "format")
+                }
                 if (d.tv) ChoiceRow("Igualar la pantalla a la película", listOf("Sí", "No"), if (prefs.matchFps) 0 else 1, "mfps",
                     note = "Películas y series sin tironcitos en los movimientos de cámara. Al empezar y al salir, la pantalla puede quedarse en negro un segundo. Si te molesta, quítalo.") { prefs.matchFps = it == 0 }
                 if (d.tv) ChoiceRow("Cambiar velocidad en la tele", listOf("Sí", "No"), if (prefs.speedOnTv) 0 else 1, "sptv",
