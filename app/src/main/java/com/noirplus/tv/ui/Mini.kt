@@ -59,6 +59,7 @@ import kotlinx.coroutines.launch
 /** Guarda por dónde vas (o que ya lo has terminado). Lo usan el reproductor y el vídeo en pequeño. */
 internal fun saveProgressOf(c: PlayRequest, url: String, p: Long, d: Long) {
     if (c.isLive || d <= 0) return
+    com.noirplus.tv.data.Seen.flush()
     val prefs = Repo.prefs
     // Visto al 95% o más = terminado: entra en "Recomendados para ti" y sale de "Continuar viendo"
     if (p > d * 0.95) { prefs.markWatched(c.parent ?: c.key); prefs.removeProgress(c.key) }
@@ -257,6 +258,7 @@ internal fun MiniLayer() {
         }
     }
     LaunchedEffect(s) { while (true) { delay(15_000); Mini.save() } }
+    LaunchedEffect(s) { while (true) { delay(1000); if (nav.top !is Screen.Player && s.exo.isPlaying) com.noirplus.tv.data.Seen.tick(s.req, s.exo.currentPosition, s.exo.duration) } }
     // Al elegir perfil o quitar la cuenta, se cierra
     val gate = ProfileGate.open.value
     LaunchedEffect(gate, nav.top == Screen.Setup) { if (gate || nav.top == Screen.Setup) Mini.close() }

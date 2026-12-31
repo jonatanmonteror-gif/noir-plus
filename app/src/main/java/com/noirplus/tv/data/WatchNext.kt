@@ -23,7 +23,7 @@ object WatchNext {
         if (!prefs.isTv || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val app = ctx.applicationContext
         // Del perfil infantil no se enseña nada fuera de la app
-        val list = if (prefs.watchNext && !prefs.isKids && prefs.hasAccount()) prefs.history().take(8) else emptyList()
+        val list = if (prefs.watchNext && !prefs.isKids && prefs.hasAccount()) Seen.continuing(prefs.history()).take(8) else emptyList()
         scope.launch { runCatching { write(app, list) }.onFailure { ErrorLog.note("Continuar viendo en la tele", it) } }
     }
 

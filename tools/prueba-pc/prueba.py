@@ -55,7 +55,12 @@ def caratulas(tope=60):
 exe = [f for f in glob.glob(os.environ["GITHUB_WORKSPACE"] + "/desktop/build/compose/binaries/main/app/*/bin/*")][0]
 subprocess.Popen(["openbox"]); time.sleep(1)
 app = subprocess.Popen([exe], env={**os.environ, "JAVA_TOOL_OPTIONS": "-Dskiko.renderApi=SOFTWARE"}, stdout=open("/tmp/w/app.log", "w"), stderr=subprocess.STDOUT)
-time.sleep(25); foto("inicio"); clic(1448, 835, 1)
+time.sleep(25)
+# A veces la ventana se abre desplazada y los clics caen en el botón de al lado: siempre arriba a la izquierda y entera
+for w in subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Noir"], capture_output=True, text=True).stdout.split():
+    sh("xdotool", "windowactivate", w); sh("xdotool", "windowmove", w, "0", "0"); sh("xdotool", "windowsize", w, "1600", "900")
+    di("ventana", subprocess.run(["xdotool", "getwindowgeometry", w], capture_output=True, text=True).stdout.split())
+time.sleep(2); foto("inicio"); clic(1448, 835, 1)
 if MODO == "nueva":
     f = foto("aviso"); comprueba("salta el aviso del programa", hay(f, "programa", "aviso")); pulsa("Cerrar", 240, 0)
 menu("Inicio", 2); menu("Series", 0); di("TIEMPO Series (primera vez):", caratulas())
@@ -65,7 +70,10 @@ time.sleep(6)
 menu("Inicio", 2); menu("Series", 0); di("TIEMPO Series (al volver):", caratulas()); time.sleep(3)
 if MODO == "nueva":
     f = foto("plataformas"); comprueba("Series se abre en Plataformas y sin Estrenos", hay(f, "netflix", "recien subido") and not hay(f, "estrenos"))
-    menu("Buscar", 2); sh("xdotool", "type", "--delay", "60", "sombra"); time.sleep(3); f = foto("buscar")
+    menu("Buscar", 2); sh("xdotool", "type", "--delay", "60", "marta nieto"); time.sleep(3); f = foto("buscar-actriz"); comprueba("sale la actriz en Buscar", hay(f, "actores y directores", "marta nieto"))
+    pulsa("Actriz", 240, 170, 5); f = foto("actriz"); comprueba("lo que hay de la actriz", hay(f, "6 titulos", "series"))
+    menu("Inicio", 2); menu("Buscar", 2); sh("xdotool", "key", "ctrl+a"); sh("xdotool", "key", "BackSpace"); time.sleep(1)
+    sh("xdotool", "type", "--delay", "60", "sombra"); time.sleep(3); f = foto("buscar")
     comprueba("buscador por tipos", hay(f, "películas", "series"))
     sh("xdotool", "type", "--delay", "60", " sombra sombra 0"); time.sleep(2.5)
     pulsa("Series", 240, 100); time.sleep(1); foto("buscar-series"); clic(365, 330, 6)

@@ -32,7 +32,7 @@ object Library {
     fun isVirtual(catId: String) = catId.startsWith("__")
     fun isPlatformList(catId: String) = catId.startsWith(PLAT) || catId == NO_PLAT
 
-    private suspend fun visibleAll(kind: Kind): List<Item> {
+    internal suspend fun visibleAll(kind: Kind): List<Item> {
         val src = Repo.source ?: return emptyList()
         val prefs = Repo.prefs
         return src.all(kind).filter { prefs.visible(kind, it.categoryId) }
@@ -46,7 +46,17 @@ object Library {
     }
 
     /** De unos títulos de TMDB, los que hay en tu lista, en el mismo orden. */
-    private suspend fun inMyList(kind: Kind, wanted: List<Tmdb.Credit>, skip: Set<String> = emptySet()): List<Item> {
+    private suspend fun inMyList(kind: Kind, wanted: List<Tmdb.Credit>, skip: Set<String> = emptySet()): List<Item> = match(kind, wanted, skip).filterNotNull()
+
+    /** De cada título de tu lista que esté entre esos, su id de TMDB. */
+    internal suspend fun matching(kind: Kind, wanted: List<Tmdb.Credit>): Map<String, String> {
+        val l = wanted.filter { it.kind == kind }
+        val m = match(kind, l, emptySet())
+        return l.indices.mapNotNull { i -> m.getOrNull(i)?.let { it.key to l[i].id } }.toMap()
+    }
+
+    /** En cada hueco, el título de tu lista que corresponde (o null). Los huecos siguen el orden de [wanted] ya filtrado por tipo. */
+    private suspend fun match(kind: Kind, wanted: List<Tmdb.Credit>, skip: Set<String>): List<Item?> {
         val l = wanted.filter { it.kind == kind }
         if (l.isEmpty()) return emptyList()
         val byId = HashMap<String, Int>()
@@ -60,18 +70,7 @@ object Library {
                 else byTitle[p.key]?.firstOrNull { val y = l[it].year; val mine = p.year; mine == null || y == 0 || kotlin.math.abs(y - mine) <= 1 }
             if (i != null && found[i] == null) found[i] = m
         }
-        return found.filterNotNull()
-    }
-
-    /** Para la fila «Porque viste…»: lo último que has terminado y de lo que hay al menos 5 títulos parecidos en tu lista. */
-    suspend fun because(): Item? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-        if (!Tmdb.configured()) return@withContext null
-        val src = Repo.source ?: return@withContext null
-        val keys = Repo.prefs.watched().take(6)
-        if (keys.isEmpty()) return@withContext null
-        val mine = HashMap<String, Item>()
-        for (k in listOf(Kind.MOVIE, Kind.SERIES)) visibleAll(k).forEach { if (it.key in keys) mine[it.key] = it }
-        keys.firstNotNullOfOrNull { k -> mine[k]?.takeIf { items(it.kind, BECAUSE + it.key).size >= 5 } }
+        return found.toList()
     }
 
     private val sagaCache = java.util.concurrent.ConcurrentHashMap<String, List<Item>>()
@@ -116,7 +115,7 @@ object Library {
 
     private fun stamp(catId: String): String = baseStamp() + when {
         catId.startsWith(GENRE) -> "|g" + Tmdb.genreVersion.intValue
-        catId == RECO -> "|r" + Repo.prefs.changes.intValue
+        catId == RECO || catId.startsWith(BECAUSE) -> "|r" + Reco.stamp()
         else -> ""
     } + if (sortable(catId)) "|o" + Repo.prefs.defaultSort.name else ""
 
@@ -167,7 +166,7 @@ object Library {
                 catId == TREND -> Tmdb.catalog(kind, Tmdb.TRENDING)
                 catId.startsWith(PERSON) -> Tmdb.personCredits(catId.removePrefix(PERSON))
                 catId.startsWith(BECAUSE) -> { val k = catId.removePrefix(BECAUSE); Repo.source?.all(kind)?.firstOrNull { it.key == k }?.let { Tmdb.similar(it) } }
-                catId == RECO -> { Tmdb.allCatalogs(Kind.MOVIE); Tmdb.allCatalogs(Kind.SERIES); Tmdb.catalog(kind, Tmdb.TRENDING) }
+                catId == RECO -> { Tmdb.allCatalogs(Kind.MOVIE); Tmdb.allCatalogs(Kind.SERIES); Reco.prefetch(kind) }
                 catId.startsWith(PLAT) -> {
                     val g = catId.removePrefix(PLAT)
                     Tmdb.catalog(kind, g)
@@ -208,44 +207,12 @@ object Library {
                     .sortedByDescending { it.second }
                     .map { it.first.item }.toList()
             }
-            catId == RECO -> {
-                if (kind == Kind.LIVE) return@withContext emptyList()
-                val prefs = Repo.prefs
-                // El gusto sale de lo que has visto COMPLETO (>=95%) y de lo que tienes en Mi lista
-                val need = prefs.watched().toSet()
-                val favKeys = prefs.favorites().map { it.key }.toSet()
-                // Si aún no hay nada de eso (tele nueva, p. ej.), vale lo que tienes a medias
-                val seedKeys = (need + favKeys).ifEmpty { prefs.history().map { it.parent ?: it.key }.toSet() }
-                if (seedKeys.isEmpty()) return@withContext emptyList()
-                val seeds = ArrayList<Item>()
-                for (k in listOf(Kind.MOVIE, Kind.SERIES)) seeds += src.all(k).filter { it.key in seedKeys }
-                // No recomendar lo que ya has visto, lo que tienes a medias ni lo que está en Mi lista
-                val seen = (need + prefs.history().map { it.parent ?: it.key } + prefs.history().map { it.key } + prefs.favorites().map { it.key }).toSet()
-                // Peso por género de TMDB a partir de todo lo que te gusta (de pelis y series)
-                val weight = HashMap<Int, Int>()
-                for (k in listOf(Kind.MOVIE, Kind.SERIES)) {
-                    val cats = runCatching { Tmdb.allCatalogs(k) }.getOrNull()?.values ?: continue
-                    seeds.filter { it.kind == k }.forEach { s -> Tmdb.genresOf(s, cats)?.forEach { g -> weight[g] = (weight[g] ?: 0) + 1 } }
-                }
-                // Mientras TMDB aún no sabe los géneros de lo que terminaste, mostramos lo que está
-                // en tendencia (sin lo ya visto) para que la fila no salga vacía; luego se afina por gustos.
-                if (weight.isEmpty()) return@withContext compute(kind, TREND).filter { it.key !in seen }.take(40)
-                val cats = Tmdb.allCatalogs(kind).values
-                visibleAll(kind).asSequence()
-                    .filter { it.key !in seen && !it.image.isNullOrBlank() }
-                    .mapNotNull { i -> val g = Tmdb.genresOf(i, cats) ?: return@mapNotNull null
-                        val s = g.sumOf { weight[it] ?: 0 }; if (s > 0) i to s else null }
-                    .distinctBy { Tmdb.prep(it.first).key }
-                    .sortedWith(compareByDescending<Pair<Item, Int>> { it.second }.thenByDescending { it.first.added })
-                    .map { it.first }.take(40).toList()
-            }
+            catId == RECO -> if (kind == Kind.LIVE) emptyList() else Reco.items(kind)
             catId.startsWith(PERSON) -> inMyList(kind, Tmdb.personCredits(catId.removePrefix(PERSON)))
             catId.startsWith(BECAUSE) -> {
                 val k = catId.removePrefix(BECAUSE)
                 val it = src.all(kind).firstOrNull { it.key == k } ?: return@withContext emptyList()
-                // Sin lo que ya has visto o tienes a medias
-                val seen = (Repo.prefs.watched() + Repo.prefs.history().map { h -> h.parent ?: h.key } + k).toSet()
-                inMyList(kind, Tmdb.similar(it), seen).take(40)
+                inMyList(kind, Tmdb.similar(it), Reco.skip() + k).take(40)
             }
             catId == TREND -> {
                 val c = Tmdb.catalog(kind, Tmdb.TRENDING) ?: return@withContext emptyList()

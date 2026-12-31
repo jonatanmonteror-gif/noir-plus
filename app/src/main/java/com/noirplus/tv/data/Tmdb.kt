@@ -905,6 +905,42 @@ object Tmdb {
 
     private val peopleFound = ConcurrentHashMap<String, List<Person>>()
     private val credits = ConcurrentHashMap<String, List<Credit>>()
+    private val mainOf = ConcurrentHashMap<String, List<String>>()
+
+    // Parecidos, filmografías y repartos se guardan 30 días en el aparato: si no, habría que pedirlos en cada arranque
+    private const val KEEP = 30L * 86_400_000L
+    private val saved = ConcurrentHashMap<String, Pair<Long, String>>()
+    @Volatile private var savedLoaded = false
+    private fun savedFile() = file?.parentFile?.let { File(it, "parecidos1.tsv") }
+    @Synchronized private fun loadSaved() {
+        if (savedLoaded) return
+        savedLoaded = true
+        runCatching { savedFile()?.takeIf { it.exists() }?.forEachLine { l -> val p = l.split('\t', limit = 3); val t = p.getOrNull(1)?.toLongOrNull() ?: 0L; if (p.size == 3 && System.currentTimeMillis() - t < KEEP) saved[p[0]] = t to p[2] } }
+    }
+    private fun kept(k: String): String? { loadSaved(); return saved[k]?.second }
+    @Synchronized private fun keep(k: String, v: String) {
+        saved[k] = System.currentTimeMillis() to v
+        while (saved.size > 150) saved.entries.minByOrNull { it.value.first }?.let { saved.remove(it.key) } ?: break
+        runCatching { savedFile()?.writeText(saved.entries.joinToString("\n") { "${it.key}\t${it.value.first}\t${it.value.second}" }) }
+    }
+    private fun pack(l: List<Credit>) = l.joinToString(";") { "${it.id},${if (it.kind == Kind.SERIES) 's' else 'm'},${it.date},${it.keys.joinToString("|")}" }
+    private fun unpack(t: String): List<Credit> = t.split(';').mapNotNull { x ->
+        val p = x.split(',', limit = 4); val d = p.getOrNull(2)?.toIntOrNull() ?: return@mapNotNull null
+        if (p.size < 4) null else Credit(p[0], if (p[1] == "s") Kind.SERIES else Kind.MOVIE, p[3].split('|').filter { it.isNotBlank() }, d / 10000, d)
+    }
+
+    /** Dirección y los cuatro primeros del reparto (sus id de TMDB). */
+    suspend fun mainPeople(item: Item): List<String> {
+        val k = "g" + item.key
+        mainOf[k]?.let { return it }
+        kept(k)?.let { t -> return t.split(',').filter { it.isNotBlank() }.also { mainOf[k] = it } }
+        val series = item.kind == Kind.SERIES
+        val o = get((if (series) "/tv/" else "/movie/") + (idOf(item) ?: return emptyList()), "append_to_response=credits") ?: return emptyList()
+        val c = o.optJSONObject("credits")
+        val head = if (series) o.optJSONArray("created_by").objects() else c?.optJSONArray("crew").objects().filter { it.optString("job") == "Director" }
+        return (head.take(2) + c?.optJSONArray("cast").objects().take(4)).map { it.optString("id") }.filter { it.isNotBlank() }.distinct()
+            .also { mainOf[k] = it; keep(k, it.joinToString(",")) }
+    }
 
     private fun org.json.JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
@@ -936,25 +972,27 @@ object Tmdb {
     /** Todo lo que ha hecho una persona, como intérprete o en la dirección (sin concursos, noticias ni entrevistas). */
     suspend fun personCredits(id: String): List<Credit> {
         credits["p$id"]?.let { return it }
+        kept("p$id")?.let { t -> return unpack(t).also { credits["p$id"] = it } }
         val o = get("/person/$id/combined_credits") ?: return emptyList()
         val skip = setOf(10763, 10764, 10767)
         val all = o.optJSONArray("cast").objects().filter { c ->
             val g = c.optJSONArray("genre_ids"); (0 until (g?.length() ?: 0)).none { g?.optInt(it) in skip } && !c.optString("character").contains("Self")
         } + o.optJSONArray("crew").objects().filter { it.optString("job") == "Director" || it.optString("job") == "Creator" }
         return all.mapNotNull { credit(it, if (it.optString("media_type") == "tv") Kind.SERIES else Kind.MOVIE) }
-            .distinctBy { it.kind.name + it.id }.sortedByDescending { it.date }.also { credits["p$id"] = it }
+            .distinctBy { it.kind.name + it.id }.sortedByDescending { it.date }.also { credits["p$id"] = it; keep("p$id", pack(it)) }
     }
 
     /** Lo que TMDB recomienda a quien ha visto este título, en su orden. */
     suspend fun similar(item: Item): List<Credit> {
         val k = "s" + item.key
         credits[k]?.let { return it }
+        kept(k)?.let { t -> return unpack(t).also { credits[k] = it } }
         val type = if (item.kind == Kind.SERIES) "tv" else "movie"
         val id = idOf(item) ?: return emptyList()
         val out = ArrayList<Credit>()
         for (page in 1..2) (get("/$type/$id/recommendations", "page=$page") ?: break).optJSONArray("results").objects().forEach { o -> credit(o, item.kind)?.let { out += it } }
         get("/$type/$id/similar")?.optJSONArray("results").objects().forEach { o -> credit(o, item.kind)?.let { out += it } }
-        return out.distinctBy { it.id }.also { if (it.isNotEmpty()) credits[k] = it }
+        return out.distinctBy { it.id }.also { if (it.isNotEmpty()) { credits[k] = it; keep(k, pack(it)) } }
     }
 
     /** Id de TMDB de un título de tu lista: el del proveedor o, si no lo trae, buscándolo por su nombre. */
