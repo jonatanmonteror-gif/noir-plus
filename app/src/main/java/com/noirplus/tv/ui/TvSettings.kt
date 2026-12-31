@@ -79,8 +79,9 @@ object Quick {
                 val done = mutableListOf<String>()
                 val news = mutableListOf<String>()
                 var failed: String? = null
+                var counted = false
                 Repo.refresh(kinds) { st ->
-                    if (st.count != null && st.new != null) news += "${nf.format(st.new)} ${kindPlural(st.kind)}"
+                    if (st.count != null && st.new != null) { counted = true; if (st.new > 0) news += "${nf.format(st.new)} ${kindPlural(st.kind)}" }
                     if (st.error != null) failed = "Error en ${kindPlural(st.kind)}: ${st.error}"
                     refreshStatus.value = when {
                         st.error != null -> failed
@@ -90,7 +91,7 @@ object Quick {
                 }
                 refreshStatus.value = if (done.isEmpty()) failed ?: "No se ha podido actualizar la lista." else
                     "Listo: " + done.joinToString("  ·  ") + (failed?.let { "\n$it" } ?: "") +
-                        if (news.isNotEmpty()) "\nNuevo desde la última vez: " + news.joinToString(", ") else ""
+                        if (news.isNotEmpty()) "\nNuevo desde la última vez: " + news.joinToString(", ") else if (counted) "\nNada nuevo desde la última vez." else ""
             } catch (c: kotlinx.coroutines.CancellationException) { throw c
             } catch (t: Throwable) { refreshStatus.value = "No se ha podido actualizar la lista."
             } finally { refreshing.value = false }
@@ -257,11 +258,11 @@ internal fun QuickPanel(onClose: () -> Unit, onPage: (String) -> Unit) {
 @Composable
 private fun Tile(modifier: Modifier, icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
     Focusable(modifier.height(86.dp), shape = RoundedCornerShape(14.dp), focusScale = 1f, onClick = onClick) { f ->
-        Column(Modifier.fillMaxSize().background(if (f) Color.White else Color(0xFF26262B)).padding(horizontal = 15.dp, vertical = 13.dp)) {
-            Icon(icon, null, tint = if (f) Color.Black else Color.White, modifier = Modifier.size(21.dp))
+        Column(Modifier.fillMaxSize().background(if (f) Color.White else Color(0xFF26262B)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Icon(icon, null, tint = if (f) Color.Black else Color.White, modifier = Modifier.size(20.dp))
             Spacer(Modifier.weight(1f))
-            Text(title, color = if (f) Color.Black else Col.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, color = if (f) Color.Black.copy(alpha = 0.62f) else Color(0xFFA0A0A8), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = if (f) Color.Black else Col.Text, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, color = if (f) Color.Black.copy(alpha = 0.62f) else Color(0xFFA0A0A8), fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

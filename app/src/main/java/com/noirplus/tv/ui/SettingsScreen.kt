@@ -65,6 +65,7 @@ private fun Section(title: String, flat: Boolean = false, content: @Composable (
     if (LocalDims.current.tv) {
         Column(Modifier.fillMaxWidth()) {
             if (LocalSectionTitles.current) Text(title, color = Color(0xFFA0A0A8), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, top = 16.dp, bottom = 8.dp))
+            else Spacer(Modifier.height(6.dp))
             content()
         }
         return
@@ -354,7 +355,7 @@ fun SettingsContent() {
                         key = "mc-url") { myContentDialog = true }
                 }
                 ChoiceRow("Mostrar en este aparato", listOf("Sí", "No"), if (prefs.myContentOn) 0 else 1, "mc-on",
-                    note = "De serie viene en «No».") { prefs.myContentOn = it == 0 }
+                    note = "De serie viene desactivado.") { prefs.myContentOn = it == 0 }
             }
     }
     val secPlatforms: @Composable () -> Unit = {

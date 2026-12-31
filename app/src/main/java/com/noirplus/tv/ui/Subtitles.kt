@@ -272,7 +272,7 @@ fun StepperRow(label: String, value: String, onMinus: () -> Unit, onPlus: () -> 
 @Composable
 fun ChoiceRow(label: String, options: List<String>, selected: Int, keyPrefix: String, note: String? = null, onSelect: (Int) -> Unit) {
     // Tele: lo que es sí o no se cambia pulsando la fila, y a la derecha pone cómo está
-    if (LocalDims.current.tv && options == listOf("Sí", "No")) { TvDivider(); TvRow(label, onOff(selected == 0), note, "$keyPrefix-0") { onSelect(1 - selected) }; return }
+    if (LocalDims.current.tv && (options == listOf("Sí", "No") || options == listOf("Mostrar", "Ocultar"))) { TvDivider(); TvRow(label, onOff(selected == 0), note, "$keyPrefix-0") { onSelect(1 - selected) }; return }
     SettingRow(label, note) { Segmented(options, selected, keyPrefix, onSelect) }
 }
 
