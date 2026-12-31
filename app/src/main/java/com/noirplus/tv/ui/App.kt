@@ -193,6 +193,13 @@ fun App() {
             // Tele: lo que sigues viendo, en pequeño
             if (dims.tv) { MiniLayer(); TvOverlay.content.value?.invoke() }
             }
+            // Apagado automático por tiempo: para el vídeo entero o el que va en pequeño
+            val sleepAt = Sleep.at.longValue
+            LaunchedEffect(sleepAt) {
+                if (sleepAt == 0L) return@LaunchedEffect
+                while (System.currentTimeMillis() < sleepAt) delay(1000)
+                if (nav.top is Screen.Player) Sleep.fire() else { Sleep.clear(); Mini.close() }
+            }
             LaunchedEffect(top) {
                 delay(1500)
                 mem.restore = false

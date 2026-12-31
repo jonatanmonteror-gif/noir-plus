@@ -625,6 +625,26 @@ class Prefs(ctx: Context) {
         sp.edit().putString("seriesTracks", all.toString()).apply()
     }
 
+    // ---------- Velocidad por serie o película ----------
+    /** Velocidad a la que viste por última vez esta serie o película (1 = normal). */
+    fun speedOf(key: String): Float = runCatching {
+        JSONObject(sp.getString("speeds", "{}") ?: "{}").optDouble(key, 1.0).toFloat().coerceIn(0.5f, 2f)
+    }.getOrDefault(1f)
+
+    fun setSpeedOf(key: String, v: Float) {
+        val all = runCatching { JSONObject(sp.getString("speeds", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        if (v == 1f && !all.has(key)) return
+        all.remove(key)
+        if (v != 1f) all.put(key, Math.round(v * 100) / 100.0)
+        while (all.length() > 200) all.remove(all.keys().next())
+        sp.edit().putString("speeds", all.toString()).apply()
+    }
+
+    /** Sonido mientras ves algo en la tele: 0 normal, 1 voces claras, 2 modo noche. */
+    var soundMode: Int
+        get() = sp.getInt("soundMode", 0)
+        set(v) { sp.edit().putInt("soundMode", v.coerceIn(0, 2)).apply(); bump() }
+
     // ---------- Intro por serie ----------
     /** Dónde empieza y acaba la intro de una serie (ms), aprendido de lo que saltaste tú. */
     fun introOf(parent: String): Pair<Long, Long>? = runCatching {

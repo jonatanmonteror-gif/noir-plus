@@ -17,7 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -25,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,19 +43,30 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 
 /** Un valor que se puede elegir (1,25×, Castellano…). */
 class OptChoice(val label: String, val on: Boolean = false, val font: Int = -1, val pick: () -> Unit)
 
 /** Una de las cosas que se cambian mientras ves algo (audio, velocidad…), con lo que hay puesto. */
-class OptItem(val key: String, val label: String, val icon: Int?, val value: String, val choices: List<OptChoice>, val note: String? = null)
+class OptItem(val key: String, val label: String, val icon: Int?, val value: String, val choices: List<OptChoice>, val note: String? = null,
+    val episodes: List<OptEpisode> = emptyList(), val onEpisode: (Int) -> Unit = {})
+
+/** Un capítulo de la serie que estás viendo. [index]: su puesto en toda la serie. */
+class OptEpisode(val index: Int, val season: Int, val title: String, val image: String?, val seen: Float, val now: Boolean)
 
 /**
  * Tele: opciones mientras ves algo, abajo y centradas, justo encima del tiempo.
@@ -70,7 +86,7 @@ fun OptionStrip(
     if (items.isEmpty()) return
     var sel by remember(level) { mutableStateOf(start) }
     val item = items.firstOrNull { it.key == sel } ?: items.first()
-    val has = item.choices.isNotEmpty()
+    val has = item.choices.isNotEmpty() || item.episodes.isNotEmpty()
     val chipFr = remember { FocusRequester() }
     val valueFr = remember { FocusRequester() }
     LaunchedEffect(level) {
@@ -84,7 +100,7 @@ fun OptionStrip(
     LaunchedEffect(Unit) { show.animateTo(1f, tween(170)) }
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = show.value }.pointerInput(Unit) { detectTapGestures { onOutside() } }) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(420.dp)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (item.episodes.isNotEmpty()) 560.dp else 420.dp)
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.94f)))))
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { translationY = (1f - show.value) * 24.dp.toPx() }
@@ -94,7 +110,8 @@ fun OptionStrip(
             if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(18.dp))
             item.note?.let { Text(it, color = Color(0xFFD6D6DC), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = if (has) 10.dp else 0.dp)) }
-            if (has) key(level, item.key) {
+            if (item.episodes.isNotEmpty()) EpisodePicker(item.episodes, valueFr, chipFr, item.onEpisode)
+            else if (has) key(level, item.key) {
                 val cur = item.choices.indexOfFirst { it.on }.let { if (it >= 0) it else item.choices.size / 2 }
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).background(Color(0xF0151518)).horizontalScroll(rememberScrollState()).padding(5.dp),
@@ -103,11 +120,11 @@ fun OptionStrip(
                     item.choices.forEachIndexed { i, c ->
                         Focusable(
                             Modifier.focusProperties {
-                                down = chipFr
+                                down = FocusRequester.Cancel
                                 up = FocusRequester.Cancel
                                 if (i == 0) left = FocusRequester.Cancel
                                 if (i == item.choices.lastIndex) right = FocusRequester.Cancel
-                            },
+                            }.onArrow(down = { chipFr.go() }),
                             shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = if (i == cur) valueFr else null, onClick = c.pick,
                         ) { f ->
                             Text(
@@ -124,28 +141,28 @@ fun OptionStrip(
             }
             Spacer(Modifier.height(14.dp))
             key(level) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items.forEachIndexed { i, o ->
                         val mine = o.key == item.key
                         Focusable(
                             Modifier.focusProperties {
-                                up = if (has) valueFr else FocusRequester.Cancel
+                                up = FocusRequester.Cancel
                                 down = FocusRequester.Cancel
                                 if (i == 0) left = FocusRequester.Cancel
                                 if (i == items.lastIndex) right = FocusRequester.Cancel
-                            },
+                            }.onArrow(up = { if (has) valueFr.go() }),
                             shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = if (mine) chipFr else null,
                             onFocus = { sel = o.key },
-                            onClick = { if (mine && has) runCatching { valueFr.requestFocus() } else sel = o.key },
+                            onClick = { if (mine && has) valueFr.go() else sel = o.key },
                         ) { f ->
                             val ink = if (f) Color.Black else Color.White
                             Row(
-                                Modifier.height(50.dp).background(if (f) Color.White else if (mine) Color(0xFF4A4A51) else Color(0xE026262B)).padding(horizontal = 20.dp),
+                                Modifier.height(50.dp).background(if (f) Color.White else if (mine) Color(0xFF4A4A51) else Color(0xE026262B)).padding(horizontal = 17.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 o.icon?.let { Image(painterResource(it), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(ink)) }
                                 Text(o.label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text(o.value, color = if (f) Color.Black.copy(alpha = 0.6f) else Color(0xFFB4B4BC), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                                if (o.value.isNotEmpty()) Text(o.value, color = if (f) Color.Black.copy(alpha = 0.6f) else Color(0xFFB4B4BC), fontSize = 16.sp, fontWeight = FontWeight.Medium,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
                             }
                         }
@@ -159,6 +176,75 @@ fun OptionStrip(
                         Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / dur).coerceIn(0f, 1f)).background(Color.White))
                     }
                     Text(clock(dur), color = Col.Sub, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+private fun FocusRequester.go() { runCatching { requestFocus() } }
+
+/** Arriba y abajo van a donde toca, esté o no a la vista. */
+private fun Modifier.onArrow(up: (() -> Unit)? = null, down: (() -> Unit)? = null): Modifier = onPreviewKeyEvent { e ->
+    val go = when (e.key) { Key.DirectionUp -> up; Key.DirectionDown -> down; else -> null } ?: return@onPreviewKeyEvent false
+    if (e.type == KeyEventType.KeyDown) go()
+    true
+}
+
+/** Los capítulos de la serie: se abre por el que estás viendo. Arriba, las temporadas (si hay más de una). */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun EpisodePicker(all: List<OptEpisode>, cardFr: FocusRequester, chipFr: FocusRequester, onPick: (Int) -> Unit) {
+    val seasons = remember(all) { all.map { it.season }.distinct() }
+    var season by remember(all) { mutableIntStateOf(all.firstOrNull { it.now }?.season ?: seasons.first()) }
+    val seasonFr = remember { FocusRequester() }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (seasons.size > 1) Row(
+            Modifier.padding(bottom = 12.dp).clip(RoundedCornerShape(50)).background(Color(0xF0151518)).horizontalScroll(rememberScrollState()).padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            seasons.forEachIndexed { i, n ->
+                Focusable(
+                    Modifier.focusProperties {
+                        up = FocusRequester.Cancel; down = FocusRequester.Cancel
+                        if (i == 0) left = FocusRequester.Cancel
+                        if (i == seasons.lastIndex) right = FocusRequester.Cancel
+                    }.onArrow(down = { cardFr.go() }),
+                    shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = if (n == season) seasonFr else null, onClick = { season = n },
+                ) { f ->
+                    Text("Temporada $n", Modifier.background(if (f) Color.White else if (n == season) Color.White.copy(alpha = 0.24f) else Color.Transparent)
+                        .padding(horizontal = 16.dp, vertical = 8.dp), color = if (f) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+        key(all, season) {
+            val list = remember { all.filter { it.season == season } }
+            var at by remember { mutableIntStateOf(list.indexOfFirst { it.now }.coerceAtLeast(0)) }
+            val state = rememberLazyListState((at - 2).coerceAtLeast(0))
+            LazyRow(Modifier.fillMaxWidth(), state = state, horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                itemsIndexed(list, key = { _, e -> e.index }) { i, e ->
+                    Focusable(
+                        Modifier.width(204.dp).focusProperties {
+                            up = FocusRequester.Cancel; down = FocusRequester.Cancel
+                            if (i == 0) left = FocusRequester.Cancel
+                            if (i == list.lastIndex) right = FocusRequester.Cancel
+                        }.onArrow(up = { if (seasons.size > 1) seasonFr.go() }, down = { chipFr.go() }),
+                        shape = RoundedCornerShape(14.dp), focusScale = 1f, focusRequester = if (i == at) cardFr else null,
+                        onFocus = { at = i }, onClick = { onPick(e.index) },
+                    ) { f ->
+                        Column(Modifier.fillMaxWidth().background(if (f) Color.White else Color(0xE026262B))) {
+                            Box(Modifier.fillMaxWidth().height(108.dp).background(Color(0xFF1A1A1E))) {
+                                AsyncImage(e.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                if (e.now) Text("Viendo", Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                if (e.seen > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.5f))) {
+                                    Box(Modifier.fillMaxHeight().fillMaxWidth(e.seen).background(Color.White))
+                                }
+                            }
+                            Text(e.title, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), color = if (f) Color.Black else Color.White,
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
         }

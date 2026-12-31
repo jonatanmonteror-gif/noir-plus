@@ -162,7 +162,7 @@ fun PlayerScreen(req: PlayRequest) {
     var panelSection by remember { mutableStateOf("all") }
     // Secciones desplegadas dentro de la ruedita (todas recogidas al abrir)
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
-    var speed by remember { mutableFloatStateOf(adopted?.exo?.playbackParameters?.speed ?: 1f) }
+    var speed by remember { mutableFloatStateOf(adopted?.exo?.playbackParameters?.speed ?: if (req.isLive) 1f else prefs.speedOf(req.parent ?: req.key)) }
     var tracksTick by remember { mutableIntStateOf(0) }
     // Tele: dentro de «Ajustar subtítulos» (Atrás vuelve a las opciones)
     var panelSub by remember { mutableStateOf(false) }
@@ -203,7 +203,9 @@ fun PlayerScreen(req: PlayRequest) {
     var introTick by remember { mutableIntStateOf(0) }
     var showIntro by remember { mutableStateOf(false) }
 
-    val exo = remember { adopted?.exo ?: buildPlayer(ctx, req.isLive) }
+    // El sonido lo descodifica la app (y se le pueden aclarar las voces) o va tal cual a la barra
+    val ownSound = remember { prefs.speedOnTv || prefs.soundMode != 0 }
+    val exo = remember { SoundMode.mode = if (dims.tv) prefs.soundMode else 0; adopted?.exo ?: buildPlayer(ctx, req.isLive) }
     val activity = remember { ctx.findActivity() }
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
@@ -401,6 +403,24 @@ fun PlayerScreen(req: PlayRequest) {
 
     fun handleKey(ev: KeyEvent): Boolean {
         val down = ev.action == KeyEvent.ACTION_DOWN
+        // Parado por el apagado automático: OK sigue, Atrás sale
+        if (Sleep.fired.value) {
+            when (ev.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> return false
+                KeyEvent.KEYCODE_BACK -> if (!down) { Sleep.clear(); leave() }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ->
+                    if (!down) {
+                        Sleep.clear()
+                        viewRef[0]?.keepScreenOn = true
+                        when {
+                            cur.isLive -> { exo.prepare(); exo.playWhenReady = true }
+                            exo.playbackState == Player.STATE_ENDED -> if (nextRequest() != null) playNext() else leave()
+                            else -> exo.playWhenReady = true
+                        }
+                    }
+            }
+            return true
+        }
         // Preguntando «¿Seguir viendo?»: el mando va a los botones
         if (askResume > 0) return false
         // Menú encima del vídeo: el mando va por él; Atrás sale y el vídeo se queda de fondo
@@ -675,6 +695,7 @@ fun PlayerScreen(req: PlayRequest) {
                 if (cur.isLive) exo.stop() else exo.pause()
             } else if (e == androidx.lifecycle.Lifecycle.Event.ON_START && stopped) {
                 stopped = false
+                if (Sleep.fired.value) return@LifecycleEventObserver
                 if (cur.isLive) { exo.prepare(); exo.playWhenReady = true } else viewRef[0]?.showController()
             }
         }
@@ -734,6 +755,8 @@ fun PlayerScreen(req: PlayRequest) {
     var fps by remember(cur.key) { mutableFloatStateOf(0f) } // fotogramas por segundo del vídeo (0 = aún no se sabe)
     LaunchedEffect(speed) {
         exo.setPlaybackSpeed(speed)
+        // La próxima vez, esta serie (o esta película) se abre a la misma velocidad
+        if (!cur.isLive) prefs.setSpeedOf(cur.parent ?: cur.key, speed)
         // Se comprueba que de verdad va a esa velocidad (queda en el registro del sistema)
         if (speed != 1f) {
             delay(3000)
@@ -756,6 +779,19 @@ fun PlayerScreen(req: PlayRequest) {
     }
 
     LaunchedEffect(audioNote) { if (audioNote != null) { delay(9000); audioNote = null } }
+
+    // Apagado automático: baja el volumen poco a poco, guarda y para. La pantalla se queda en negro.
+    LaunchedEffect(Sleep.fired.value) {
+        if (!Sleep.fired.value) return@LaunchedEffect
+        panelOpen = false; listOpen = false; infoVisible = false; nextCountdown = -1
+        viewRef[0]?.hideController()
+        try {
+            if (exo.isPlaying) for (i in 19 downTo 0) { exo.volume = i / 20f; delay(150) }
+            save()
+            if (cur.isLive) exo.stop() else exo.pause()
+            viewRef[0]?.keepScreenOn = false // así la tele se puede dormir sola
+        } finally { exo.volume = 1f }
+    }
 
     // Bucle del avance continuo: cada segundo salta los segundos de la velocidad elegida, hasta pausar
     LaunchedEffect(scanDir, scanIdx) {
@@ -850,7 +886,7 @@ fun PlayerScreen(req: PlayRequest) {
         earlyNextCancelled = false  // nuevo capítulo: el aviso anticipado vuelve a estar disponible
         while (true) {
             delay(1000)
-            if (cur.isLive || !prefs.autoNext || nextCountdown >= 0 || earlyNextCancelled) continue
+            if (cur.isLive || !prefs.autoNext || nextCountdown >= 0 || earlyNextCancelled || Sleep.atEnd.value) continue
             val d = exo.duration; val p = exo.currentPosition
             if (d > 0 && p >= d - 30_000) {
                 val n = nextRequest() ?: continue
@@ -999,8 +1035,9 @@ fun PlayerScreen(req: PlayRequest) {
                         // La serie se queda en "Continuar viendo" apuntando al siguiente capítulo
                         // (aunque el salto automático esté apagado o se salga durante la cuenta atrás).
                         prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))
-                        if (prefs.autoNext && nextCountdown < 0) { nextTotal = 8; nextCountdown = 8 }
+                        if (prefs.autoNext && nextCountdown < 0 && !Sleep.atEnd.value) { nextTotal = 8; nextCountdown = 8 }
                     } else prefs.removeProgress(cur.key)
+                    if (Sleep.atEnd.value) Sleep.fire()
                 }
             }
         }
@@ -1013,7 +1050,7 @@ fun PlayerScreen(req: PlayRequest) {
             viewRef[0]?.player = null
             // En la tele, al salir, el vídeo puede seguir en pequeño
             val go = if (nav.top !is Screen.Player && nav.top != Screen.Setup && life.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) toMini() else null
-            if (go != null) Mini.start(exo, go) else exo.release()
+            if (go != null) Mini.start(exo, go) else { exo.release(); Sleep.clear() }
         }
     }
 
@@ -1212,6 +1249,10 @@ fun PlayerScreen(req: PlayRequest) {
                     color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
+                // Si no va a velocidad normal, se dice: puede que la pusieras otro día
+                if (speed != 1f && !cur.isLive) Text(String.format(java.util.Locale("es", "ES"), "%.2f", speed).trimEnd('0').trimEnd(',') + "×",
+                    Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 4.dp),
+                    color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 if (cur.isLive && !dims.tv) {
                     ActionButton("Formato") {
                         resize = (resize + 1) % ResizeModes.size
@@ -1465,11 +1506,18 @@ fun PlayerScreen(req: PlayRequest) {
                 OptItem("bg", "Fondo", null, SubBgs[prefs.subBg], SubBgs.mapIndexed { i, n -> OptChoice(n, prefs.subBg == i) { prefs.subBg = i } }),
             ) else buildList {
                 val audio = trackOptions(exo, MC.TRACK_TYPE_AUDIO, tracksTick)
-                add(OptItem("audio", "Audio", com.noirplus.tv.R.drawable.ic_audio, audio.firstOrNull { it.on }?.name ?: "—",
+                if (cur.episodes.isNotEmpty() && cur.episodeIndex >= 0) add(OptItem("eps", "Capítulos", com.noirplus.tv.R.drawable.ic_episodes, "", emptyList(),
+                    episodes = remember(cur.key, cur.episodes) {
+                        cur.episodes.mapIndexed { i, e ->
+                            OptEpisode(i, e.season, "${e.number}. ${cleanTitle(e.title, cur.seriesName ?: "")}", e.image ?: req.image, prefs.progress("EP:${e.id}")?.fraction ?: 0f, i == cur.episodeIndex)
+                        }
+                    }, onEpisode = { i -> panelOpen = false; if (i != cur.episodeIndex) playEpisode(i) }))
+                // En cada botón, lo que hay puesto solo si no es lo normal (los valores se ven encima al pasar por él)
+                add(OptItem("audio", "Audio", com.noirplus.tv.R.drawable.ic_audio, "",
                     audio.map { t -> OptChoice(t.name, t.on) { t.pick(); t.lang?.let { l -> cur.parent?.let { p -> prefs.setSeriesTrack(p, audio = l) } } } },
                     if (audio.isEmpty()) noTracks(exo, MC.TRACK_TYPE_AUDIO) else null))
                 val subs = trackOptions(exo, MC.TRACK_TYPE_TEXT, tracksTick)
-                add(OptItem("cc", "Subtítulos", com.noirplus.tv.R.drawable.ic_cc, subs.firstOrNull { it.on }?.name ?: "No",
+                add(OptItem("cc", "Subtítulos", com.noirplus.tv.R.drawable.ic_cc, subs.firstOrNull { it.on }?.name ?: "",
                     if (subs.isEmpty()) emptyList() else buildList {
                         add(OptChoice("Desactivados", subs.none { it.on }) {
                             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(MC.TRACK_TYPE_TEXT, true).build()
@@ -1484,15 +1532,28 @@ fun PlayerScreen(req: PlayRequest) {
                 val smooth = remember(fps) { FrameRate.smooth(FrameRate.modes(activity).map { it.hz }, fps) }
                 val speeds = (listOf(0.75f, 1f, 1.25f, 1.5f) + smooth.filter { it in 1.19f..1.31f }).distinct().sorted()
                 val best = speeds.filter { it in smooth }
-                add(OptItem("speed", "Velocidad", com.noirplus.tv.R.drawable.ic_speed, x(speed),
+                add(OptItem("speed", "Velocidad", com.noirplus.tv.R.drawable.ic_speed, if (speed == 1f) "" else x(speed),
                     speeds.map { v -> OptChoice(x(v), abs(speed - v) < 0.01f) { speed = v } },
                     if (!prefs.speedOnTv) "Con sonido Dolby, activa antes «Cambiar velocidad en la tele» en Ajustes › Reproducción."
                     else if (best.isNotEmpty() && !cur.isLive) "La imagen va más seguida a " + best.joinToString(" o ") { x(it) } else null))
-                add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, ResizeModes[resize].second,
+                val mode = prefs.soundMode
+                add(OptItem("sound", "Sonido", com.noirplus.tv.R.drawable.ic_sound, if (mode == 0) "" else SoundMode.names[mode],
+                    SoundMode.names.mapIndexed { i, n -> OptChoice(n, i == mode) { prefs.soundMode = i; SoundMode.mode = i } },
+                    when (mode) {
+                        1 -> "Sube los diálogos y baja un poco lo demás."
+                        2 -> "Diálogos claros, y los golpes y la música mucho más bajos."
+                        else -> null
+                    } ?.let { if (ownSound) it else "$it Si este vídeo suena en Dolby, sal y vuelve a entrar." }))
+                add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, if (resize == 0) "" else ResizeModes[resize].second,
                     ResizeModes.mapIndexed { i, m -> OptChoice(m.second, resize == i) { resize = i } }))
                 // Directo con varias calidades del mismo canal
                 if (qualities.size > 1) add(OptItem("quality", "Calidad", com.noirplus.tv.R.drawable.ic_gear, qualities.getOrNull(qIdx)?.let { qualityName(it.name) } ?: "",
                     qualities.mapIndexed { i, q -> OptChoice(qualityName(q.name), i == qIdx) { if (src != null && i != qIdx) { qIdx = i; triedAlt = false; url = src.streamUrl(q) } } }))
+                add(OptItem("sleep", "Apagar", com.noirplus.tv.R.drawable.ic_sleep, Sleep.label(), buildList {
+                    add(OptChoice("No", Sleep.at.longValue == 0L && !Sleep.atEnd.value) { Sleep.clear() })
+                    if (!cur.isLive) add(OptChoice(if (cur.parent != null) "Al acabar el capítulo" else "Al acabar la película", Sleep.atEnd.value) { Sleep.whenEnds() })
+                    listOf(30, 60, 90).forEach { m -> add(OptChoice("En $m min", Sleep.at.longValue > 0 && Sleep.minutes == m) { Sleep.inMinutes(m) }) }
+                }, if (Sleep.at.longValue > 0 || Sleep.atEnd.value) "El vídeo se parará y la pantalla se quedará en negro." else null))
             }
             OptionStrip(
                 if (panelSub) "Ajustar subtítulos" else if (cur.isLive) channel?.name ?: req.title else cur.title,
@@ -1596,6 +1657,18 @@ fun PlayerScreen(req: PlayRequest) {
             }
         }
 
+        // Apagado automático: negro del todo; el texto se va a los pocos segundos para no alumbrar
+        if (Sleep.fired.value) {
+            var hint by remember { mutableStateOf(true) }
+            LaunchedEffect(Unit) { delay(12_000); hint = false }
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                if (hint) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Vídeo parado", color = Color(0xFF8E8E96), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("OK para seguir  ·  Atrás para salir", color = Color(0xFF6A6A72), fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+
         // Aviso discreto mientras se reintenta un canal cortado (sin tapar la imagen).
         if (reconnecting && error == null) {
             Row(
@@ -1653,7 +1726,8 @@ private fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
     val onTv = isTvDevice(ctx)
     // En la tele, si el usuario activó "velocidad en la tele", se fuerza audio PCM para que el cambio de
     // velocidad (Sonic) funcione aunque la peli lleve audio Dolby (que iría en passthrough y no se podría acelerar).
-    val forcePcm = onTv && runCatching { com.noirplus.tv.data.Repo.prefs.speedOnTv }.getOrDefault(false)
+    // Igual con «Voces claras» o «Modo noche».
+    val forcePcm = onTv && runCatching { com.noirplus.tv.data.Repo.prefs.let { it.speedOnTv || it.soundMode != 0 } }.getOrDefault(false)
     val renderers = NoirRenderersFactory(ctx, forcePcm).setEnableDecoderFallback(true).setEnableAudioTrackPlaybackParams(!onTv)
         // Dolby y DTS: primero el aparato (o el equipo de sonido); si no puede, los descodifica la app
         // (con la velocidad de la tele activada, siempre la app, para que el sonido se pueda acelerar)
