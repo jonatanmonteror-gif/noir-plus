@@ -24,6 +24,11 @@ object Library {
     /** Recomendados para ti: por afinidad de géneros de lo que ves (Mi lista, valoraciones, terminado, continuar viendo). */
     const val RECO = "__reco"
 
+    /** Lo que ha hecho una persona ("__person:<id de TMDB>") y hay en tu lista. */
+    const val PERSON = "__person:"
+    /** Parecido a algo que has terminado ("__because:<clave>"). */
+    const val BECAUSE = "__because:"
+
     fun isVirtual(catId: String) = catId.startsWith("__")
     fun isPlatformList(catId: String) = catId.startsWith(PLAT) || catId == NO_PLAT
 
@@ -38,6 +43,35 @@ object Library {
         val c = java.util.Calendar.getInstance()
         c.add(java.util.Calendar.DAY_OF_YEAR, -n)
         return c.get(java.util.Calendar.YEAR) * 10000 + (c.get(java.util.Calendar.MONTH) + 1) * 100 + c.get(java.util.Calendar.DAY_OF_MONTH)
+    }
+
+    /** De unos títulos de TMDB, los que hay en tu lista, en el mismo orden. */
+    private suspend fun inMyList(kind: Kind, wanted: List<Tmdb.Credit>, skip: Set<String> = emptySet()): List<Item> {
+        val l = wanted.filter { it.kind == kind }
+        if (l.isEmpty()) return emptyList()
+        val byId = HashMap<String, Int>()
+        val byTitle = HashMap<String, MutableList<Int>>()
+        l.forEachIndexed { i, c -> byId[c.id] = i; c.keys.forEach { byTitle.getOrPut(it) { ArrayList(1) }.add(i) } }
+        val found = arrayOfNulls<Item>(l.size)
+        for (m in visibleAll(kind)) {
+            if (m.key in skip) continue
+            val p = Tmdb.prep(m)
+            val i = p.tmdb?.let { byId[it] } ?: if (p.tmdb != null) null
+                else byTitle[p.key]?.firstOrNull { val y = l[it].year; val mine = p.year; mine == null || y == 0 || kotlin.math.abs(y - mine) <= 1 }
+            if (i != null && found[i] == null) found[i] = m
+        }
+        return found.filterNotNull()
+    }
+
+    /** Para la fila «Porque viste…»: lo último que has terminado y de lo que hay al menos 5 títulos parecidos en tu lista. */
+    suspend fun because(): Item? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        if (!Tmdb.configured()) return@withContext null
+        val src = Repo.source ?: return@withContext null
+        val keys = Repo.prefs.watched().take(6)
+        if (keys.isEmpty()) return@withContext null
+        val mine = HashMap<String, Item>()
+        for (k in listOf(Kind.MOVIE, Kind.SERIES)) visibleAll(k).forEach { if (it.key in keys) mine[it.key] = it }
+        keys.firstNotNullOfOrNull { k -> mine[k]?.takeIf { items(it.kind, BECAUSE + it.key).size >= 5 } }
     }
 
     private val sagaCache = java.util.concurrent.ConcurrentHashMap<String, List<Item>>()
@@ -131,6 +165,8 @@ object Library {
         try {
             when {
                 catId == TREND -> Tmdb.catalog(kind, Tmdb.TRENDING)
+                catId.startsWith(PERSON) -> Tmdb.personCredits(catId.removePrefix(PERSON))
+                catId.startsWith(BECAUSE) -> { val k = catId.removePrefix(BECAUSE); Repo.source?.all(kind)?.firstOrNull { it.key == k }?.let { Tmdb.similar(it) } }
                 catId == RECO -> { Tmdb.allCatalogs(Kind.MOVIE); Tmdb.allCatalogs(Kind.SERIES); Tmdb.catalog(kind, Tmdb.TRENDING) }
                 catId.startsWith(PLAT) -> {
                     val g = catId.removePrefix(PLAT)
@@ -202,6 +238,14 @@ object Library {
                     .distinctBy { Tmdb.prep(it.first).key }
                     .sortedWith(compareByDescending<Pair<Item, Int>> { it.second }.thenByDescending { it.first.added })
                     .map { it.first }.take(40).toList()
+            }
+            catId.startsWith(PERSON) -> inMyList(kind, Tmdb.personCredits(catId.removePrefix(PERSON)))
+            catId.startsWith(BECAUSE) -> {
+                val k = catId.removePrefix(BECAUSE)
+                val it = src.all(kind).firstOrNull { it.key == k } ?: return@withContext emptyList()
+                // Sin lo que ya has visto o tienes a medias
+                val seen = (Repo.prefs.watched() + Repo.prefs.history().map { h -> h.parent ?: h.key } + k).toSet()
+                inMyList(kind, Tmdb.similar(it), seen).take(40)
             }
             catId == TREND -> {
                 val c = Tmdb.catalog(kind, Tmdb.TRENDING) ?: return@withContext emptyList()

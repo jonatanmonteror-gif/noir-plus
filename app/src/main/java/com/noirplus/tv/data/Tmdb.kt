@@ -897,6 +897,77 @@ object Tmdb {
         }
     }
 
+    // --- Personas y «Porque viste…» ---
+    /** Un actor, actriz, director o directora. */
+    class Person(val id: String, val name: String, val job: String)
+    /** Un título de TMDB para buscarlo en tu lista (sus nombres, ya limpios). */
+    class Credit(val id: String, val kind: Kind, val keys: List<String>, val year: Int, val date: Int)
+
+    private val peopleFound = ConcurrentHashMap<String, List<Person>>()
+    private val credits = ConcurrentHashMap<String, List<Credit>>()
+
+    private fun org.json.JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+    /** Gente del cine con ese nombre, de más a menos conocida. */
+    suspend fun people(query: String): List<Person> {
+        val q = titleKey(query)
+        if (!configured() || q.length < 3) return emptyList()
+        peopleFound[q]?.let { return it }
+        val o = get("/search/person", "query=${enc(query.trim())}&include_adult=false") ?: return emptyList()
+        val words = q.split(' ')
+        return o.optJSONArray("results").objects().mapNotNull { p ->
+            val name = p.optString("name")
+            val dep = p.optString("known_for_department")
+            val woman = p.optInt("gender") == 1
+            val k = titleKey(name)
+            if (name.isBlank() || p.optString("id").isBlank() || !words.all { it in k } || (dep != "Acting" && dep != "Directing")) null
+            else Person(p.optString("id"), name, if (dep == "Directing") { if (woman) "Directora" else "Director" } else if (woman) "Actriz" else "Actor")
+        }.take(8).also { if (peopleFound.size > 200) peopleFound.clear(); peopleFound[q] = it }
+    }
+
+    private fun credit(o: JSONObject, kind: Kind): Credit? {
+        val id = o.optString("id").takeIf { it.isNotBlank() } ?: return null
+        val series = kind == Kind.SERIES
+        val names = listOf(o.optString(if (series) "name" else "title"), o.optString(if (series) "original_name" else "original_title"))
+        val date = o.optString(if (series) "first_air_date" else "release_date").replace("-", "").take(8).toIntOrNull() ?: 0
+        return Credit(id, kind, names.map { titleKey(clean(it).first) }.filter { it.isNotBlank() }.distinct(), date / 10000, date)
+    }
+
+    /** Todo lo que ha hecho una persona, como intérprete o en la dirección (sin concursos, noticias ni entrevistas). */
+    suspend fun personCredits(id: String): List<Credit> {
+        credits["p$id"]?.let { return it }
+        val o = get("/person/$id/combined_credits") ?: return emptyList()
+        val skip = setOf(10763, 10764, 10767)
+        val all = o.optJSONArray("cast").objects().filter { c ->
+            val g = c.optJSONArray("genre_ids"); (0 until (g?.length() ?: 0)).none { g?.optInt(it) in skip } && !c.optString("character").contains("Self")
+        } + o.optJSONArray("crew").objects().filter { it.optString("job") == "Director" || it.optString("job") == "Creator" }
+        return all.mapNotNull { credit(it, if (it.optString("media_type") == "tv") Kind.SERIES else Kind.MOVIE) }
+            .distinctBy { it.kind.name + it.id }.sortedByDescending { it.date }.also { credits["p$id"] = it }
+    }
+
+    /** Lo que TMDB recomienda a quien ha visto este título, en su orden. */
+    suspend fun similar(item: Item): List<Credit> {
+        val k = "s" + item.key
+        credits[k]?.let { return it }
+        val type = if (item.kind == Kind.SERIES) "tv" else "movie"
+        val id = idOf(item) ?: return emptyList()
+        val out = ArrayList<Credit>()
+        for (page in 1..2) (get("/$type/$id/recommendations", "page=$page") ?: break).optJSONArray("results").objects().forEach { o -> credit(o, item.kind)?.let { out += it } }
+        get("/$type/$id/similar")?.optJSONArray("results").objects().forEach { o -> credit(o, item.kind)?.let { out += it } }
+        return out.distinctBy { it.id }.also { if (it.isNotEmpty()) credits[k] = it }
+    }
+
+    /** Id de TMDB de un título de tu lista: el del proveedor o, si no lo trae, buscándolo por su nombre. */
+    suspend fun idOf(item: Item): String? {
+        item.tmdb?.takeIf { it.isNotBlank() && it != "0" }?.let { return it }
+        if (!configured() || item.kind == Kind.LIVE) return null
+        val type = if (item.kind == Kind.SERIES) "tv" else "movie"
+        val (q, year) = clean(item.name)
+        if (q.isBlank()) return null
+        val yp = year?.let { if (type == "tv") "&first_air_date_year=$it" else "&year=$it" } ?: ""
+        return get("/search/$type", "query=${enc(q)}&include_adult=false$yp")?.optJSONArray("results")?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+    }
+
     private suspend fun get(path: String, params: String = "", key: String = this.key): JSONObject? = withContext(Dispatchers.IO) {
         if (key.isBlank()) return@withContext null
         val v4 = key.length > 40 // el token de lectura (v4) es largo; la API key (v3) tiene 32 caracteres

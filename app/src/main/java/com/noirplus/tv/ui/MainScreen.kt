@@ -542,6 +542,13 @@ fun HomeContent() {
         }
     }
 
+    // «Porque viste…»: con lo último que has terminado
+    val lastSeen = remember(changes) { prefs.watched().firstOrNull() }
+    val because by produceMemo("home-because", null as Item?, lastSeen, Repo.dataVersion.intValue, prefs.profileId) { 
+        // Se deja pasar primero a las demás filas
+        delay(if (d.tv) 3000 else 800)
+        L.because()
+    }
     val rows: LazyListScope.() -> Unit = {
         if (history.isNotEmpty()) {
             item(key = "history") { ContinueRow(history, "home-h") { hero = it } }
@@ -553,6 +560,11 @@ fun HomeContent() {
         if (hasTaste) {
             item(key = "reco-m") { CategoryRow(Kind.MOVIE, Category(L.RECO, "Películas recomendadas para ti"), tag = "Película") { hero = it } }
             item(key = "reco-s") { CategoryRow(Kind.SERIES, Category(L.RECO, "Series recomendadas para ti"), tag = "Serie") { hero = it } }
+        }
+        because?.let { b ->
+            item(key = "because") {
+                CategoryRow(b.kind, Category(L.BECAUSE + b.key, "Porque viste ${com.noirplus.tv.data.Tmdb.clean(b.name).first}"), tag = if (b.kind == Kind.SERIES) "Serie" else "Película") { hero = it }
+            }
         }
         // «Mi lista» no sale en Inicio: está en «Mi Noir+»
         itemsIndexed(homeRows, key = { i, r -> "h$i:${r.first}:${r.second.id}" }) { _, (kind, c, tag) ->

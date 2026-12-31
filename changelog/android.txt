@@ -1,4 +1,10 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Tele: mientras ves una serie, «Capítulos» enseña las temporadas y salta a cualquiera sin salir del vídeo.
+- Cada serie y cada película se vuelve a abrir a la velocidad a la que la viste.
+- Tele: «Sonido» tiene «Voces claras», que sube los diálogos, y «Modo noche», que además baja los golpes y la música.
+- Tele: «Apagar» para el vídeo al acabar el capítulo o en 30, 60 o 90 minutos, y deja la pantalla en negro.
+- En Buscar también salen actores y directores. En cada ficha, «Reparto» enseña qué más tienes de cada uno.
+- En Inicio, fila «Porque viste…» con lo parecido a lo último que has terminado.
 - Tele: en Velocidad quedan 0,75×, 1×, 1,25× y 1,5×. Si con el vídeo que estás viendo va más seguida otra parecida, como 1,2×, también sale.
 - Tele: las opciones mientras ves algo (audio, subtítulos, velocidad, imagen) salen ahora abajo y centradas, justo encima del tiempo. Izquierda y derecha eligen qué cambiar, y arriba, el valor.
 - Tele: al ver una peli más rápido (1,20×, por ejemplo), la imagen ya no debería ir a trompicones: la pantalla se ajusta también a la velocidad. En Velocidad se dice a cuál va más seguida con ese vídeo.

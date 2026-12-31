@@ -160,13 +160,17 @@ sh(f"am force-stop {PKG}"); time.sleep(4)
 
 # Solo las opciones del reproductor (ramas con «menu»)
 if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
-    start(); ready(); time.sleep(3); goto("Películas"); time.sleep(3); key(D, 1.5); key(D, 1.5); key(OK, 4); key(OK, 6); shot("peli"); check("la peli suena", sounding()); opciones()
-    time.sleep(10); v = [x.split("NoirVel")[-1] for x in adb("logcat", "-d", "-s", "NoirVel").decode(errors="replace").splitlines() if "real" in x]; r = float(v[-1].split("real")[-1]) if v else 0
-    check("la velocidad cambia de verdad", 1.35 < r < 1.65, str(v[-2:]))
-    log(f"IMAGEN 1,5: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}")
-    key(L, .5); key(OK, 14); log(f"IMAGEN 1,25: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}"); shot("opciones-125")
-    key(BACK, 1.5); f = foc(); shot("opciones-cerradas"); check("Atras las cierra y la peli sigue", sounding() and "Velocidad" not in str(texts(tree())), str(f))
-    key(D, 1.2); key(OK, 2); f = foc(); shot("desde-la-ruedita"); check("la ruedita abre las opciones", any("Audio" in (x or "") for x in f[1]), str(f)); key(BACK, 1.5)
+    start(); ready(); time.sleep(3)
+    def reproductor():
+        goto("Películas"); time.sleep(3); key(D, 1.5); key(D, 1.5); key(OK, 4); key(OK, 6); shot("peli"); check("la peli suena", sounding()); opciones()
+        time.sleep(10); v = [x.split("NoirVel")[-1] for x in adb("logcat", "-d", "-s", "NoirVel").decode(errors="replace").splitlines() if "real" in x]; r = float(v[-1].split("real")[-1]) if v else 0
+        check("la velocidad cambia de verdad", 1.35 < r < 1.65, str(v[-2:]))
+        log(f"IMAGEN 1,5: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}")
+        key(L, .5); key(OK, 14); log(f"IMAGEN 1,25: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}"); shot("opciones-125")
+        key(BACK, 1.5); f = foc(); shot("opciones-cerradas"); check("Atras las cierra y la peli sigue", sounding() and "Velocidad" not in str(texts(tree())), str(f))
+        key(D, 1.2); key(OK, 2); f = foc(); shot("desde-la-ruedita"); check("la ruedita abre las opciones", any("Audio" in (x or "") for x in f[1]), str(f)); key(BACK, 1.5)
+    # Con «dos» en el nombre, solo series, búsqueda y «Porque viste…»
+    if "dos" not in os.environ.get("GITHUB_REF_NAME", ""): reproductor()
     has = lambda t: any(t in (x or "") for x in foc()[1])
     todo = lambda: " / ".join(x for x in texts(tree()) if x)
     # Serie: capítulos sin salir, velocidad recordada y apagado al acabar
@@ -178,7 +182,7 @@ if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
     for i in range(6):
         if in_menu(foc()): break
         key(BACK, 2)
-    goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 6); key(U, 1.5); tx = todo(); shot("serie-otra-vez"); check("se abre otra vez a 1,25", "1,25×" in tx, tx[:400])
+    goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 5); key(OK, 4); key(U, 1.5); tx = todo(); shot("serie-otra-vez"); check("se abre otra vez a 1,25", "1,25×" in tx, tx[:400])
     for i in range(6):
         if has("Apagar"): break
         key(R, .5)
@@ -189,6 +193,31 @@ if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
     time.sleep(2); tx = todo(); shot("apagado"); check("se para al acabar y no salta al siguiente", "Vídeo parado" in tx and not sounding(), f"{time.time()-t:.0f}s {tx[:300]}")
     key(OK, 6); shot("apagado-sigue"); check("OK sigue con el siguiente", sounding(), todo()[:200]); key(BACK, 2); largo_atras()
     for i in range(6):
+        if in_menu(foc()): break
+        key(BACK, 2)
+    # «Porque viste…»: la serie que se acaba de terminar
+    goto("Inicio"); time.sleep(9); vista = ""
+    for i in range(9):
+        tx = todo()
+        if "Porque viste" in tx: vista = tx[tx.index("Porque viste"):][:200]; break
+        key(D, 1.5)
+    shot("porque-viste"); check("fila Porque viste", bool(vista), vista)
+    # Actriz desde la ficha y desde Buscar
+    goto("Películas"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 6)
+    for i in range(6):
+        if has("Reparto"): break
+        key(R, .6)
+    check("boton Reparto", has("Reparto"), str(foc())); key(OK, 2); shot("reparto"); f = foc(); check("menu con los nombres", "Marta Nieto" in todo() and "Directora Inventada" in todo(), str(f)); key(D, .6); check("baja a la actriz", has("Marta Nieto"), str(foc())); key(OK, 7); shot("actriz"); tx = todo(); f = foc()
+    check("lo que hay de la actriz", "6 títulos" in tx and "Series" in tx, tx[:400]); check("foco en la primera", has("ES|"), str(f)); key(OK, 4); key(BACK, 2.5); check("Atras vuelve a la actriz", "títulos en tu lista" in todo(), str(foc()))
+    for i in range(6):
+        if in_menu(foc()): break
+        key(BACK, 2)
+    goto("Buscar"); time.sleep(1); sh("input text Marta%sNieto"); time.sleep(4); shot("buscar-actriz"); tx = todo(); check("sale en Buscar", "Actores y directores" in tx and "Actriz" in tx, tx[:400]); key(66, 1.5)
+    for i in range(4):
+        if has("Marta Nieto  ·"): break
+        key(D, .8)
+    check("se llega al nombre", has("Marta Nieto  ·"), str(foc())); key(OK, 6); check("abre lo suyo", "6 títulos" in todo(), todo()[:300])
+    for i in range(8):
         if in_menu(foc()): break
         key(BACK, 2)
     goto("Directo"); key(D, 1.2); key(OK, 6); key(82, 2); shot("canal-opciones"); f = foc(); check("en un canal tambien", any("Audio" in (x or "") for x in f[1]) and sounding(), str(f)); key(BACK, 1.5); check("se cierran y el canal sigue", sounding())
