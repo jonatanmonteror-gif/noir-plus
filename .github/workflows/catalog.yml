@@ -30,7 +30,12 @@ jobs:
           persist-credentials: false
 
       - name: Generar catálogo
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # Desde cuándo está cada película en su plataforma: se sigue con lo anotado. Si existe y no se puede bajar, se para (no se empieza de cero)
+          A=$(gh release view catalog --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if grep -qx fechas-plataformas.json.gz <<< "$A"; then gh release download catalog --repo "$GITHUB_REPOSITORY" --pattern fechas-plataformas.json.gz; fi
           export TMDB_KEY=$(grep -o 'BUILT_IN_KEY = "[0-9a-f]*"' app/src/main/java/com/noirplus/tv/data/Tmdb.kt | cut -d'"' -f2)
           python3 tools/build_catalog.py
           python3 tools/build_upcoming.py
@@ -42,4 +47,4 @@ jobs:
           gh release view catalog --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create catalog --repo "$GITHUB_REPOSITORY" --title "Catálogo de plataformas" \
               --notes "Se actualiza solo cada día. Lo usa la app para las plataformas y géneros." --prerelease --latest=false
-          gh release upload catalog cat-*.tsv.gz logos.json upcoming.json.gz --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload catalog cat-*.tsv.gz fechas-plataformas.json.gz logos.json upcoming.json.gz --repo "$GITHUB_REPOSITORY" --clobber

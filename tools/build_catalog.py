@@ -8,6 +8,8 @@ Formato (una línea por título, separado por tabuladores, ligero de leer en la 
     id <TAB> aaaammdd <TAB> géneros separados por comas <TAB> títulos normalizados separados por | [<TAB> último capítulo aaaammdd]
 La 5.ª columna solo en series: fecha del último capítulo emitido (para que una temporada nueva cuente como estreno).
 La 7.ª, solo en series: fecha en que empezó la temporada en curso, si no es la primera (etiqueta «Nueva temporada»). La 6.ª va a 0.
+La 8.ª, solo en películas: desde cuándo está en esa plataforma en España. TMDB no lo dice: se anota el primer día que
+aparece (fechas-plataformas.json.gz, que se guarda de un día para otro). Lo que ya estaba al empezar a anotar va sin fecha.
 """
 import gzip, json, os, re, sys, time, unicodedata, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -125,6 +127,25 @@ def build(kind):
 LAST = {}
 SEASON = {}
 
+SINCE_FILE = "fechas-plataformas.json.gz"
+
+def since_load():
+    if not os.path.exists(SINCE_FILE):
+        return {}
+    with gzip.open(SINCE_FILE, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+def since_mark(known, g, ids, today):
+    """Anota los títulos nuevos de una plataforma. La primera vez no se sabe desde cuándo están: 0."""
+    first = g not in known
+    m = known.setdefault(g, {})
+    fresh = [str(i) for i in ids if str(i) not in m]
+    # Si de golpe «entra» media plataforma, es que un día faltaron datos en TMDB, no que se haya estrenado todo hoy
+    unknown = first or len(fresh) > max(150, len(m) // 10)
+    for i in fresh:
+        m[i] = 0 if unknown else today
+    return m
+
 def trending(kind):
     """Lo más visto ahora en plataformas en España (popularidad), en orden: para «Tendencias» en el inicio."""
     typ = "tv" if kind == "tv" else "movie"
@@ -153,8 +174,11 @@ SLUG = {"Netflix": "netflix", "Disney+": "disney", "Max": "max", "Prime Video": 
         "Movistar Plus+": "movistar", "SkyShowtime": "skyshowtime", "Filmin": "filmin"}
 
 if __name__ == "__main__":
+    since = since_load()
+    today = int(time.strftime("%Y%m%d"))
     for kind in ("movie", "tv"):
         for g, rows in build(kind).items():
+            here = since_mark(since, g, [r[0] for r in rows], today) if kind == "movie" else {}
             name = f"cat-{kind}-{SLUG[g]}.tsv.gz"
             lines = []
             for row in rows:
@@ -165,11 +189,16 @@ if __name__ == "__main__":
                     line += f"\t{row[4]}"
                     if len(row) > 5 and row[5]:
                         line += f"\t0\t{row[5]}"
+                if here.get(str(tid)):
+                    line += f"\t0\t0\t0\t{here[str(tid)]}"
                 lines.append(line)
             raw = ("\n".join(lines) + "\n").encode("utf-8")
             with gzip.open(name, "wb", compresslevel=9) as f:
                 f.write(raw)
             print(f"{name}: {len(rows)} títulos, {len(raw)//1024} KB sin comprimir", flush=True)
+    with gzip.open(SINCE_FILE, "wt", encoding="utf-8", compresslevel=9) as f:
+        json.dump(since, f, separators=(",", ":"))
+    print("con fecha de entrada:", {g: sum(1 for v in m.values() if v) for g, m in since.items()}, flush=True)
     # Tendencias: 6.ª columna = puesto (1 = lo más visto)
     for kind in ("movie", "tv"):
         rows = trending(kind)

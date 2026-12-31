@@ -103,8 +103,8 @@ object Tmdb {
     // la plataforma (unas decenas de páginas en paralelo) y se cruza con tu lista al instante.
 
     /** Una película o serie del catálogo de TMDB: año y géneros. */
-    /** [last]: fecha del último capítulo emitido (solo series; 0 si no se sabe). */
-    class Entry(val year: Int, val genres: List<Int>, val date: Int = year * 10000, val last: Int = 0, val rank: Int = 0, val season: Int = 0)
+    /** [last]: fecha del último capítulo emitido (solo series; 0 si no se sabe). [since]: desde cuándo está en esa plataforma (películas; 0 si no se sabe). */
+    class Entry(val year: Int, val genres: List<Int>, val date: Int = year * 10000, val last: Int = 0, val rank: Int = 0, val season: Int = 0, val since: Int = 0)
 
     /** Lo que hay en una plataforma: fichas por id de TMDB y, por cada título normalizado, sus ids. */
     class Catalog(val entries: Map<String, Entry>, val titles: Map<String, List<String>>) {
@@ -279,13 +279,6 @@ object Tmdb {
         return if (lastTxt != null) "$first · Último capítulo: $lastTxt" else first
     }
 
-    /** Plataformas (de los catálogos cargados) en las que está un título. */
-    fun platformsOfItem(item: Item): List<String> {
-        val p = prep(item)
-        val type = if (item.kind == Kind.SERIES) "tv:" else "movie:"
-        return catalogs.entries.filter { it.key.startsWith(type) && it.value.match(p) != null }.map { it.key.removePrefix(type) }
-    }
-
     private val movieDatesCache = ConcurrentHashMap<String, Pair<Int, Int>>()
 
     /** Películas: (estreno en cines en España, estreno en plataformas/digital en España), aaaammdd o 0. */
@@ -320,14 +313,30 @@ object Tmdb {
         return (cine to digital).also { movieDatesCache[item.key] = it }
     }
 
-    /** Ficha de película: «Estreno en cines: 12 mar 2025 · En Netflix: 4 jul 2025» (o solo la de plataforma). */
+    /** Película: la plataforma en la que entró primero y desde cuándo, si se sabe. */
+    private fun platformSince(item: Item): Pair<String, Int>? {
+        val p = prep(item)
+        return catalogs.entries.filter { it.key.startsWith("movie:") }
+            .mapNotNull { (k, c) -> c.match(p)?.let { c.entries[it]?.since }?.takeIf { it > 0 }?.let { k.removePrefix("movie:") to it } }
+            .minByOrNull { it.second }
+    }
+
+    /**
+     * Ficha de película: «Estreno en cines: 12 mar 2025 · En Netflix: 4 jul 2025». La segunda fecha es, por este orden:
+     * el día en que entró en la plataforma, el estreno digital de TMDB o, si no hay nada, cuándo la subió tu proveedor.
+     */
     suspend fun movieReleaseLine(item: Item, details: Details?): String? {
         val (cine, digital) = movieDates(item, details?.tmdbId) ?: return null
-        val plat = platformsOfItem(item).firstOrNull()
-        val parts = mutableListOf<String>()
-        fmtDate(cine).takeIf { cine > 0 }?.let { parts += "Estreno en cines: $it" }
-        fmtDate(digital).takeIf { digital > 0 }?.let { parts += (if (parts.isEmpty()) "Estreno en ${plat ?: "plataformas"}: " else "En ${plat ?: "plataformas"}: ") + it }
-        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        val since = platformSince(item)
+        val first = if (cine > 0) fmtDate(cine)?.let { "Estreno en cines: $it" } else null
+        val added = providerDay(item.added)
+        val second = when {
+            since != null -> "En ${since.first}: ${fmtDate(since.second)}"
+            digital > 0 -> fmtDate(digital)?.let { (if (first == null) "Estreno en plataformas: " else "En plataformas: ") + it }
+            first != null && added > cine -> "En tu lista: ${fmtDate(added)}"
+            else -> null
+        }
+        return listOfNotNull(first, second).takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
 
     private val MONTHS = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
@@ -425,7 +434,7 @@ object Tmdb {
                     val genres = if (p[2].isEmpty()) emptyList() else p[2].split(',').mapNotNull { it.toIntOrNull() }
                     val last = p.getOrNull(4)?.toIntOrNull() ?: 0
                     val rank = p.getOrNull(5)?.toIntOrNull() ?: 0
-                    entries[id] = Entry(date / 10000, genres, date, last, rank, p.getOrNull(6)?.toIntOrNull() ?: 0)
+                    entries[id] = Entry(date / 10000, genres, date, last, rank, p.getOrNull(6)?.toIntOrNull() ?: 0, p.getOrNull(7)?.toIntOrNull() ?: 0)
                     if (p[3].isNotEmpty()) for (t in p[3].split('|')) titles.getOrPut(t) { ArrayList(1) }.add(id)
                 }
             }
