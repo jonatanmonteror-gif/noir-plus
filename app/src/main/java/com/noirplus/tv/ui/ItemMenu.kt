@@ -196,6 +196,14 @@ private fun ItemMenu(t: MenuTarget, onRate: (RateTarget) -> Unit, onClose: () ->
                             onClose()
                         }
                         first = false
+                        if (!live) {
+                            val no = fav.key in prefs.noInterest
+                            MenuRow(if (no) androidx.compose.material.icons.Icons.Filled.Refresh else androidx.compose.material.icons.Icons.Filled.Close,
+                                if (no) "Volver a recomendármela" else "No me interesa") {
+                                prefs.noInterest = if (no) prefs.noInterest - fav.key else prefs.noInterest + fav.key
+                                onClose()
+                            }
+                        }
                     }
                     t.actions.forEach { (label, act) ->
                         MenuRow(if (t.label == CREW_LABEL) androidx.compose.material.icons.Icons.Filled.Person

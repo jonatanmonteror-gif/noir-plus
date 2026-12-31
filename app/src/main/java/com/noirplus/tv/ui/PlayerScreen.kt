@@ -874,6 +874,9 @@ fun PlayerScreen(req: PlayRequest) {
         }
     }
 
+    // Lo que se ve de verdad, segundo a segundo (lo que se adelanta no cuenta): para «Continuar viendo» y las recomendaciones
+    LaunchedEffect(Unit) { while (true) { delay(1000); if (!cur.isLive && exo.isPlaying) com.noirplus.tv.data.Seen.tick(cur, exo.currentPosition, exo.duration) } }
+
     LaunchedEffect(Unit) {
         while (true) {
             delay(15_000)

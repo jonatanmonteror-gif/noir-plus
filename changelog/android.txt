@@ -1,4 +1,7 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Las recomendaciones ya no salen de haber visto un rato de algo: pesan las películas y temporadas enteras, tus estrellas y lo que se parece a lo que te gustó. Lo que adelantas no cuenta como visto.
+- Mantén pulsada una carátula y elige «No me interesa» para que no te la vuelva a recomendar.
+- En «Continuar viendo» ya no sale lo que has visto menos de 5 minutos.
 - Tele: mientras ves una serie, «Capítulos» enseña las temporadas y salta a cualquiera sin salir del vídeo.
 - Cada serie y cada película se vuelve a abrir a la velocidad a la que la viste.
 - Tele: «Sonido» tiene «Voces claras», que sube los diálogos, y «Modo noche», que además baja los golpes y la música.

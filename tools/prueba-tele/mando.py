@@ -158,6 +158,62 @@ for n_ in range(0 if CORTA else 2):
     sh(f"am force-stop {PKG}"); time.sleep(4); start(); log(f"TIEMPO con listas guardadas: {ready()}"); time.sleep(6)
 sh(f"am force-stop {PKG}"); time.sleep(4)
 
+# Recomendaciones y «Continuar viendo» (ramas con «gustos»): se parte de un historial inventado
+if "gustos" in os.environ.get("GITHUB_REF_NAME", ""):
+    import json as J, base64, html
+    ms = int(time.time()*1000); MIN = 60000
+    def tit(i):
+        P = "sombra rio fuego casa noche mar viento reina lobo ciudad invierno secreto camino luz guerra jardin espejo tren isla piedra".split()
+        return f"{P[i%20].capitalize()} {P[(i//20)%20]} {P[(i//400)%20]} {i}"
+    def prog(k, t, pos, dur, parent=""): return {"key": k, "title": t, "image": "", "url": "http://10.0.2.2:8080/movie/x/x/1.mp4", "pos": pos, "dur": dur, "time": ms - 3600000, "parent": parent}
+    # Serie 11: tres capítulos enteros. Serie 31: diez minutos y fuera. Peli 201: entera. Peli 301: entera, con una estrella
+    taste = "\n".join("\t".join(l) for l in [["SERIES:31", str(10*MIN), str(ms-9000000), "", "", "EP:3111=600000"], ["MOVIE:201", str(90*MIN), str(ms-8000000), "f", "", ""],
+        ["MOVIE:301", str(90*MIN), str(ms-7500000), "f", "", ""], ["SERIES:11", str(130*MIN), str(ms-7000000), "", "EP:a,EP:b,EP:c", ""]]) + "\n"
+    extra = {"taste": taste, "tasteOld": "[]", "watched": J.dumps(["SERIES:11", "MOVIE:301", "MOVIE:201"]),
+        "history": J.dumps([prog("MOVIE:401", tit(400), 2*MIN, 90*MIN), prog("MOVIE:501", tit(500), 12*MIN, 90*MIN)]),
+        "ratings": J.dumps([{"key": "MOVIE:301", "title": "x", "image": "", "stars": 1, "text": "", "time": ms, "label": "Película"}])}
+    x = sh(f"run-as {PKG} cat shared_prefs/noirplus.xml"); add = "".join(f'<string name="{k}">{html.escape(v, quote=False).replace(chr(9), "&#9;").replace(chr(10), "&#10;")}</string>' for k, v in extra.items())
+    open("/tmp/np.xml", "w").write(x.replace("</map>", add + "</map>")); adb("push", "/tmp/np.xml", "/data/local/tmp/np.xml"); sh(f"run-as {PKG} cp /data/local/tmp/np.xml shared_prefs/noirplus.xml")
+    has = lambda t: any(t in (x or "") for x in foc()[1]); todo = lambda: " / ".join(x for x in texts(tree()) if x)
+    def inicio(n=9):
+        goto("Inicio"); time.sleep(9); out = todo()
+        for i in range(n): key(D, 1.2); out += " / " + todo()
+        return out
+    start(); ready(); time.sleep(20); tx = inicio(); shot("inicio-gustos"); lg = [l.split("NoirGustos:")[-1] for l in adb("logcat", "-d", "-s", "NoirGustos").decode(errors="replace").splitlines() if "->" in l]
+    for l in lg: log("GUSTOS " + l[:420])
+    check("Continuar viendo: sale la de 12 minutos", tit(500) in tx, tx[:300]); check("Continuar viendo: no sale la de 2 minutos", tit(400) not in tx)
+    j = " ".join(lg); check("3 capitulos cuentan y 10 minutos no", tit(10) + "=3.0" in j and tit(30) not in j.split("->")[0], j[:300]); check("la peli con 1 estrella resta", tit(300) + " " in j and "=-6.0" in j or "=-" in j, j[:300])
+    check("filas de recomendadas", "Series recomendadas para ti" in tx and "Películas recomendadas para ti" in tx); check("Porque viste, con la serie que sigues", "Porque viste " + tit(10) in tx, tx[tx.find("Porque"):][:200])
+    # No me interesa
+    for i in range(14): key(U, .3)
+    for i in range(10):
+        if has("ES|") and "recomendadas" in todo(): break
+        key(D, 1.2)
+    for i in range(6):
+        f = foc()
+        if any((x or "").startswith("ES|") for x in f[1]): break
+        key(D, 1.2)
+    f = foc(); nm = next((x for x in f[1] if (x or "").startswith("ES|")), "?"); sh("input keyevent --longpress 23"); time.sleep(1.5); shot("no-me-interesa"); check("menu con No me interesa", "No me interesa" in todo(), todo()[-300:])
+    key(D, .6)
+    if not has("No me interesa"): key(D, .6)
+    check("se llega a No me interesa", has("No me interesa"), str(foc())); key(OK, 6); shot("ya-no-sale"); f2 = foc(); log(f"antes {nm}, ahora {f2}"); check("desaparece de la fila", nm != "?" and nm not in todo(), nm)
+    # Ver de verdad: un rato corto no la deja en «Continuar viendo»; cinco minutos, sí
+    goto("Películas"); time.sleep(2); key(D, 1.5); key(D, 1.5); f = foc(); peli = next((x for x in f[1] if (x or "").startswith("ES|")), "?"); corto = peli[4:].split(" (")[0]
+    key(OK, 4); key(OK, 6); check("la peli suena", sounding()); time.sleep(25); key(BACK, 1.5); key(BACK, 3); largo_atras()
+    for i in range(5):
+        if in_menu(foc()): break
+        key(BACK, 2)
+    tx = inicio(1); check("tras 30 segundos no sale", corto not in tx, corto)
+    goto("Películas"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 4); key(OK, 5); key(U, 1.5); key(R, .5); key(R, .5); key(U, .6); key(R, .4); key(R, .4); key(OK, 1); key(BACK, 1)
+    for i in range(12): sh("input keyevent 22")
+    time.sleep(215); key(BACK, 1.5); key(BACK, 3); largo_atras()
+    for i in range(5):
+        if in_menu(foc()): break
+        key(BACK, 2)
+    tx = inicio(1); shot("cinco-minutos"); check("tras 5 minutos de verdad, si", corto in tx, tx[:300])
+    lg = sh(f"run-as {PKG} cat shared_prefs/noirplus.xml"); m = re.search(r'name="taste">([^<]*)<', lg); log("cuenta: " + (m.group(1)[-160:].replace("&#9;", " ").replace("&#10;", " / ").replace("\t", " ").replace("\n", " / ") if m else "nada"))
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
+
 # Solo las opciones del reproductor (ramas con «menu»)
 if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
     start(); ready(); time.sleep(3)

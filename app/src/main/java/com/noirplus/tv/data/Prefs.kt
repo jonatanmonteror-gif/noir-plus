@@ -552,6 +552,7 @@ class Prefs(ctx: Context) {
     }
     fun markWatched(key: String) {
         if (key.isBlank()) return
+        keepOldWatched()
         val merged = (listOf(key) + watched().filter { it != key }).take(150)
         sp.edit().putString(pk("watched"), JSONArray(merged).toString()).apply()
         bump(); Sync.request()
@@ -561,6 +562,21 @@ class Prefs(ctx: Context) {
         sp.edit().putString(pk("watched"), JSONArray(keys.filter { it.isNotBlank() }.distinct().take(150)).toString()).apply()
         bump()
     }
+
+    // ---------- Gustos ----------
+    /** Lo visto de verdad de cada título (ver Seen y Taste). */
+    var tasteText: String
+        get() = sp.getString(pk("taste"), "") ?: ""
+        set(v) { sp.edit().putString(pk("taste"), v).apply() }
+
+    /** Lo terminado antes de llevar la cuenta de lo visto de verdad: se guarda una vez. */
+    fun keepOldWatched() { if (!sp.contains(pk("tasteOld"))) sp.edit().putString(pk("tasteOld"), JSONArray(watched()).toString()).apply() }
+    val oldWatched: Set<String> get() { keepOldWatched(); val a = readArr(pk("tasteOld")); return (0 until a.length()).map { a.optString(it) }.toSet() }
+
+    /** Lo que has dicho que no te interesa: no se recomienda. */
+    var noInterest: Set<String>
+        get() { val a = readArr(pk("noInterest")); return (0 until a.length()).map { a.optString(it) }.toSet() }
+        set(v) { sp.edit().putString(pk("noInterest"), JSONArray(v.toList().takeLast(500)).toString()).apply(); bump() }
 
     // ---------- Sincronización ----------
     fun has(k: String) = sp.contains(k)

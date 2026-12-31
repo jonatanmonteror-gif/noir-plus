@@ -397,7 +397,7 @@ fun MyListContent() {
     val nav = LocalNav.current
     val menu = LocalItemMenu.current
     val changes = prefs.changes.intValue
-    val history = remember(changes) { prefs.history() }
+    val history = remember(changes) { com.noirplus.tv.data.Seen.continuing(prefs.history()) }
     val favs = remember(changes) { prefs.favorites() }
     val programs = remember(changes) { com.noirplus.tv.data.ProgramReminders.all().filter { it.start > System.currentTimeMillis() - 15 * 60_000L } }
     val ups = remember(changes) { com.noirplus.tv.data.Upcoming.reminders().sortedBy { it.date } }
@@ -502,7 +502,7 @@ fun HomeContent() {
     val prefs = Repo.prefs
     val nav = LocalNav.current
     val changes = prefs.changes.intValue
-    val history = remember(changes) { prefs.history() }
+    val history = remember(changes) { com.noirplus.tv.data.Seen.continuing(prefs.history()) }
     val favs = remember(changes) { prefs.favorites().filter { it.kind != Kind.LIVE } }
     var hero by remember { mutableStateOf<Item?>(null) }
     // Inicio al estilo de las plataformas (sin carpetas del proveedor): tendencias, lo recién llegado,
@@ -543,11 +543,11 @@ fun HomeContent() {
     }
 
     // «Porque viste…»: con lo último que has terminado
-    val lastSeen = remember(changes) { prefs.watched().firstOrNull() }
-    val because by produceMemo("home-because", null as Item?, lastSeen, Repo.dataVersion.intValue, prefs.profileId) { 
+    val tastes = remember(changes) { com.noirplus.tv.data.Reco.stamp() }
+    val because by produceMemo("home-because", null as Item?, tastes, Repo.dataVersion.intValue, prefs.profileId) { 
         // Se deja pasar primero a las demás filas
         delay(if (d.tv) 3000 else 800)
-        L.because()
+        com.noirplus.tv.data.Reco.because()
     }
     val rows: LazyListScope.() -> Unit = {
         if (history.isNotEmpty()) {
@@ -705,7 +705,7 @@ fun BrowseContent(kind: Kind) {
         })
     }
     val history = remember(changes, kind) {
-        prefs.history().filter { if (kind == Kind.MOVIE) it.key.startsWith("MOVIE:") else it.key.startsWith("EP:") }
+        com.noirplus.tv.data.Seen.continuing(prefs.history()).filter { if (kind == Kind.MOVIE) it.key.startsWith("MOVIE:") else it.key.startsWith("EP:") }
     }
     LaunchedEffect(mode, kind) { if (mode == "genre") Tmdb.indexGenres(kind) }
 

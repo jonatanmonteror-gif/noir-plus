@@ -106,7 +106,7 @@ object Upcoming {
     private fun followedKeys(): Set<String> {
         val prefs = Repo.prefs
         val fav = prefs.favorites().filter { it.kind == Kind.SERIES }.map { it.key }
-        val hist = prefs.history().mapNotNull { it.parent?.takeIf { p -> p.startsWith("SERIES:") } }
+        val hist = Seen.continuing(prefs.history()).mapNotNull { it.parent?.takeIf { p -> p.startsWith("SERIES:") } }
         return (fav + hist).toSet()
     }
 
