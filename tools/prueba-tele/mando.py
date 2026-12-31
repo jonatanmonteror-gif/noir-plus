@@ -190,7 +190,7 @@ if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
     for i in range(62): sh("input keyevent 22")
     t = time.time()
     while time.time() - t < 200 and sounding(): time.sleep(2)
-    time.sleep(2); tx = todo(); shot("apagado"); check("se para al acabar y no salta al siguiente", "Vídeo parado" in tx and not sounding(), f"{time.time()-t:.0f}s {tx[:300]}")
+    time.sleep(3); tx = todo(); shot("apagado"); time.sleep(12); shot("apagado-luego"); check("se para al acabar y no salta al siguiente", "Vídeo parado" in tx and "A CONTINUACI" not in tx and not sounding(), f"{time.time()-t:.0f}s {tx[:300]}")
     key(OK, 6); shot("apagado-sigue"); check("OK sigue con el siguiente", sounding(), todo()[:200]); key(BACK, 2); largo_atras()
     for i in range(6):
         if in_menu(foc()): break

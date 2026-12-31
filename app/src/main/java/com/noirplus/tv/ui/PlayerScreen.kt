@@ -886,7 +886,7 @@ fun PlayerScreen(req: PlayRequest) {
         earlyNextCancelled = false  // nuevo capítulo: el aviso anticipado vuelve a estar disponible
         while (true) {
             delay(1000)
-            if (cur.isLive || !prefs.autoNext || nextCountdown >= 0 || earlyNextCancelled || Sleep.atEnd.value) continue
+            if (cur.isLive || !prefs.autoNext || nextCountdown >= 0 || earlyNextCancelled || Sleep.atEnd.value || Sleep.fired.value) continue
             val d = exo.duration; val p = exo.currentPosition
             if (d > 0 && p >= d - 30_000) {
                 val n = nextRequest() ?: continue
@@ -1035,7 +1035,7 @@ fun PlayerScreen(req: PlayRequest) {
                         // La serie se queda en "Continuar viendo" apuntando al siguiente capítulo
                         // (aunque el salto automático esté apagado o se salga durante la cuenta atrás).
                         prefs.saveProgress(Progress(n.key, n.title, n.image, n.url, 0L, 0L, System.currentTimeMillis(), n.parent))
-                        if (prefs.autoNext && nextCountdown < 0 && !Sleep.atEnd.value) { nextTotal = 8; nextCountdown = 8 }
+                        if (prefs.autoNext && nextCountdown < 0 && !Sleep.atEnd.value && !Sleep.fired.value) { nextTotal = 8; nextCountdown = 8 }
                     } else prefs.removeProgress(cur.key)
                     if (Sleep.atEnd.value) Sleep.fire()
                 }
