@@ -35,7 +35,8 @@ def nombre():
             if c[1] >= b[3] - 2 and c[1] < b[3] + 60 and abs((c[0] + c[2]) / 2 - (b[0] + b[2]) / 2) < 12: return x.get("text")
     return None
 
-sh(f"cmd package set-home-activity {PKG}/.MainActivity"); key(HOME, 6); shot("inicio"); t = textos()
+# El inicio de Google TV tiene prioridad de sistema: hay que desactivarlo para que mande otro
+sh("pm disable-user --user 0 com.google.android.tvlauncher"); sh(f"cmd package set-home-activity {PKG}/.MainActivity"); key(HOME, 6); key(HOME, 3); shot("inicio"); t = textos()
 ok("es la pantalla de inicio", delante() == PKG, delante()); ok("reloj y fecha", any(re.fullmatch(r"\d{1,2}:\d\d", x) for x in t) and any(" de " in x for x in t), t)
 ok("cinco casillas", all(x in t for x in ("Noir+", "YouTube", "Netflix", "HDMI", "Ajustes")), t); ok("foco en Noir+", nombre() == "Noir+", (foco(), nombre()))
 v = []
