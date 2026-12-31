@@ -191,7 +191,9 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
     var volume by remember { mutableIntStateOf(Store.volume) }
     var lastMove by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var menu by remember { mutableStateOf<String?>(null) } // "all" (ruedita) o una opción concreta
-    var speed by remember { mutableFloatStateOf(1f) }
+    var speed by remember { mutableFloatStateOf(if (req.isLive) 1f else Store.speedOf(req.parent ?: req.key)) }
+    // La próxima vez, esta serie (o esta película) se abre a la misma velocidad
+    LaunchedEffect(speed) { if (!req.isLive && speed != Store.speedOf(req.parent ?: req.key)) Store.setSpeedOf(req.parent ?: req.key, speed) }
     var format by remember { mutableIntStateOf(0) } // 0 ajustar, 1 rellenar, 2 estirar
     var toast by remember { mutableStateOf<String?>(null) }
     var countdown by remember { mutableStateOf<Int?>(null) }
@@ -349,6 +351,8 @@ fun PlayerScreen(start: PlayRequest, mini: Boolean = false) {
         video.mp.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
             override fun playing(mediaPlayer: MediaPlayer) {
                 buffering = false; playing = true; reconnecting = false
+                // La velocidad recordada (VLC no deja cambiarla desde su propio aviso)
+                if (speed != 1f && !req.isLive) Thread { runCatching { Thread.sleep(300); mediaPlayer.controls().setRate(speed) } }.start()
                 com.noirplus.desktop.data.DeviceGate.Qos.ready()
                 // Idioma de audio y subtítulos que elegiste la última vez en esta serie
                 val r = req

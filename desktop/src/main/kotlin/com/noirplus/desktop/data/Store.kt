@@ -340,6 +340,18 @@ object Store {
         runCatching { file.writeText(o.toString()) }
     }
 
+    // ---------- Velocidad por serie o película ----------
+    /** Velocidad a la que viste por última vez esta serie o película (1 = normal). */
+    fun speedOf(key: String): Float = (o.optJSONObject("speeds")?.optDouble(key, 1.0) ?: 1.0).toFloat().coerceIn(0.5f, 2f)
+
+    fun setSpeedOf(key: String, v: Float) {
+        val all = o.optJSONObject("speeds") ?: JSONObject().also { o.put("speeds", it) }
+        all.remove(key)
+        if (v != 1f) all.put(key, Math.round(v * 100) / 100.0)
+        while (all.length() > 200) all.remove(all.keys().next())
+        runCatching { file.writeText(o.toString()) }
+    }
+
     // ---------- Intro por serie ----------
     /** Dónde empieza y acaba la intro de una serie (ms), aprendido de lo que saltaste tú. */
     fun introOf(parent: String): Pair<Long, Long>? =

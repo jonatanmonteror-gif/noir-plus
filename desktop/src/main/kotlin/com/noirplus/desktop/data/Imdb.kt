@@ -131,7 +131,7 @@ object Imdb {
 
     private val api = Semaphore(4)
 
-    private fun tmdbJson(path: String, params: Map<String, String> = emptyMap()): JSONObject? {
+    internal fun tmdbJson(path: String, params: Map<String, String> = emptyMap()): JSONObject? {
         val b = "https://api.themoviedb.org/3/$path".toHttpUrl().newBuilder().addQueryParameter("api_key", TMDB_KEY)
         params.forEach { (k, v) -> b.addQueryParameter(k, v) }
         val req = Request.Builder().url(b.build()).header("User-Agent", "NoirPlus-Desktop").build()
