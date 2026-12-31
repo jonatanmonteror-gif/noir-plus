@@ -141,7 +141,7 @@ fun OptionStrip(
             }
             Spacer(Modifier.height(14.dp))
             key(level) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items.forEachIndexed { i, o ->
                         val mine = o.key == item.key
                         Focusable(
@@ -157,7 +157,7 @@ fun OptionStrip(
                         ) { f ->
                             val ink = if (f) Color.Black else Color.White
                             Row(
-                                Modifier.height(50.dp).background(if (f) Color.White else if (mine) Color(0xFF4A4A51) else Color(0xE026262B)).padding(horizontal = 17.dp),
+                                Modifier.height(50.dp).background(if (f) Color.White else if (mine) Color(0xFF4A4A51) else Color(0xE026262B)).padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 o.icon?.let { Image(painterResource(it), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(ink)) }
