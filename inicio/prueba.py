@@ -48,7 +48,7 @@ key(OK, 3); shot("wifi"); ok("abre el Wi-Fi del sistema", delante() != PKG, dela
 key(BACK, 1.5); ok("Atras no hace nada", delante() == PKG and nombre() == "Noir+", (delante(), nombre()))
 key(OK, 1.5); shot("no-instalada"); ok("avisa si no esta instalada", any("no está instalada" in x for x in textos()), textos())
 key(R); key(R); key(OK, 1.5, largo=True); shot("menu"); t = textos(); ok("mantener OK abre su menu", "Quitar del inicio" in t and "Cambiar por otra aplicación" in t, t)
-key(D); key(OK, 4); shot("elegir"); a = foco()[1]; ok("lista de aplicaciones", bool(a), textos()); key(OK, 2); shot("cambiada"); ok("la casilla cambia", bool(a) and nombre() == a[0], (a, nombre()))
+key(D); key(OK, 4); key(R); shot("elegir"); a = foco()[1]; ok("lista de aplicaciones", bool(a), textos()); key(OK, 2); shot("cambiada"); ok("la casilla cambia", bool(a) and nombre() == a[0], (a, nombre()))
 key(OK, 4); ok("y abre esa aplicacion", delante() != PKG, delante()); key(HOME, 2)
 key(R); key(R); key(R); key(OK, 2.5); shot("hdmi"); print("PRUEBA hdmi:", textos(), delante(), flush=True); key(HOME, 1.5)
 key(R); key(R); key(OK, 1.5, largo=True); key(D); key(D); key(OK, 2); shot("movida"); t = [x for x in textos()]; ok("se mueve", nombre() == a[0], nombre())

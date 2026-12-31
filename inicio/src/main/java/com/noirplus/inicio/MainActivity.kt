@@ -134,7 +134,13 @@ private fun Inicio(vuelta: Int, casa: Int) {
     var sel by remember { mutableIntStateOf(0) }
     val frs = remember { List(12) { FocusRequester() } }
     LaunchedEffect(casa) { hoja = null; if (casa > 0) sel = 0 }
-    LaunchedEffect(hoja, vuelta, casa) { if (hoja == null) repeat(20) { delay(40); if (runCatching { frs[sel.coerceIn(0, casillas.size)].requestFocus() }.isSuccess) return@LaunchedEffect } }
+    // Al cerrar un panel, el sistema pone el foco en la primera casilla: hasta devolverlo a la suya no se apunta
+    var apunta by remember { mutableStateOf(false) }
+    LaunchedEffect(hoja, vuelta, casa) {
+        apunta = false
+        if (hoja == null) for (n in 0 until 20) { delay(40); if (runCatching { frs[sel.coerceIn(0, casillas.size)].requestFocus() }.isSuccess) break }
+        apunta = hoja == null
+    }
     LaunchedEffect(aviso) { if (aviso != null) { delay(6000); aviso = null } }
     BackHandler { hoja = when (hoja) { is Hoja.Todas -> Hoja.Ajustes; else -> null } } // en el inicio, Atrás no hace nada
 
@@ -171,9 +177,9 @@ private fun Inicio(vuelta: Int, casa: Int) {
         // Casillas
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             casillas.forEachIndexed { i, c ->
-                Tile(c.nombre, icono(c), c.tipo == "app" && c.ref.isEmpty(), frs[i], { if (it) sel = i }, onLong = { hoja = Hoja.Menu(i) }) { abrir(c) }
+                Tile(c.nombre, icono(c), c.tipo == "app" && c.ref.isEmpty(), frs[i], { if (it && apunta) sel = i }, onLong = { hoja = Hoja.Menu(i) }) { abrir(c) }
             }
-            Tile("Ajustes", Ic.Gear, false, frs[casillas.size], { if (it) sel = casillas.size }) { hoja = Hoja.Ajustes }
+            Tile("Ajustes", Ic.Gear, false, frs[casillas.size], { if (it && apunta) sel = casillas.size }) { hoja = Hoja.Ajustes }
         }
         aviso?.let { T(it, 17, Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp)) }
 
