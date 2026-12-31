@@ -56,6 +56,7 @@ class OptItem(val key: String, val label: String, val icon: Int?, val value: Str
  * Tele: opciones mientras ves algo, abajo y centradas, justo encima del tiempo.
  * Izquierda y derecha eligen qué cambiar; arriba pasa a sus valores; OK lo pone. Atrás lo cierra (PlayerScreen).
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun OptionStrip(
     title: String,

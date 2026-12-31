@@ -162,6 +162,8 @@ if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
     start(); ready(); time.sleep(3); goto("Películas"); time.sleep(3); key(D, 1.5); key(D, 1.5); key(OK, 4); key(OK, 6); shot("peli"); check("la peli suena", sounding()); opciones()
     time.sleep(10); v = [x.split("NoirVel")[-1] for x in adb("logcat", "-d", "-s", "NoirVel").decode(errors="replace").splitlines() if "real" in x]; r = float(v[-1].split("real")[-1]) if v else 0
     check("la velocidad cambia de verdad", 1.35 < r < 1.65, str(v[-2:]))
+    log(f"IMAGEN 1,5: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}")
+    key(L, .5); key(OK, 14); log(f"IMAGEN 1,25: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}"); shot("opciones-125")
     key(BACK, 1.5); f = foc(); shot("opciones-cerradas"); check("Atras las cierra y la peli sigue", sounding() and "Velocidad" not in str(texts(tree())), str(f))
     key(D, 1.5); shot("controles"); f = foc(); check("los controles siguen llegando", bool(f[1]), str(f)); key(OK, 1.5); f = foc(); shot("desde-la-ruedita"); check("la ruedita abre las opciones", any("Audio" in (x or "") for x in f[1]), str(f)); key(BACK, 1.5)
     for i in range(5):

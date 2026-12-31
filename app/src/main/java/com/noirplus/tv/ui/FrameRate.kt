@@ -29,17 +29,38 @@ object FrameRate {
 
     class Mode(val id: Int, val hz: Float)
 
-    /** El modo que mejor encaja, o null si el actual ya vale o no hay ninguno. */
-    fun choose(modes: List<Mode>, current: Mode, fps: Float): Mode? {
-        val ok = 0.0015f // 23,976 y 24 se dan por iguales: como mucho, un fotograma repetido cada 40 segundos
-        if (off(current.hz, fps) < ok) return null
+    private const val OK = 0.0015f // 23,976 y 24 se dan por iguales: como mucho, un fotograma repetido cada 40 segundos
+
+    /**
+     * El modo que mejor encaja, o null si el actual ya vale o no hay ninguno.
+     * Con la velocidad cambiada, el vídeo lleva otros fotogramas por segundo (24 a 1,20× son 28,8). Si la pantalla se
+     * quedara a 24, se perdería uno de cada seis y la imagen iría a trompicones: si ninguno encaja justo, el más rápido.
+     */
+    fun choose(modes: List<Mode>, current: Mode, fps: Float, speed: Float = 1f): Mode? {
+        val real = fps * speed
+        val fast = abs(speed - 1f) > 0.001f
+        val top = if (fast) 145f else 121f
+        if (off(current.hz, real) < OK) return null
         // Entre los que valen, el de más frecuencia hasta 120 (los menús siguen yendo fluidos) y, a igualdad, el más exacto
-        return modes.filter { it.hz < 121f && off(it.hz, fps) < ok }
-            .sortedWith(compareByDescending<Mode> { it.hz.roundToInt() }.thenBy { off(it.hz, fps) }).firstOrNull()
+        return modes.filter { it.hz < top && off(it.hz, real) < OK }
+            .sortedWith(compareByDescending<Mode> { it.hz.roundToInt() }.thenBy { off(it.hz, real) }).firstOrNull()
+            ?: if (fast) modes.filter { it.hz < top }.maxByOrNull { it.hz }?.takeIf { it.hz > current.hz + 1f } else null
+    }
+
+    /** Velocidades (de 0,05 en 0,05) a las que cada fotograma dura lo mismo en esta pantalla: las que se ven seguidas. */
+    fun smooth(hz: List<Float>, fps: Float): List<Float> =
+        if (fps < 10f) emptyList() else (15..40).map { it / 20f }.filter { v -> v != 1f && hz.any { it < 145f && off(it, fps * v) < OK } }
+
+    /** Los modos de la pantalla con la resolución que hay puesta. */
+    fun modes(activity: Activity?): List<Mode> {
+        if (activity == null || Build.VERSION.SDK_INT < 23) return emptyList()
+        val d = activity.window?.decorView?.display ?: return emptyList()
+        val cur = d.mode
+        return d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.map { Mode(it.modeId, it.refreshRate) }
     }
 
     /** Fotogramas por segundo del vídeo: los que dice el archivo o, si no los dice, medidos en los primeros segundos. */
-    private suspend fun detect(exo: ExoPlayer): Float? {
+    suspend fun detect(exo: ExoPlayer): Float? {
         var tries = 0
         while (exo.videoFormat == null) { if (tries++ > 300) return null; delay(100) }
         exo.videoFormat?.frameRate?.takeIf { it > 10f }?.let { snap(it) }?.let { return it }
@@ -61,24 +82,39 @@ object FrameRate {
         return synchronized(lock) { snap(1_000_000f * n / sum) }
     }
 
-    suspend fun match(activity: Activity?, exo: ExoPlayer) {
+    /** Pone la pantalla al modo que mejor va con un vídeo de [fps] fotogramas a la velocidad [speed]. */
+    suspend fun match(activity: Activity?, exo: ExoPlayer, fps: Float, speed: Float) {
         if (activity == null || Build.VERSION.SDK_INT < 23) return
         val window = activity.window ?: return
         val display = window.decorView.display ?: return
-        val cur = display.mode
-        val same = display.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+        val same = modes(activity)
         if (same.size < 2) return
-        val fps = detect(exo) ?: return
         val now = display.mode
-        val to = choose(same.map { Mode(it.modeId, it.refreshRate) }, Mode(now.modeId, now.refreshRate), fps) ?: return
+        val to = choose(same, Mode(now.modeId, now.refreshRate), fps, speed) ?: return
         // Se para un momento mientras la pantalla cambia, para no perderse el principio
         val playing = exo.playWhenReady
         exo.playWhenReady = false
-        window.attributes = window.attributes.apply { preferredDisplayModeId = to.id }
-        var waited = 0
-        while (display.mode.modeId != to.id && waited < 3000) { delay(100); waited += 100 }
-        delay(700)
-        if (playing) exo.playWhenReady = true
+        try {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = to.id }
+            var waited = 0
+            while (display.mode.modeId != to.id && waited < 3000) { delay(100); waited += 100 }
+            delay(700)
+        } finally {
+            if (playing) exo.playWhenReady = true
+        }
+    }
+
+    /** Cuánto dura en pantalla cada fotograma, en milésimas, durante [ms] (para el registro: con todos iguales, va seguido). */
+    suspend fun gaps(exo: ExoPlayer, ms: Long): Map<Int, Int> {
+        val out = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+        var last = 0L
+        val listener = VideoFrameMetadataListener { _, releaseNs, _, _ ->
+            if (last > 0) { val g = ((releaseNs - last) / 1_000_000f).roundToInt(); out[g] = (out[g] ?: 0) + 1 }
+            last = releaseNs
+        }
+        exo.setVideoFrameMetadataListener(listener)
+        try { delay(ms) } finally { exo.clearVideoFrameMetadataListener(listener) }
+        return out.toSortedMap()
     }
 
     /** Al salir del reproductor, la pantalla vuelve a como estaba. */
