@@ -158,10 +158,10 @@ fun OptionStrip(
                                 down = FocusRequester.Cancel
                                 if (i == 0) left = FocusRequester.Cancel
                                 if (i == items.lastIndex) right = FocusRequester.Cancel
-                            }.onArrow(up = { o.open?.invoke() ?: if (has) valueFr.go() }),
+                            }.onArrow(up = { val open = o.open; if (open != null) open() else if (has) valueFr.go() }),
                             shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = if (mine) chipFr else null,
                             onFocus = { sel = o.key },
-                            onClick = { o.open?.invoke() ?: if (mine && has) valueFr.go() else sel = o.key },
+                            onClick = { val open = o.open; if (open != null) open() else if (mine && has) valueFr.go() else sel = o.key },
                         ) { f ->
                             if (o.plain) {
                                 // Sin fondo: elegido, el texto en blanco y una raya debajo
