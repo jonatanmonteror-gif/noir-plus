@@ -166,6 +166,7 @@ fun PlayerScreen(req: PlayRequest) {
     var tracksTick by remember { mutableIntStateOf(0) }
     // Tele: 0 = opciones, 1 = «Más», 2 = ajustar subtítulos (Atrás vuelve a la anterior)
     var panelLevel by remember { mutableIntStateOf(0) }
+    var panelFrom by remember { mutableIntStateOf(0) } // desde dónde se abrió «Ajustar subtítulos»: la barra o «Más»
     // Botón en el que queda el mando al volver: el de la opción de la que vienes
     var panelBackTo by remember { mutableStateOf<String?>(null) }
     fun openPanel(sec: String) {
@@ -435,7 +436,7 @@ fun PlayerScreen(req: PlayRequest) {
         if (panelOpen) {
             if (ev.keyCode == KeyEvent.KEYCODE_BACK) {
                 if (!down) {
-                    if (dims.tv && panelLevel > 0 && panelSection != "subopts") { panelBackTo = if (panelLevel == 2) "subs" else "more"; panelLevel-- } else panelOpen = false
+                    if (dims.tv && panelLevel > 0 && panelSection != "subopts") { if (panelLevel == 2) { panelBackTo = "subs"; panelLevel = panelFrom } else { panelBackTo = "more"; panelLevel = 0 } } else panelOpen = false
                 }
                 return true
             }
@@ -1093,10 +1094,10 @@ fun PlayerScreen(req: PlayRequest) {
                             pos++
                         }
                         // Audio y subtítulos van juntos en un solo botón y un solo panel
-                        if (prefs.quick("audio") || prefs.quick("cc")) add(com.noirplus.tv.R.drawable.ic_cc, "Audio y subtítulos") { openPanel("av") }
-                        if (prefs.quick("subopts")) add(com.noirplus.tv.R.drawable.ic_subtitle_tune, "Opciones de subtítulos") { openPanel("subopts") }
+                        if (!dims.tv && (prefs.quick("audio") || prefs.quick("cc"))) add(com.noirplus.tv.R.drawable.ic_cc, "Audio y subtítulos") { openPanel("av") }
+                        if (!dims.tv && prefs.quick("subopts")) add(com.noirplus.tv.R.drawable.ic_subtitle_tune, "Opciones de subtítulos") { openPanel("subopts") }
                         if (!dims.tv && prefs.quick("speed")) add(com.noirplus.tv.R.drawable.ic_speed, "Velocidad") { openPanel("speed") }
-                        if (prefs.quick("format")) add(com.noirplus.tv.R.drawable.ic_aspect, "Formato de imagen") {
+                        if (!dims.tv && prefs.quick("format")) add(com.noirplus.tv.R.drawable.ic_aspect, "Formato de imagen") {
                             resize = (resize + 1) % ResizeModes.size
                             formatToast++
                         }
@@ -1512,19 +1513,8 @@ fun PlayerScreen(req: PlayRequest) {
                     OptChoice("Más grande") { prefs.subSizeSp += 1 })),
                 OptItem("font", "Letra", null, SubFontNames[prefs.subFont], SubFontNames.mapIndexed { i, n -> OptChoice(n, prefs.subFont == i, i) { prefs.subFont = i } }),
                 OptItem("bg", "Fondo", null, SubBgs[prefs.subBg], SubBgs.mapIndexed { i, n -> OptChoice(n, prefs.subBg == i) { prefs.subBg = i } }),
-            ) else if (panelLevel == 1) buildList {
-                val mode = prefs.soundMode
-                add(OptItem("sound", "Sonido", com.noirplus.tv.R.drawable.ic_sound, if (mode == 0) "" else SoundMode.names[mode],
-                    SoundMode.names.mapIndexed { i, n -> OptChoice(n, i == mode) { prefs.soundMode = i; SoundMode.mode = i } },
-                    when (mode) {
-                        1 -> "Sube los diálogos y baja un poco lo demás."
-                        2 -> "Diálogos claros, y los golpes y la música mucho más bajos."
-                        else -> null
-                    } ?.let { if (ownSound) it else "$it Si este vídeo suena en Dolby, sal y vuelve a entrar." }))
-                add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, if (resize == 0) "" else ResizeModes[resize].second,
-                    ResizeModes.mapIndexed { i, m -> OptChoice(m.second, resize == i) { resize = i } }))
-                add(OptItem("subs", "Ajustar subtítulos", com.noirplus.tv.R.drawable.ic_subtitle_tune, "", emptyList(), "Retardo, posición, altura, tamaño, letra y fondo.", open = { panelLevel = 2 }))
-            } else buildList {
+            ) else {
+                val all = buildList {
                 val audio = trackOptions(exo, MC.TRACK_TYPE_AUDIO, tracksTick)
                 if (cur.episodes.isNotEmpty() && cur.episodeIndex >= 0) add(OptItem("eps", "Capítulos", com.noirplus.tv.R.drawable.ic_episodes, "", emptyList(),
                     episodes = remember(cur.key, cur.episodes) {
@@ -1545,6 +1535,7 @@ fun PlayerScreen(req: PlayRequest) {
                         })
                         subs.forEach { t -> add(OptChoice(t.name, t.on) { t.pick(); t.lang?.let { l -> cur.parent?.let { p -> prefs.setSeriesTrack(p, text = l) } } }) }
                     }, if (subs.isEmpty()) noTracks(exo, MC.TRACK_TYPE_TEXT) else null))
+                add(OptItem("subs", "Ajustar subtítulos", com.noirplus.tv.R.drawable.ic_subtitle_tune, "", emptyList(), "Retardo, posición, altura, tamaño, letra y fondo.", open = { panelFrom = panelLevel; panelLevel = 2 }))
                 fun x(v: Float) = String.format(java.util.Locale("es", "ES"), "%.2f", v).trimEnd('0').trimEnd(',') + "×"
                 // Las cuatro que usa Jonatan. Si con este vídeo hay otra entre 1,20× y 1,30× que va más seguida, también
                 // (los de 25 fotogramas, a 1,20×, son 30 justos; los de 24 lo son a 1,25×)
@@ -1563,7 +1554,22 @@ fun PlayerScreen(req: PlayRequest) {
                     if (!cur.isLive) add(OptChoice(if (cur.parent != null) "Al acabar el capítulo" else "Al acabar la película", Sleep.atEnd.value) { Sleep.whenEnds() })
                     listOf(30, 60, 90).forEach { m -> add(OptChoice("En $m min", Sleep.at.longValue > 0 && Sleep.minutes == m) { Sleep.inMinutes(m) }) }
                 }, if (Sleep.at.longValue > 0 || Sleep.atEnd.value) "El vídeo se parará y la pantalla se quedará en negro." else null))
-                add(OptItem("more", "Más", null, "", emptyList(), "Sonido, imagen y ajustes de los subtítulos.", open = { panelBackTo = null; panelLevel = 1 }, plain = true))
+                val mode = prefs.soundMode
+                add(OptItem("sound", "Sonido", com.noirplus.tv.R.drawable.ic_sound, if (mode == 0) "" else SoundMode.names[mode],
+                    SoundMode.names.mapIndexed { i, n -> OptChoice(n, i == mode) { prefs.soundMode = i; SoundMode.mode = i } },
+                    when (mode) {
+                        1 -> "Sube los diálogos y baja un poco lo demás."
+                        2 -> "Diálogos claros, y los golpes y la música mucho más bajos."
+                        else -> null
+                    } ?.let { if (ownSound) it else "$it Si este vídeo suena en Dolby, sal y vuelve a entrar." }))
+                add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, if (resize == 0) "" else ResizeModes[resize].second,
+                    ResizeModes.mapIndexed { i, m -> OptChoice(m.second, resize == i) { resize = i } }))
+                }
+                // Cada cosa, donde se haya elegido en Ajustes › Reproducción
+                val more = all.filter { it.key != "quality" && prefs.barPlace(it.key) == 1 }.sortedBy { listOf("sound", "format").indexOf(it.key).let { i -> if (i < 0) 9 else i } }
+                if (panelLevel == 1) more else all.filter { it.key == "quality" || prefs.barPlace(it.key) == 0 } +
+                    (if (more.isEmpty()) emptyList() else listOf(OptItem("more", "Más", null, "", emptyList(), more.joinToString("  ·  ") { it.label },
+                        open = { panelBackTo = null; panelLevel = 1 }, plain = true)))
             }
             OptionStrip(
                 if (panelLevel == 2) "Ajustar subtítulos" else if (cur.isLive) channel?.name ?: req.title else cur.title,
@@ -1571,7 +1577,7 @@ fun PlayerScreen(req: PlayRequest) {
                 start = when {
                     panelLevel == 2 -> "delay"
                     panelBackTo != null -> panelBackTo!!
-                    panelLevel == 1 -> "sound"
+                    panelLevel == 1 -> ""
                     panelSection == "av" || panelSection == "all" -> "audio"
                     else -> panelSection
                 },

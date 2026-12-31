@@ -166,6 +166,10 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putString("tmdbKey", v.trim()).apply(); bump() }
 
     /** Accesos rápidos del reproductor (botones junto a la ruedita). */
+    /** Tele: dónde va cada opción del reproductor. 0 = en la barra, 1 = en «Más», 2 = no se enseña. */
+    fun barPlace(k: String): Int = sp.getInt("bar_$k", if (k == "sound" || k == "format" || k == "subs") 1 else 0)
+    fun setBarPlace(k: String, v: Int) { sp.edit().putInt("bar_$k", v.coerceIn(0, 2)).apply(); bump() }
+
     fun quick(k: String): Boolean = sp.getBoolean("quick_$k", false)
     fun setQuick(k: String, v: Boolean) { sp.edit().putBoolean("quick_$k", v).apply(); bump() }
 
