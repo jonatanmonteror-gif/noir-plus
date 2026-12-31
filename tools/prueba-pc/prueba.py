@@ -66,7 +66,7 @@ menu("Inicio", 2); menu("Series", 0); di("TIEMPO Series (al volver):", caratulas
 if MODO == "nueva":
     f = foto("plataformas"); comprueba("Series se abre en Plataformas y sin Estrenos", hay(f, "netflix", "recien subido") and not hay(f, "estrenos"))
     menu("Buscar", 2); sh("xdotool", "type", "--delay", "60", "marta nieto"); time.sleep(3); f = foto("buscar-actriz"); comprueba("sale la actriz en Buscar", hay(f, "actores y directores", "marta nieto"))
-    pulsa("Marta Nieto", 240, 100, 5); f = foto("actriz"); comprueba("lo que hay de la actriz", hay(f, "6 titulos", "series"))
+    pulsa("Actriz", 240, 170, 5); f = foto("actriz"); comprueba("lo que hay de la actriz", hay(f, "6 titulos", "series"))
     menu("Inicio", 2); menu("Buscar", 2); sh("xdotool", "key", "ctrl+a"); sh("xdotool", "key", "BackSpace"); time.sleep(1)
     sh("xdotool", "type", "--delay", "60", "sombra"); time.sleep(3); f = foto("buscar")
     comprueba("buscador por tipos", hay(f, "películas", "series"))
