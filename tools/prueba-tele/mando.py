@@ -152,7 +152,7 @@ def ready(limit=240):
 CORTA = "corta" in os.environ.get("GITHUB_REF_NAME", "")
 start(); log(f"TIEMPO recien instalada: {ready()}")
 time.sleep(12)
-for n_ in range(0 if CORTA else 2):
+for n_ in range(0 if CORTA or "barra" in os.environ.get("GITHUB_REF_NAME", "") else 2):
     sh(f"am force-stop {PKG}"); time.sleep(4); start(); log(f"TIEMPO con listas guardadas: {ready()}"); time.sleep(6)
 sh(f"am force-stop {PKG}"); time.sleep(4)
 
@@ -221,7 +221,7 @@ if "barra" in os.environ.get("GITHUB_REF_NAME", ""):
             key(BACK, 2)
     def ver(n):
         goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 6); key(OK, 2) if not sounding() else None; key(U, 1.5); shot(n); return todo()
-    start(); ready(); time.sleep(3); tx = ver("barra-antes"); check("de serie", "Ajustar subtítulos" not in tx and all(t in tx for t in ("Capítulos", "Audio", "Subtítulos", "Velocidad", "Apagar", "Más")), tx[:300]); key(BACK, 1); fuera()
+    start(); ready(); time.sleep(3); tx = ver("barra-antes"); check("de serie", "Ajustar subtítulos" not in tx and all(t in tx for t in ("Capítulos", "Audio", "Subtítulos", "Velocidad", "Apagar", "Más")), tx[:300]); key(BACK, 1); fuera(); largo_atras()
     ok = goto("Ajustes")
     for i in range(10):
         if foc()[1][:1] == ["Reproducción"]: break
@@ -236,10 +236,14 @@ if "barra" in os.environ.get("GITHUB_REF_NAME", ""):
             key(D, .6)
         return False
     check("fila Ajustar subtítulos", fila("Ajustar subtítulos"), str(foc())); shot("ajustes-barra")
-    for i in range(3): key(L, .4)
+    for i in range(3):
+        if has("En la barra"): break
+        key(L, .4)
     check("en la barra", has("En la barra"), str(foc())); key(OK, .8)
     check("fila Apagar", fila("Apagar"), str(foc()))
-    for i in range(3): key(R, .4)
+    for i in range(3):
+        if has("Oculto"): break
+        key(R, .4)
     check("oculto", has("Oculto"), str(foc())); key(OK, .8); shot("ajustes-barra-cambiada"); fuera()
     tx = ver("barra-despues"); check("cambia la barra", "Ajustar subtítulos" in tx and "Apagar" not in tx, tx[:300])
     key(R, .5); key(R, .5); check("se llega", has("Ajustar subtítulos"), str(foc())); key(OK, 1.2); check("se abre", has("Retardo"), str(foc())); shot("barra-ajustar"); key(BACK, 1.2); check("Atras vuelve a la barra", has("Ajustar subtítulos") and "Velocidad" in todo(), str(foc()))
