@@ -164,10 +164,13 @@ fun PlayerScreen(req: PlayRequest) {
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     var speed by remember { mutableFloatStateOf(adopted?.exo?.playbackParameters?.speed ?: if (req.isLive) 1f else prefs.speedOf(req.parent ?: req.key)) }
     var tracksTick by remember { mutableIntStateOf(0) }
-    // Tele: dentro de «Ajustar subtítulos» (Atrás vuelve a las opciones)
-    var panelSub by remember { mutableStateOf(false) }
+    // Tele: 0 = opciones, 1 = «Más», 2 = ajustar subtítulos (Atrás vuelve a la anterior)
+    var panelLevel by remember { mutableIntStateOf(0) }
+    // Botón en el que queda el mando al volver: el de la opción de la que vienes
+    var panelBackTo by remember { mutableStateOf<String?>(null) }
     fun openPanel(sec: String) {
-        panelSub = sec == "subopts"
+        panelLevel = if (sec == "subopts") 2 else 0
+        panelBackTo = null
         expanded.clear()
         panelSection = sec
         panelOpen = true
@@ -431,7 +434,9 @@ fun PlayerScreen(req: PlayRequest) {
         // Con el panel de opciones abierto, el mando lo controla Compose (Atrás lo cierra).
         if (panelOpen) {
             if (ev.keyCode == KeyEvent.KEYCODE_BACK) {
-                if (!down) { if (dims.tv && panelSub && panelSection != "subopts") panelSub = false else panelOpen = false }
+                if (!down) {
+                    if (dims.tv && panelLevel > 0 && panelSection != "subopts") { panelBackTo = if (panelLevel == 2) "subs" else "more"; panelLevel-- } else panelOpen = false
+                }
                 return true
             }
             return false
@@ -1155,7 +1160,7 @@ fun PlayerScreen(req: PlayRequest) {
                 cues,
                 pos = prefs.subPos,
                 // Suben para que no los tapen los controles ni las opciones
-                offsetDp = prefs.subOffset + if (prefs.subPos != 0) 0 else if (panelOpen && dims.tv) 240 else if (controlsVisible) 60 else 0,
+                offsetDp = prefs.subOffset + if (prefs.subPos != 0) 0 else if (panelOpen && dims.tv) 205 else if (controlsVisible) 60 else 0,
                 sizeSp = prefs.subSizeSp,
                 box = prefs.subBg == 1,
                 font = prefs.subFont,
@@ -1491,7 +1496,7 @@ fun PlayerScreen(req: PlayRequest) {
         // Tele: opciones abajo y centradas, encima del tiempo
         if (panelOpen && dims.tv) {
             LaunchedEffect(Unit) { infoVisible = false; viewRef[0]?.hideController() }
-            val items = if (panelSub) listOf(
+            val items = if (panelLevel == 2) listOf(
                 OptItem("delay", "Retardo", null, fmtDelay(sessionDelay), listOf(
                     OptChoice("−0,1 s") { sessionDelay = (sessionDelay - 100).coerceAtLeast(-2000) },
                     OptChoice("Sin retardo", sessionDelay == 0) { sessionDelay = 0 },
@@ -1507,7 +1512,19 @@ fun PlayerScreen(req: PlayRequest) {
                     OptChoice("Más grande") { prefs.subSizeSp += 1 })),
                 OptItem("font", "Letra", null, SubFontNames[prefs.subFont], SubFontNames.mapIndexed { i, n -> OptChoice(n, prefs.subFont == i, i) { prefs.subFont = i } }),
                 OptItem("bg", "Fondo", null, SubBgs[prefs.subBg], SubBgs.mapIndexed { i, n -> OptChoice(n, prefs.subBg == i) { prefs.subBg = i } }),
-            ) else buildList {
+            ) else if (panelLevel == 1) buildList {
+                val mode = prefs.soundMode
+                add(OptItem("sound", "Sonido", com.noirplus.tv.R.drawable.ic_sound, if (mode == 0) "" else SoundMode.names[mode],
+                    SoundMode.names.mapIndexed { i, n -> OptChoice(n, i == mode) { prefs.soundMode = i; SoundMode.mode = i } },
+                    when (mode) {
+                        1 -> "Sube los diálogos y baja un poco lo demás."
+                        2 -> "Diálogos claros, y los golpes y la música mucho más bajos."
+                        else -> null
+                    } ?.let { if (ownSound) it else "$it Si este vídeo suena en Dolby, sal y vuelve a entrar." }))
+                add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, if (resize == 0) "" else ResizeModes[resize].second,
+                    ResizeModes.mapIndexed { i, m -> OptChoice(m.second, resize == i) { resize = i } }))
+                add(OptItem("subs", "Ajustar subtítulos", com.noirplus.tv.R.drawable.ic_subtitle_tune, "", emptyList(), "Retardo, posición, altura, tamaño, letra y fondo.", open = { panelLevel = 2 }))
+            } else buildList {
                 val audio = trackOptions(exo, MC.TRACK_TYPE_AUDIO, tracksTick)
                 if (cur.episodes.isNotEmpty() && cur.episodeIndex >= 0) add(OptItem("eps", "Capítulos", com.noirplus.tv.R.drawable.ic_episodes, "", emptyList(),
                     episodes = remember(cur.key, cur.episodes) {
@@ -1527,7 +1544,6 @@ fun PlayerScreen(req: PlayRequest) {
                             cur.parent?.let { prefs.setSeriesTrack(it, text = "off") }
                         })
                         subs.forEach { t -> add(OptChoice(t.name, t.on) { t.pick(); t.lang?.let { l -> cur.parent?.let { p -> prefs.setSeriesTrack(p, text = l) } } }) }
-                        add(OptChoice("Ajustar…") { expanded["sub"] = true; panelSub = true })
                     }, if (subs.isEmpty()) noTracks(exo, MC.TRACK_TYPE_TEXT) else null))
                 fun x(v: Float) = String.format(java.util.Locale("es", "ES"), "%.2f", v).trimEnd('0').trimEnd(',') + "×"
                 // Las cuatro que usa Jonatan. Si con este vídeo hay otra entre 1,20× y 1,30× que va más seguida, también
@@ -1539,16 +1555,6 @@ fun PlayerScreen(req: PlayRequest) {
                     speeds.map { v -> OptChoice(x(v), abs(speed - v) < 0.01f) { speed = v } },
                     if (!prefs.speedOnTv) "Con sonido Dolby, activa antes «Cambiar velocidad en la tele» en Ajustes › Reproducción."
                     else if (best.isNotEmpty() && !cur.isLive) "La imagen va más seguida a " + best.joinToString(" o ") { x(it) } else null))
-                val mode = prefs.soundMode
-                add(OptItem("sound", "Sonido", com.noirplus.tv.R.drawable.ic_sound, if (mode == 0) "" else SoundMode.names[mode],
-                    SoundMode.names.mapIndexed { i, n -> OptChoice(n, i == mode) { prefs.soundMode = i; SoundMode.mode = i } },
-                    when (mode) {
-                        1 -> "Sube los diálogos y baja un poco lo demás."
-                        2 -> "Diálogos claros, y los golpes y la música mucho más bajos."
-                        else -> null
-                    } ?.let { if (ownSound) it else "$it Si este vídeo suena en Dolby, sal y vuelve a entrar." }))
-                add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, if (resize == 0) "" else ResizeModes[resize].second,
-                    ResizeModes.mapIndexed { i, m -> OptChoice(m.second, resize == i) { resize = i } }))
                 // Directo con varias calidades del mismo canal
                 if (qualities.size > 1) add(OptItem("quality", "Calidad", com.noirplus.tv.R.drawable.ic_gear, qualities.getOrNull(qIdx)?.let { qualityName(it.name) } ?: "",
                     qualities.mapIndexed { i, q -> OptChoice(qualityName(q.name), i == qIdx) { if (src != null && i != qIdx) { qIdx = i; triedAlt = false; url = src.streamUrl(q) } } }))
@@ -1557,12 +1563,19 @@ fun PlayerScreen(req: PlayRequest) {
                     if (!cur.isLive) add(OptChoice(if (cur.parent != null) "Al acabar el capítulo" else "Al acabar la película", Sleep.atEnd.value) { Sleep.whenEnds() })
                     listOf(30, 60, 90).forEach { m -> add(OptChoice("En $m min", Sleep.at.longValue > 0 && Sleep.minutes == m) { Sleep.inMinutes(m) }) }
                 }, if (Sleep.at.longValue > 0 || Sleep.atEnd.value) "El vídeo se parará y la pantalla se quedará en negro." else null))
+                add(OptItem("more", "Más", null, "", emptyList(), "Sonido, imagen y ajustes de los subtítulos.", open = { panelBackTo = null; panelLevel = 1 }, plain = true))
             }
             OptionStrip(
-                if (panelSub) "Ajustar subtítulos" else if (cur.isLive) channel?.name ?: req.title else cur.title,
+                if (panelLevel == 2) "Ajustar subtítulos" else if (cur.isLive) channel?.name ?: req.title else cur.title,
                 items,
-                start = when { panelSub -> "delay"; panelSection == "subopts" || expanded["sub"] == true -> "cc"; panelSection == "av" || panelSection == "all" -> "audio"; else -> panelSection },
-                level = if (panelSub) 1 else 0,
+                start = when {
+                    panelLevel == 2 -> "delay"
+                    panelBackTo != null -> panelBackTo!!
+                    panelLevel == 1 -> "sound"
+                    panelSection == "av" || panelSection == "all" -> "audio"
+                    else -> panelSection
+                },
+                level = panelLevel,
                 position = { exo.currentPosition }, duration = { if (cur.isLive) 0L else exo.duration },
             ) { panelOpen = false }
         }

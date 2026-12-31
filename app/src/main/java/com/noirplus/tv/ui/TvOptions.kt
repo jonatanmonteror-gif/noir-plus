@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,7 +64,11 @@ class OptChoice(val label: String, val on: Boolean = false, val font: Int = -1, 
 
 /** Una de las cosas que se cambian mientras ves algo (audio, velocidad…), con lo que hay puesto. */
 class OptItem(val key: String, val label: String, val icon: Int?, val value: String, val choices: List<OptChoice>, val note: String? = null,
-    val episodes: List<OptEpisode> = emptyList(), val onEpisode: (Int) -> Unit = {})
+    val episodes: List<OptEpisode> = emptyList(), val onEpisode: (Int) -> Unit = {},
+    /** No tiene valores: abre otras opciones. */
+    val open: (() -> Unit)? = null,
+    /** Sin fondo, solo el texto (el botón «Más»). */
+    val plain: Boolean = false)
 
 /** Un capítulo de la serie que estás viendo. [index]: su puesto en toda la serie. */
 class OptEpisode(val index: Int, val season: Int, val title: String, val image: String?, val seen: Float, val now: Boolean)
@@ -100,16 +105,18 @@ fun OptionStrip(
     LaunchedEffect(Unit) { show.animateTo(1f, tween(170)) }
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = show.value }.pointerInput(Unit) { detectTapGestures { onOutside() } }) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (item.episodes.isNotEmpty()) 560.dp else 420.dp)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (item.episodes.isNotEmpty()) 500.dp else 370.dp)
             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.94f)))))
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { translationY = (1f - show.value) * 24.dp.toPx() }
                 .padding(horizontal = 56.dp).padding(bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(18.dp))
-            item.note?.let { Text(it, color = Color(0xFFD6D6DC), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = if (has) 10.dp else 0.dp)) }
+            if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(14.dp))
+            // Siempre el mismo alto: así el título no da saltos al pasar por «Más»
+            Column(Modifier.heightIn(min = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+            item.note?.let { Text(it, color = Color(0xFFD6D6DC), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = if (has) 8.dp else 6.dp)) }
             if (item.episodes.isNotEmpty()) EpisodePicker(item.episodes, valueFr, chipFr, item.onEpisode)
             else if (has) key(level, item.key) {
                 val cur = item.choices.indexOfFirst { it.on }.let { if (it >= 0) it else item.choices.size / 2 }
@@ -130,16 +137,17 @@ fun OptionStrip(
                             Text(
                                 c.label,
                                 Modifier.background(if (f) Color.White else if (c.on) Color.White.copy(alpha = 0.24f) else Color.Transparent)
-                                    .padding(horizontal = 18.dp, vertical = 10.dp).widthIn(max = 260.dp),
+                                    .padding(horizontal = 14.dp, vertical = 8.dp).widthIn(max = 230.dp),
                                 color = if (f) Color.Black else if (c.on) Color.White else Color(0xFFC9C9D0),
                                 fontFamily = if (c.font >= 0) subFontFamily(c.font) else null,
-                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            }
+            Spacer(Modifier.height(11.dp))
             key(level) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items.forEachIndexed { i, o ->
@@ -150,32 +158,40 @@ fun OptionStrip(
                                 down = FocusRequester.Cancel
                                 if (i == 0) left = FocusRequester.Cancel
                                 if (i == items.lastIndex) right = FocusRequester.Cancel
-                            }.onArrow(up = { if (has) valueFr.go() }),
+                            }.onArrow(up = { val open = o.open; if (open != null) open() else if (has) valueFr.go() }),
                             shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = if (mine) chipFr else null,
                             onFocus = { sel = o.key },
-                            onClick = { if (mine && has) valueFr.go() else sel = o.key },
+                            onClick = { val open = o.open; if (open != null) open() else if (mine && has) valueFr.go() else sel = o.key },
                         ) { f ->
+                            if (o.plain) {
+                                // Sin fondo: elegido, el texto en blanco y una raya debajo
+                                Box(Modifier.height(42.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                    Text(o.label, color = if (f) Color.White else Color(0xFFB4B4BC), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    if (f) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).width(24.dp).height(2.dp).clip(RoundedCornerShape(50)).background(Color.White))
+                                }
+                                return@Focusable
+                            }
                             val ink = if (f) Color.Black else Color.White
                             Row(
-                                Modifier.height(50.dp).background(if (f) Color.White else if (mine) Color(0xFF4A4A51) else Color(0xE026262B)).padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                Modifier.height(42.dp).background(if (f) Color.White else if (mine) Color(0xFF4A4A51) else Color(0xE026262B)).padding(horizontal = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                o.icon?.let { Image(painterResource(it), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(ink)) }
-                                Text(o.label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                if (o.value.isNotEmpty()) Text(o.value, color = if (f) Color.Black.copy(alpha = 0.6f) else Color(0xFFB4B4BC), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
+                                o.icon?.let { Image(painterResource(it), null, Modifier.size(17.dp), colorFilter = ColorFilter.tint(ink)) }
+                                Text(o.label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                if (o.value.isNotEmpty()) Text(o.value, color = if (f) Color.Black.copy(alpha = 0.6f) else Color(0xFFB4B4BC), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
                             }
                         }
                     }
                 }
             }
             if (dur > 0) {
-                Row(Modifier.padding(top = 26.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(clock(pos), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.26f))) {
+                Row(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(clock(pos), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.26f))) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / dur).coerceIn(0f, 1f)).background(Color.White))
                     }
-                    Text(clock(dur), color = Col.Sub, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(clock(dur), color = Col.Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -213,7 +229,7 @@ private fun EpisodePicker(all: List<OptEpisode>, cardFr: FocusRequester, chipFr:
                     shape = RoundedCornerShape(50), focusScale = 1f, focusRequester = if (n == season) seasonFr else null, onClick = { season = n },
                 ) { f ->
                     Text("Temporada $n", Modifier.background(if (f) Color.White else if (n == season) Color.White.copy(alpha = 0.24f) else Color.Transparent)
-                        .padding(horizontal = 16.dp, vertical = 8.dp), color = if (f) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        .padding(horizontal = 13.dp, vertical = 7.dp), color = if (f) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -224,7 +240,7 @@ private fun EpisodePicker(all: List<OptEpisode>, cardFr: FocusRequester, chipFr:
             LazyRow(Modifier.fillMaxWidth(), state = state, horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
                 itemsIndexed(list, key = { _, e -> e.index }) { i, e ->
                     Focusable(
-                        Modifier.width(204.dp).focusProperties {
+                        Modifier.width(176.dp).focusProperties {
                             up = FocusRequester.Cancel; down = FocusRequester.Cancel
                             if (i == 0) left = FocusRequester.Cancel
                             if (i == list.lastIndex) right = FocusRequester.Cancel
@@ -233,16 +249,16 @@ private fun EpisodePicker(all: List<OptEpisode>, cardFr: FocusRequester, chipFr:
                         onFocus = { at = i }, onClick = { onPick(e.index) },
                     ) { f ->
                         Column(Modifier.fillMaxWidth().background(if (f) Color.White else Color(0xE026262B))) {
-                            Box(Modifier.fillMaxWidth().height(108.dp).background(Color(0xFF1A1A1E))) {
+                            Box(Modifier.fillMaxWidth().height(94.dp).background(Color(0xFF1A1A1E))) {
                                 AsyncImage(e.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                                 if (e.now) Text("Viendo", Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Color.White)
-                                    .padding(horizontal = 9.dp, vertical = 3.dp), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    .padding(horizontal = 9.dp, vertical = 3.dp), color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 if (e.seen > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.5f))) {
                                     Box(Modifier.fillMaxHeight().fillMaxWidth(e.seen).background(Color.White))
                                 }
                             }
-                            Text(e.title, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), color = if (f) Color.Black else Color.White,
-                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(e.title, Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = if (f) Color.Black else Color.White,
+                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
