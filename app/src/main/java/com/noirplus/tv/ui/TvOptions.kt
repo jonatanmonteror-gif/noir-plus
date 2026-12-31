@@ -93,7 +93,7 @@ fun OptionStrip(
         ) {
             if (title.isNotBlank()) Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(18.dp))
-            item.note?.let { Text(it, color = Col.Sub, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = if (has) 10.dp else 0.dp)) }
+            item.note?.let { Text(it, color = Color(0xFFD6D6DC), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = if (has) 10.dp else 0.dp)) }
             if (has) key(level, item.key) {
                 val cur = item.choices.indexOfFirst { it.on }.let { if (it >= 0) it else item.choices.size / 2 }
                 Row(
@@ -145,7 +145,7 @@ fun OptionStrip(
                             ) {
                                 o.icon?.let { Image(painterResource(it), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(ink)) }
                                 Text(o.label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text(o.value, color = if (f) Color.Black.copy(alpha = 0.6f) else Col.Sub, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                                Text(o.value, color = if (f) Color.Black.copy(alpha = 0.6f) else Color(0xFFB4B4BC), fontSize = 16.sp, fontWeight = FontWeight.Medium,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
                             }
                         }
