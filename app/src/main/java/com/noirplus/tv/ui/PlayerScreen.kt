@@ -1576,6 +1576,8 @@ private fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
     // velocidad (Sonic) funcione aunque la peli lleve audio Dolby (que iría en passthrough y no se podría acelerar).
     val forcePcm = onTv && runCatching { com.noirplus.tv.data.Repo.prefs.speedOnTv }.getOrDefault(false)
     val renderers = NoirRenderersFactory(ctx, forcePcm).setEnableDecoderFallback(true).setEnableAudioTrackPlaybackParams(!onTv)
+        // Dolby y DTS: primero el aparato (o el equipo de sonido); si no puede, los descodifica la app
+        .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
     // En la tele (Fire Stick) arrancar suponiendo una conexión muy alta elige una versión que el aparato
     // no mueve bien: se parte de una estimación más prudente para que enganche antes y corte menos.
     val bandwidth = DefaultBandwidthMeter.Builder(ctx).setInitialBitrateEstimate(if (onTv) 6_000_000L else 12_000_000L).build()

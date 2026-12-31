@@ -81,7 +81,7 @@ def listas():
     check("cerrar el menu deja en el filtro", any("▾" in (x or "") for x in f[1]), str(f)); key(OK, 1.5); key(U, .6); key(U, .6); key(OK, 1); key(BACK, 5); shot("genero-quitado")
     key(D, 1.5); a0 = f = foc(); check("y se vuelve a la lista", any((x or "").startswith("ES|") for x in f[1]), str(f))
     tx = " / ".join(x for x in texts(tree()) if x); check("filtros con nombre", "Géneros" in tx and "Plataformas" in tx, tx[:300])
-    key(OK, 4); key(OK, 5); tx = " / ".join(x for x in texts(tree()) if x); shot("sonido-no-admitido"); check("avisa del sonido", "no admite" in tx, tx[:300])
+    key(OK, 4); key(OK, 5); tx = " / ".join(x for x in texts(tree()) if x); shot("dolby"); check("Dolby 5.1 se oye y sin aviso", "no admite" not in tx and sounding(), tx[:300])
     for i in range(3):
         key(BACK, 2)
         if any((x or "").startswith("ES|") for x in foc()[1]): break
