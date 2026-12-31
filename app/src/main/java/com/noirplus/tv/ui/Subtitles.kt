@@ -79,13 +79,16 @@ class NoirRenderersFactory(ctx: Context, private val forcePcm: Boolean = false) 
 
     // Cuando forcePcm está activo (velocidad en la tele), se obliga a decodificar el audio a PCM
     // en vez de enviarlo en passthrough (Dolby). Así el cambio de velocidad (Sonic) sí se aplica.
+    // Ojo: sin pasarle el contexto. Con él, Media3 no hace caso de estas capacidades, usa las del aparato y el
+    // Dolby seguía saliendo tal cual: por eso la velocidad no cambiaba en la tele.
+    @Suppress("DEPRECATION")
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean,
     ): androidx.media3.exoplayer.audio.AudioSink? {
         if (!forcePcm) return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
-        return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+        return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder()
             .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)

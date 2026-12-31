@@ -1,4 +1,5 @@
 Novedades de la próxima versión de Windows. Una línea por punto, empezando por «- ».
+- En la ficha de una película, además de la fecha en cines, sale desde cuándo está en su plataforma. Si no se sabe, el día en que la subió tu proveedor.
 - Arreglado: a veces decía que tenías la última versión cuando ya había otra más nueva.
 - Arreglado: la guía de canales, los próximos estrenos y las plataformas se habían quedado sin actualizar desde el 26 de diciembre.
 - Se quita el saludo («Buenos días…») de Inicio.

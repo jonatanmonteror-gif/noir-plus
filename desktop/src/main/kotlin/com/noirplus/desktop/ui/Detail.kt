@@ -46,10 +46,17 @@ private fun Header(item: Item, d: Details?, extra: String?) {
     val dates by produceState<Pair<Int, Int>?>(null, item.key, d?.tmdbId) { value = Imdb.movieDates(item, d?.tmdbId) }
     val movieLine = remember(dates, tv) {
         dates?.let { (cine, dig) ->
-            val plat = Tmdb.platformsOf(item).firstOrNull() ?: "plataformas"
+            val since = Tmdb.platformSince(item)
+            val added = if (item.added > 0) java.time.Instant.ofEpochMilli(if (item.added > 100_000_000_000L) item.added else item.added * 1000)
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth } else 0
             val parts = mutableListOf<String>()
             if (cine > 0) Tmdb.fmtDay(cine)?.let { parts += "Estreno en cines: $it" }
-            if (dig > 0) Tmdb.fmtDay(dig)?.let { parts += (if (parts.isEmpty()) "Estreno en $plat: " else "En $plat: ") + it }
+            // El día en que entró en la plataforma; si no, el estreno digital de TMDB; si no, cuándo la subió tu proveedor
+            when {
+                since != null -> Tmdb.fmtDay(since.second)?.let { parts += "En ${since.first}: $it" }
+                dig > 0 -> Tmdb.fmtDay(dig)?.let { parts += (if (parts.isEmpty()) "Estreno en plataformas: " else "En plataformas: ") + it }
+                cine in 1 until added -> Tmdb.fmtDay(added)?.let { parts += "En tu lista: $it" }
+            }
             parts.takeIf { it.isNotEmpty() }?.joinToString("   ·   ")
         }
     }

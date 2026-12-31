@@ -729,7 +729,16 @@ fun PlayerScreen(req: PlayRequest) {
         }
     }
 
-    LaunchedEffect(speed) { exo.setPlaybackSpeed(speed) }
+    LaunchedEffect(speed) {
+        exo.setPlaybackSpeed(speed)
+        // Se comprueba que de verdad va a esa velocidad (queda en el registro del sistema)
+        if (speed != 1f) {
+            delay(3000)
+            val p0 = exo.currentPosition; val t0 = System.currentTimeMillis()
+            delay(4000)
+            if (exo.isPlaying) android.util.Log.d("NoirVel", "pedida $speed real ${(exo.currentPosition - p0) / (System.currentTimeMillis() - t0).toFloat()}")
+        }
+    }
 
     // Tele: la pantalla, a los fotogramas de la película o del capítulo (en directo no se toca, para no cortar al cambiar de canal)
     LaunchedEffect(cur.key) { if (dims.tv && !cur.isLive && prefs.matchFps) FrameRate.match(activity, exo) }
@@ -1502,6 +1511,7 @@ fun PlayerScreen(req: PlayRequest) {
                     MiniStepper(String.format(java.util.Locale("es", "ES"), "%.2f×", speed), "sp",
                         { speed = ((speed * 20f).roundToInt() - 1).coerceAtLeast(10) / 20f },
                         { speed = ((speed * 20f).roundToInt() + 1).coerceAtMost(40) / 20f }, focus = fr())
+                    if (dims.tv && !prefs.speedOnTv) Text("Para que funcione también con sonido Dolby, activa «Cambiar velocidad en la tele» en Ajustes › Reproducción.", color = Col.Sub, fontSize = 12.sp, lineHeight = 16.sp)
                 }
                 if (section("format", "Formato de imagen")) {
                     Segmented(ResizeModes.map { it.second }, resize, "pr") { resize = it }
@@ -1576,6 +1586,10 @@ private fun buildPlayer(ctx: Context, live: Boolean): ExoPlayer {
     // velocidad (Sonic) funcione aunque la peli lleve audio Dolby (que iría en passthrough y no se podría acelerar).
     val forcePcm = onTv && runCatching { com.noirplus.tv.data.Repo.prefs.speedOnTv }.getOrDefault(false)
     val renderers = NoirRenderersFactory(ctx, forcePcm).setEnableDecoderFallback(true).setEnableAudioTrackPlaybackParams(!onTv)
+        // Dolby y DTS: primero el aparato (o el equipo de sonido); si no puede, los descodifica la app
+        // (con la velocidad de la tele activada, siempre la app, para que el sonido se pueda acelerar)
+        .setExtensionRendererMode(if (forcePcm) androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+            else androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
     // En la tele (Fire Stick) arrancar suponiendo una conexión muy alta elige una versión que el aparato
     // no mueve bien: se parte de una estimación más prudente para que enganche antes y corte menos.
     val bandwidth = DefaultBandwidthMeter.Builder(ctx).setInitialBitrateEstimate(if (onTv) 6_000_000L else 12_000_000L).build()

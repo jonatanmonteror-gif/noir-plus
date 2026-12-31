@@ -46,7 +46,7 @@ object Tmdb {
     fun genreNames(kind: Kind) = if (kind == Kind.SERIES) tvGenres else movieGenres
 
     /** [last]: fecha del último capítulo emitido (solo series; 0 si no se sabe). */
-    class Entry(val date: Int, val genres: List<Int>, val last: Int = 0, val rank: Int = 0, val season: Int = 0) { val year get() = date / 10000 }
+    class Entry(val date: Int, val genres: List<Int>, val last: Int = 0, val rank: Int = 0, val season: Int = 0, val since: Int = 0) { val year get() = date / 10000 }
 
     class Catalog(val entries: Map<String, Entry>, val titles: Map<String, List<String>>) {
         fun match(p: Prep): String? {
@@ -155,7 +155,7 @@ object Tmdb {
                     if (p.size < 4) continue
                     val date = p[1].toIntOrNull() ?: 0
                     val genres = if (p[2].isEmpty()) emptyList() else p[2].split(',').mapNotNull { it.toIntOrNull() }
-                    entries[p[0]] = Entry(date, genres, p.getOrNull(4)?.toIntOrNull() ?: 0, p.getOrNull(5)?.toIntOrNull() ?: 0, p.getOrNull(6)?.toIntOrNull() ?: 0)
+                    entries[p[0]] = Entry(date, genres, p.getOrNull(4)?.toIntOrNull() ?: 0, p.getOrNull(5)?.toIntOrNull() ?: 0, p.getOrNull(6)?.toIntOrNull() ?: 0, p.getOrNull(7)?.toIntOrNull() ?: 0)
                     if (p[3].isNotEmpty()) for (t in p[3].split('|')) titles.getOrPut(t) { ArrayList(1) }.add(p[0])
                 }
             }
@@ -296,6 +296,12 @@ object Tmdb {
     private fun loaded(kind: Kind): List<Pair<String, Catalog>> {
         val t = type(kind) + ":"
         return catalogs.entries.filter { it.key.startsWith(t) }.map { it.key.removePrefix(t) to it.value }
+    }
+
+    /** Película: la plataforma en la que entró primero y desde cuándo, si se sabe. */
+    fun platformSince(item: Item): Pair<String, Int>? {
+        val p = prep(item)
+        return loaded(Kind.MOVIE).mapNotNull { (g, c) -> c.match(p)?.let { c.entries[it]?.since }?.takeIf { it > 0 }?.let { g to it } }.minByOrNull { it.second }
     }
 
     /** Plataformas (de las ya cargadas) en las que está un título. */
