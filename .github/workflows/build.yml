@@ -10,6 +10,8 @@ on:
       - 'tools/build_catalog.py'
       - 'tools/build_upcoming.py'
       - '.github/workflows/catalog.yml'
+      - 'inicio/**'
+      - '.github/workflows/inicio.yml'
   workflow_dispatch:
 
 # Permisos mínimos: solo publicar versiones.
