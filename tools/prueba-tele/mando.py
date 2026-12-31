@@ -220,7 +220,7 @@ if "barra" in os.environ.get("GITHUB_REF_NAME", ""):
             if in_menu(foc()): break
             key(BACK, 2)
     def ver(n):
-        goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 6); key(OK, 2) if not sounding() else None; key(U, 1.5); shot(n); return todo()
+        goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 6); key(OK, 2) if not sounding() else None; time.sleep(6); key(82, 2); shot(n); return todo()
     start(); ready(); time.sleep(3); tx = ver("barra-antes"); check("de serie", "Ajustar subtítulos" not in tx and all(t in tx for t in ("Capítulos", "Audio", "Subtítulos", "Velocidad", "Apagar", "Más")), tx[:300]); key(BACK, 1); fuera(); largo_atras()
     ok = goto("Ajustes")
     for i in range(10):
