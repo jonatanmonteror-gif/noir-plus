@@ -274,16 +274,16 @@ fun SettingsContent() {
     }
     val secPlayer: @Composable () -> Unit = {
             Section("Reproductor") {
-                Note("Cada opción va en un sitio: como botón en pantalla o dentro de la ruedita, nunca en los dos. Dentro de la ruedita cada opción se despliega al pulsarla.")
+                Note(if (d.tv) "Mientras ves algo, la flecha arriba (o la ruedita) abre abajo todas las opciones. Aquí eliges cuáles tienen además su propio botón." else "Cada opción va en un sitio: como botón en pantalla o dentro de la ruedita, nunca en los dos. Dentro de la ruedita cada opción se despliega al pulsarla.")
                 QuickToggle("Audio (idioma)", "audio")
                 QuickToggle("Subtítulos (elegir pista)", "cc")
                 QuickToggle("Opciones de subtítulos", "subopts")
-                if (!d.tv) QuickToggle("Velocidad", "speed")  // en móvil: botón o ruedita (en la tele siempre va en la ruedita)
+                if (!d.tv) QuickToggle("Velocidad", "speed")  // en la tele va siempre en las opciones de abajo
                 QuickToggle("Formato de imagen", "format")
                 if (d.tv) ChoiceRow("Igualar la pantalla a la película", listOf("Sí", "No"), if (prefs.matchFps) 0 else 1, "mfps",
                     note = "Películas y series sin tironcitos en los movimientos de cámara. Al empezar y al salir, la pantalla puede quedarse en negro un segundo. Si te molesta, quítalo.") { prefs.matchFps = it == 0 }
                 if (d.tv) ChoiceRow("Cambiar velocidad en la tele", listOf("Sí", "No"), if (prefs.speedOnTv) 0 else 1, "sptv",
-                    note = "Permite acelerar/ralentizar en la tele (en la ruedita). Mientras esté activado, el Dolby no va tal cual a la barra de sonido: lo descodifica la app. Sal y vuelve a entrar en la peli tras cambiarlo.") { prefs.speedOnTv = it == 0 }
+                    note = "Permite acelerar o ralentizar en la tele (en las opciones, mientras ves algo). Mientras esté activado, el Dolby no va tal cual a la barra de sonido: lo descodifica la app. Sal y vuelve a entrar en la peli tras cambiarlo.") { prefs.speedOnTv = it == 0 }
             }
     }
     val secSubs: @Composable () -> Unit = {

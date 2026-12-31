@@ -57,6 +57,26 @@ def goto(label):
     return False
 
 # 0. Tiempos, igual para las dos versiones y sin tocar el mando: recién instalada y con las listas ya guardadas
+def opciones():
+    """Las opciones mientras ves algo: abajo y centradas."""
+    tiene = lambda t: any(t in (x or "") for x in foc()[1])
+    centro = lambda f: f[0] not in (None, "?") and f[0][1] > 600
+    key(U, 2); f = foc(); shot("opciones-audio"); check("flecha arriba abre las opciones, abajo", tiene("Audio") and centro(f), str(f))
+    key(L, .5); check("izquierda no se sale", tiene("Audio"), str(foc()))
+    key(U, .7); f = foc(); check("arriba pasa a los audios", centro(f) and not tiene("Audio"), str(f)); key(R, .6); key(OK, 2.5); f = foc(); shot("opciones-otro-audio"); check("cambia de audio y el foco sigue", tiene("Inglés") and sounding(), str(f)); key(L, .6); key(OK, 2.5)
+    key(D, .7); check("abajo vuelve a Audio", tiene("Audio"), str(foc()))
+    key(R, .7); check("derecha va a Subtitulos", tiene("Subtítulos"), str(foc())); key(OK, .8); key(R, .5); key(OK, 2.5); shot("opciones-subtitulos"); f = foc(); check("pone subtitulos", tiene("Español"), str(f))
+    for i in range(4):
+        if tiene("Ajustar"): break
+        key(R, .5)
+    check("llega a Ajustar", tiene("Ajustar"), str(foc())); key(OK, 1.2); f = foc(); check("ajustar: foco en Retardo", tiene("Retardo"), str(f))
+    for i in range(3): key(R, .5)
+    check("ajustar: Tamaño", tiene("Tamaño"), str(foc())); key(U, .6); key(R, .5)
+    for i in range(4): key(OK, .4)
+    shot("opciones-ajustar"); check("agranda la letra", any("24" == x for x in texts(tree())), str([x for x in texts(tree()) if x][:30]))
+    key(BACK, 1.2); f = foc(); check("Atras vuelve a Subtitulos", tiene("Subtítulos"), str(f))
+    key(R, .7); key(R, .7); check("Imagen", tiene("Imagen"), str(foc())); key(U, .6); key(R, .5); key(OK, 1); shot("opciones-imagen"); check("rellenar", tiene("Rellenar"), str(foc())); key(L, .5); key(OK, .6); key(D, .6)
+    key(L, .7); check("Velocidad", tiene("Velocidad"), str(foc())); key(U, .6); check("arriba va a la que hay puesta", tiene("1×"), str(foc())); key(R, .5); key(R, .5); key(OK, 1); shot("opciones-velocidad"); check("velocidad 1,5", tiene("1,5×"), str(foc()))
 def listas():
     # Géneros, y sin «Continuar viendo» en Películas
     if foc()[0] and foc()[0] != "?" and alive(): key(BACK, 1.5)
@@ -82,13 +102,7 @@ def listas():
     key(D, 1.5); a0 = f = foc(); check("y se vuelve a la lista", any((x or "").startswith("ES|") for x in f[1]), str(f))
     tx = " / ".join(x for x in texts(tree()) if x); check("filtros con nombre", "Géneros" in tx and "Plataformas" in tx, tx[:300])
     key(OK, 4); key(OK, 5); tx = " / ".join(x for x in texts(tree()) if x); shot("dolby"); check("Dolby 5.1 se oye y sin aviso", "no admite" not in tx and sounding(), tx[:300])
-    key(82, 1.5)
-    for i in range(8):
-        if any("Velocidad" in (x or "") for x in foc()[1]): break
-        key(D, .5)
-    key(OK, 1); key(D, .6); key(R, .5)
-    for i in range(10): key(OK, .3)
-    shot("velocidad"); time.sleep(10); v = [x.split("NoirVel")[-1] for x in adb("logcat", "-d", "-s", "NoirVel").decode(errors="replace").splitlines() if "real" in x]; r = float(v[-1].split("real")[-1]) if v else 0
+    opciones(); time.sleep(10); v = [x.split("NoirVel")[-1] for x in adb("logcat", "-d", "-s", "NoirVel").decode(errors="replace").splitlines() if "real" in x]; r = float(v[-1].split("real")[-1]) if v else 0
     check("la velocidad cambia de verdad con Dolby", 1.35 < r < 1.65 and sounding(), str(v[-2:])); key(BACK, 1)
     for i in range(3):
         key(BACK, 2)
@@ -142,6 +156,21 @@ time.sleep(12)
 for n_ in range(0 if CORTA else 2):
     sh(f"am force-stop {PKG}"); time.sleep(4); start(); log(f"TIEMPO con listas guardadas: {ready()}"); time.sleep(6)
 sh(f"am force-stop {PKG}"); time.sleep(4)
+
+# Solo las opciones del reproductor (ramas con «menu»)
+if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
+    start(); ready(); time.sleep(3); goto("Películas"); time.sleep(3); key(D, 1.5); key(D, 1.5); key(OK, 4); key(OK, 6); shot("peli"); check("la peli suena", sounding()); opciones()
+    time.sleep(10); v = [x.split("NoirVel")[-1] for x in adb("logcat", "-d", "-s", "NoirVel").decode(errors="replace").splitlines() if "real" in x]; r = float(v[-1].split("real")[-1]) if v else 0
+    check("la velocidad cambia de verdad", 1.35 < r < 1.65, str(v[-2:]))
+    log(f"IMAGEN 1,5: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}")
+    key(L, .5); key(OK, 14); log(f"IMAGEN 1,25: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}"); shot("opciones-125")
+    key(BACK, 1.5); f = foc(); shot("opciones-cerradas"); check("Atras las cierra y la peli sigue", sounding() and "Velocidad" not in str(texts(tree())), str(f))
+    key(D, 1.2); key(OK, 2); f = foc(); shot("desde-la-ruedita"); check("la ruedita abre las opciones", any("Audio" in (x or "") for x in f[1]), str(f)); key(BACK, 1.5)
+    for i in range(5):
+        key(BACK, 2)
+        if in_menu(foc()): break
+    goto("Directo"); key(D, 1.2); key(OK, 6); key(82, 2); shot("canal-opciones"); f = foc(); check("en un canal tambien", any("Audio" in (x or "") for x in f[1]) and sounding(), str(f)); key(BACK, 1.5); check("se cierran y el canal sigue", sounding())
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
 
 # Prueba corta (ramas con «corta»): solo listas completas, reproductor y Directo
 if CORTA:
