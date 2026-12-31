@@ -256,6 +256,22 @@ fun SettingsContent() {
                 }
             }
     }
+    // Tele: qué pasa con el vídeo al salir del reproductor
+    val secMini: @Composable () -> Unit = {
+        Section("Al salir de un vídeo o de un canal") {
+            listOf(
+                Triple(Mini.CORNER, "En una esquina", "Sigue en pequeño abajo a la derecha, estés donde estés."),
+                Triple(Mini.HERO, "En la portada", "Ocupa la cabecera de Inicio. En las demás secciones, en la esquina."),
+                Triple(Mini.BACK, "De fondo", "Sigue a pantalla completa, con el menú y los otros canales encima."),
+                Triple(Mini.BAR, "Barra abajo", "Una franja fina con pausa, pantalla completa y cerrar."),
+                Triple(Mini.OFF, "Que se pare", "Al salir, el vídeo se cierra."),
+            ).forEach { (id, name, what) ->
+                TvDivider()
+                TvRow(name, if (prefs.miniMode == id) "En uso" else null, what, "mini-$id") { prefs.miniMode = id; if (id == Mini.OFF) Mini.close() }
+            }
+            Note("Para cerrarlo, mantén pulsado Atrás. Para volver a verlo entero, «Volver al vídeo» en el menú.")
+        }
+    }
     val secPlayer: @Composable () -> Unit = {
             Section("Reproductor") {
                 Note("Cada opción va en un sitio: como botón en pantalla o dentro de la ruedita, nunca en los dos. Dentro de la ruedita cada opción se despliega al pulsarla.")
@@ -311,10 +327,10 @@ fun SettingsContent() {
                     note = "Si notas tirones, pon «Suaves» o «Ninguna».") { prefs.animLevel = 2 - it }
                 ChoiceRow("Valoraciones", listOf("Mostrar", "Ocultar"), if (prefs.ratingsEnabled) 0 else 1, "rt",
                     note = "Pestaña de valoraciones y opción «Valorar» en las fichas.") { prefs.ratingsEnabled = it == 0 }
-                val sortOpts = listOf(SortMode.RECENT, SortMode.RATING, SortMode.DEFAULT)
-                ChoiceRow("Orden de las carpetas", listOf("Últimos estrenos", "Valoradas", "Original"),
+                val sortOpts = listOf(SortMode.RECENT, SortMode.RATING, SortMode.ADDED)
+                ChoiceRow("Orden de películas y series", listOf("Estreno", "Valoradas", "Subido"),
                     sortOpts.indexOf(prefs.defaultSort).coerceAtLeast(0), "ds",
-                    note = "«Últimos estrenos»: películas por su estreno y series por su último capítulo emitido que ya tiene tu proveedor.") {
+                    note = "En Plataformas, en Géneros y al abrir «Ver todo». Estreno: lo último estrenado (en series, el último capítulo). Valoradas: las de mejor nota. Subido: lo último que ha añadido tu proveedor.") {
                     prefs.defaultSort = sortOpts[it]
                 }
                 ChoiceRow("Columnas en las carpetas", listOf("2", "3", "4"), prefs.gridCols - 2, "gc",
@@ -523,7 +539,7 @@ fun SettingsContent() {
                 page("Rápidos", SetIcons.Bolt, secQuick),
                 page("Perfiles", SetIcons.User, secProfiles),
                 if (kids) null else page("Cuenta", SetIcons.Key, secAccount),
-                page("Reproducción", SetIcons.Play, secPlayer, secEpisodes),
+                page("Reproducción", SetIcons.Play, secMini, secPlayer, secEpisodes),
                 page("Subtítulos", SetIcons.Subs, secSubs),
                 page("Imagen", SetIcons.Image, secLook),
                 page("Contenido", SetIcons.Folder, secParental, secMyContent, secRecent, secLists, secPlatforms),

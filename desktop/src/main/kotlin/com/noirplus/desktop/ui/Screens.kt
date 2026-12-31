@@ -263,7 +263,7 @@ fun BrowseScreen(kind: Kind) {
         value = try { src.categories(kind).newestFirst() } catch (t: Throwable) { error = friendlyError(t); emptyList() }
     }
     val nav = LocalNav.current
-    var mode by remember(kind) { mutableStateOf(ScreenMemo.modes[kind] ?: "rel") }
+    var mode by remember(kind) { mutableStateOf(ScreenMemo.modes[kind] ?: "plat") }
     val c = cats
     when {
         c == null -> Loading()
@@ -280,7 +280,7 @@ fun BrowseScreen(kind: Kind) {
             }
             item(key = "modes") {
                 Row(Modifier.padding(start = 40.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("rel" to "Estrenos", "plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
+                    listOf("plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido").forEach { (k, l) ->
                         Chip(l, mode == k) { mode = k; ScreenMemo.modes[kind] = k }
                     }
                 }
@@ -292,13 +292,6 @@ fun BrowseScreen(kind: Kind) {
                 }
                 "genre" -> items(Tmdb.genreNames(kind).entries.toList(), key = { "g:${it.key}" }) { g ->
                     CategoryRow(kind, Category(Library.GENRE + g.key, g.value))
-                }
-                "rel" -> {
-                    // Estrenos por fecha real (en series cuenta también el capítulo nuevo)
-                    item(key = "w1") { CategoryRow(kind, Category(Library.REL + "w0-7", "Estrenos de esta semana")) }
-                    if (kind == Kind.SERIES) item(key = "ns") { CategoryRow(kind, Category(Library.REL + "new90", "Series nuevas")) }
-                    item(key = "w2") { CategoryRow(kind, Category(Library.REL + "w7-30", "Este mes")) }
-                    item(key = "w3") { CategoryRow(kind, Category(Library.REL + "w30-90", "Últimos 3 meses")) }
                 }
                 "new" -> items(listOf("0-1" to "Últimas 24 horas", "1-7" to "Esta semana", "7-30" to "Este mes", "30-90" to "Últimos 3 meses"),
                     key = { "n:${it.first}" }) { (r, l) -> CategoryRow(kind, Category(Library.NEW + r, l)) }
@@ -324,7 +317,7 @@ fun CategoryRow(kind: Kind, cat: Category) {
     val nav = LocalNav.current
     val dv = Repo.dataVersion.intValue
     // Si ya estaba calculada sale al momento; si no, se calcula sin parar la pantalla
-    val items by produceState(remember(cat.id) { Library.peek(kind, cat.id) }, cat.id, dv) {
+    val items by produceState(remember(cat.id) { Library.peek(kind, cat.id) }, cat.id, dv, Store.rowSort) {
         value = try { Library.items(kind, cat.id) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (t: Throwable) { emptyList() }
     }
     val l = items
@@ -352,7 +345,8 @@ fun CategoryScreen(kind: Kind, cat: Category) {
         value = runCatching { Library.items(kind, if (cat.id == ALL_ID) Library.ALL else cat.id) }.getOrDefault(emptyList())
     }
     var query by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf(0) } // 0 últimos estrenos, 2 valoración, 3 original
+    // 0 fecha de estreno, 2 mejor valoradas, 3 subido por el proveedor. De partida, lo elegido en Ajustes
+    var sort by remember { mutableStateOf(if (cat.id.startsWith(Library.NEW)) 3 else when (Store.rowSort) { "rating" -> 2; "added" -> 3; else -> 0 }) }
     // Filtros: varias plataformas y varios géneros a la vez (p. ej. Netflix + Max)
     val canPlat = kind != Kind.LIVE && !Library.isPlatform(cat.id)
     val canGenre = kind != Kind.LIVE && !cat.id.startsWith(Library.GENRE)
@@ -374,8 +368,9 @@ fun CategoryScreen(kind: Kind, cat: Category) {
                 .filter { genres.isEmpty() || Tmdb.genresOf(it)?.any { g -> g in genres } == true }
                 .let { l ->
                     when {
-                        // Casi todas las listas llegan ya ordenadas por estreno: solo se reordena «Recién subido»
-                        sort == 0 && cat.id.startsWith(Library.NEW) -> Tmdb.byRelease(l)
+                        // Casi todas las listas llegan ya por estreno: se reordena «Recién subido» o si en Ajustes hay otro orden
+                        sort == 0 && (cat.id.startsWith(Library.NEW) || (Store.rowSort != "release" && Library.sortable(cat.id))) -> Tmdb.byRelease(l)
+                        sort == 3 -> l.sortedByDescending { it.added }
                         sort == 2 -> l.sortedByDescending { Imdb.cached(it)?.rating ?: 0f }
                         else -> l
                     }
@@ -390,7 +385,7 @@ fun CategoryScreen(kind: Kind, cat: Category) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             SearchBox(query, "Buscar aquí", Modifier.width(280.dp)) { query = it }
             Spacer(Modifier.width(12.dp))
-            listOf(0 to "Últimos estrenos", 2 to "Valoradas", 3 to "Original").forEach { (i, l) ->
+            listOf(0 to "Fecha de estreno", 2 to "Mejor valoradas", 3 to "Subido por el proveedor").forEach { (i, l) ->
                 Text(l, color = if (sort == i) Color.Black else Col.Sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(50)).background(if (sort == i) Color.White else Color.Transparent)
                         .clickable { sort = i }.pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 12.dp, vertical = 7.dp))

@@ -634,7 +634,7 @@ fun CategoryRow(
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val firstFr = remember { FocusRequester() }
     // Si la fila ya se calculó antes, sale al momento (al volver de una ficha no se vuelve a esperar)
-    val items by produceState(com.noirplus.tv.data.Library.peek(kind, cat.id), kind, cat.id, Repo.dataVersion.intValue, genreV, recoV) {
+    val items by produceState(com.noirplus.tv.data.Library.peek(kind, cat.id), kind, cat.id, Repo.dataVersion.intValue, genreV, recoV, Repo.prefs.defaultSort) {
         val r = try { com.noirplus.tv.data.Library.items(kind, cat.id) }
             catch (c: kotlinx.coroutines.CancellationException) { throw c }
             catch (t: Throwable) { com.noirplus.tv.data.ErrorLog.note("Fila de Inicio o de plataforma", t); value ?: emptyList() }

@@ -640,7 +640,7 @@ private fun HeroActions(item: Item, modifier: Modifier = Modifier, onNext: (() -
 }
 
 @Composable
-private fun HeroButton(label: String, key: String, onRight: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun HeroButton(label: String, key: String, onRight: (() -> Unit)? = null, onClick: () -> Unit) {
     // En el último botón, derecha pasa al siguiente destacado
     val keys = if (onRight == null) Modifier else Modifier.onKeyEvent { ev ->
         if (ev.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return@onKeyEvent false
@@ -691,8 +691,8 @@ fun BrowseContent(kind: Kind) {
     var mode by rememberSaveable(kind) {
         mutableStateOf(when {
             !Tmdb.configured() -> "folders"
-            // Tele, tablet y móvil: al entrar, siempre Estrenos
-            else -> "rel"
+            // Tele, tablet y móvil: al entrar, siempre Plataformas (todo va por fecha de estreno, así que «Estrenos» sobraba)
+            else -> "plat"
         })
     }
     val history = remember(changes, kind) {
@@ -708,7 +708,7 @@ fun BrowseContent(kind: Kind) {
         val rows: LazyListScope.() -> Unit = {
             item(key = "modes") { BrowseModes(kind, mode) { mode = it } }
             if (d.compact) item(key = "all") { AllEntryRow(kind) }
-            // En la tele, lo que está a medias sale en Inicio y en «Mi Noir+»: aquí lo primero son los estrenos
+            // En la tele, lo que está a medias sale en Inicio y en «Mi Noir+»: aquí lo primero son las plataformas
             if (!d.tv && history.isNotEmpty()) item(key = "history") { ContinueRow(history, "${kind.name}-h") { hero = it } }
             when (mode) {
                 "plat" -> {
@@ -718,16 +718,6 @@ fun BrowseContent(kind: Kind) {
                     item(key = "noplat") {
                         CategoryRow(kind, Category(Library.NO_PLAT, if (kind == Kind.MOVIE) "Cine y otras" else "Otras series")) { hero = it }
                     }
-                }
-                "rel" -> {
-                    // Estrenos por fecha de estreno real (lo más reciente primero).
-                    // En series, los tramos cuentan el último capítulo emitido.
-                    if (kind == Kind.SERIES) {
-                        item(key = "rnew") { CategoryRow(kind, Category(Library.REL + "new90", "Series nuevas")) { hero = it } }
-                    }
-                    item(key = "rw1") { CategoryRow(kind, Category(Library.REL + "w0-7", "Estrenos de esta semana")) { hero = it } }
-                    item(key = "rw2") { CategoryRow(kind, Category(Library.REL + "w7-30", "Este mes")) { hero = it } }
-                    item(key = "rw3") { CategoryRow(kind, Category(Library.REL + "w30-90", "Últimos 3 meses")) { hero = it } }
                 }
                 "new" -> {
                     // Lo último que ha subido tu proveedor, por fecha de subida (aunque sean títulos antiguos)
@@ -859,7 +849,7 @@ private fun MyContentContent() {
     }
 }
 
-/** Pastilla de una opción (Estrenos, Plataformas… y el orden de las listas completas). */
+/** Pastilla de una opción (Plataformas, Géneros… y el orden de las listas completas). */
 @Composable
 fun ModeChip(label: String, sel: Boolean, key: String, requester: FocusRequester?, onClick: () -> Unit) {
     val d = LocalDims.current
@@ -888,7 +878,7 @@ private fun BrowseModes(kind: Kind, mode: String, onChange: (String) -> Unit) {
     val nav = LocalNav.current
     // Al llegar desde arriba o desde abajo, el foco va a la opción elegida (antes caía en la que quedara más cerca)
     val selFr = remember { FocusRequester() }
-    val opts = listOf("rel" to "Estrenos", "plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido")
+    val opts = listOf("plat" to "Plataformas", "genre" to "Géneros", "new" to "Recién subido")
     Row(
         Modifier.fillMaxWidth().then(if (d.tv) Modifier.focusProperties { enter = { selFr } }.focusGroup() else Modifier)
             .padding(start = d.edge, end = d.edge, top = 6.dp),

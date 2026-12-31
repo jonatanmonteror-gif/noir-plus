@@ -117,8 +117,12 @@ fun PlayerScreen(req: PlayRequest) {
     val wheelKeys = if (dims.tv) listOf("subopts", "format") else QuickKeys
     val nav = LocalNav.current
 
+    // Si esto mismo estaba puesto en pequeño, se sigue con ese reproductor, sin cortes; si había otra cosa, se suelta
+    val adopted = remember { Mini.take(req) }
+    val loadedIndex = remember { intArrayOf(req.channelIndex) } // canal que está cargado (mientras se pasa de uno a otro, no es el elegido)
+    val fresh = remember { booleanArrayOf(adopted == null) } // false hasta que pasa la primera carga, que no hace falta
     // Lo que se está reproduciendo ahora (cambia con el siguiente episodio)
-    var cur by remember { mutableStateOf(req) }
+    var cur by remember { mutableStateOf(if (adopted != null && !req.isLive) adopted.req else req) }
     val channels = req.channels
     var index by remember { mutableIntStateOf(req.channelIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))) }
     // Último canal visto, para el salto rápido con ▶ (el botón "canal anterior" de toda la vida)
@@ -126,7 +130,7 @@ fun PlayerScreen(req: PlayRequest) {
     // Canal con el foco dentro de la lista lateral (para añadir/quitar de favoritos con ◀)
     var listFocus by remember { mutableIntStateOf(index) }
     val channel = channels.getOrNull(index)
-    var url by remember { mutableStateOf(req.url) }
+    var url by remember { mutableStateOf(adopted?.req?.url ?: req.url) }
     var triedAlt by remember { mutableStateOf(false) }
     var retries by remember(url) { mutableIntStateOf(0) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -139,7 +143,7 @@ fun PlayerScreen(req: PlayRequest) {
     var reconnecting by remember { mutableStateOf(false) }
     // Sonido que este aparato no admite: aviso y, si hay otra pista que sí, se pasa a ella
     var audioNote by remember { mutableStateOf<String?>(null) }
-    val audioState = remember { intArrayOf(0, 0, 0) } // [intentos de arreglo, 1 = audio quitado, 1 = ya avisado]
+    val audioState = remember { intArrayOf(0, if (adopted?.exo?.trackSelectionParameters?.disabledTrackTypes?.contains(MC.TRACK_TYPE_AUDIO) == true) 1 else 0, 0) } // [intentos de arreglo, 1 = audio quitado, 1 = ya avisado]
     var infoVisible by remember { mutableStateOf(true) }
     var controlsVisible by remember { mutableStateOf(false) }
     // Avance rápido con el mando: 10 s, y si se vuelve a pulsar seguido 20, 50 y 100 s
@@ -153,10 +157,13 @@ fun PlayerScreen(req: PlayRequest) {
     var panelOpen by remember { mutableStateOf(false) }
     // Directo: lista de canales a la izquierda (se abre con ◀ sin dejar de ver el canal)
     var listOpen by remember { mutableStateOf(false) }
+    // «De fondo»: menú y otros canales encima del vídeo (se abre con Atrás)
+    var peek by remember { mutableStateOf(false) }
+    val mem = LocalFocusMemory.current
     var panelSection by remember { mutableStateOf("all") }
     // Secciones desplegadas dentro de la ruedita (todas recogidas al abrir)
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
-    var speed by remember { mutableFloatStateOf(1f) }
+    var speed by remember { mutableFloatStateOf(adopted?.exo?.playbackParameters?.speed ?: 1f) }
     var tracksTick by remember { mutableIntStateOf(0) }
     fun openPanel(sec: String) {
         if (sec == "all") expanded.clear()
@@ -176,7 +183,7 @@ fun PlayerScreen(req: PlayRequest) {
     var gesture by remember { mutableIntStateOf(0) }
     var gestureLevel by remember { mutableFloatStateOf(0f) }
     var gestureTick by remember { mutableIntStateOf(0) }
-    val startApplied = remember { booleanArrayOf(false) }
+    val startApplied = remember { booleanArrayOf(adopted != null) }
     // «¿Seguir viendo?»: posición guardada mientras se pregunta (0 = no se pregunta)
     var askResume by remember { mutableStateOf(0L) }
     val backConsumed = remember { booleanArrayOf(false) }
@@ -194,7 +201,7 @@ fun PlayerScreen(req: PlayRequest) {
     var introTick by remember { mutableIntStateOf(0) }
     var showIntro by remember { mutableStateOf(false) }
 
-    val exo = remember { buildPlayer(ctx, req.isLive) }
+    val exo = remember { adopted?.exo ?: buildPlayer(ctx, req.isLive) }
     val activity = remember { ctx.findActivity() }
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
@@ -255,15 +262,24 @@ fun PlayerScreen(req: PlayRequest) {
     }
 
     fun save() {
-        val c = cur
-        if (c.isLive) return
-        val d = exo.duration
-        val p = exo.currentPosition
-        if (d <= 0) return
-        // Visto al 95% o más = terminado: entra en "Recomendados para ti" y sale de "Continuar viendo"
-        if (p > d * 0.95) { prefs.markWatched(c.parent ?: c.key); prefs.removeProgress(c.key) }
-        else if (p > 15_000) prefs.saveProgress(Progress(c.key, c.title, c.image, url, p, d, System.currentTimeMillis(), c.parent))
+        saveProgressOf(cur, url, exo.currentPosition, exo.duration)
     }
+
+    /** Lo que se está viendo, tal cual, para seguir con ello fuera del reproductor (o null si no toca). */
+    fun toMini(): PlayRequest? {
+        if (!dims.tv || prefs.miniMode == Mini.OFF || error != null || askResume > 0 || !exo.playWhenReady) return null
+        if (exo.playbackState != Player.STATE_READY && exo.playbackState != Player.STATE_BUFFERING) return null
+        val c = cur
+        if (!c.isLive) {
+            val d = exo.duration
+            // En los créditos no tiene sentido seguir
+            return if (d > 0 && exo.currentPosition > d * 0.95) null else c.copy(url = url, startMs = 0L, askResume = false)
+        }
+        val i = loadedIndex[0]
+        val ch = channels.getOrNull(i) ?: return c.copy(url = url)
+        return c.copy(url = url, title = ch.name, key = ch.key, image = ch.image, channelIndex = i)
+    }
+    fun leave() { mem.restore = true; nav.pop() }
 
     fun nextRequest(): PlayRequest? {
         val c = cur
@@ -311,6 +327,16 @@ fun PlayerScreen(req: PlayRequest) {
         startApplied[0] = false
         cur = p
         url = p.url
+    }
+
+    fun playEpisode(i: Int) {
+        val n = episodeRequest(cur, i) ?: return
+        save()
+        nextCountdown = -1
+        startApplied[0] = false
+        val at = prefs.progress(n.key)?.position ?: 0L
+        cur = n.copy(startMs = at, askResume = false)
+        url = n.url
     }
 
     // Reproductor para la VISTA (botones nativos anterior/siguiente de ExoPlayer): como la app gestiona los
@@ -375,6 +401,11 @@ fun PlayerScreen(req: PlayRequest) {
         val down = ev.action == KeyEvent.ACTION_DOWN
         // Preguntando «¿Seguir viendo?»: el mando va a los botones
         if (askResume > 0) return false
+        // Menú encima del vídeo: el mando va por él; Atrás sale y el vídeo se queda de fondo
+        if (peek) {
+            if (ev.keyCode == KeyEvent.KEYCODE_BACK) { if (!down) leave(); return true }
+            return false
+        }
         // Con el panel de opciones abierto, el mando lo controla Compose (Atrás lo cierra).
         if (panelOpen) {
             if (ev.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -421,6 +452,10 @@ fun PlayerScreen(req: PlayRequest) {
                 return true
             }
             when (ev.keyCode) {
+                KeyEvent.KEYCODE_BACK -> if (dims.tv && prefs.miniMode == Mini.BACK && toMini() != null) {
+                    if (!down) { infoVisible = false; peek = true }
+                    return true
+                }
                 KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
                     if (down && channels.size > 1) index = (index - 1 + channels.size) % channels.size
                     return true
@@ -462,6 +497,10 @@ fun PlayerScreen(req: PlayRequest) {
             }
             if (!down && backConsumed[0]) {
                 backConsumed[0] = false
+                return true
+            }
+            if (dims.tv && prefs.miniMode == Mini.BACK && toMini() != null) {
+                if (!down) peek = true
                 return true
             }
             return false
@@ -571,7 +610,7 @@ fun PlayerScreen(req: PlayRequest) {
     }
 
     // Cambio de canal (zapping)
-    val lastIdxHolder = remember { intArrayOf(req.channelIndex) }
+    val lastIdxHolder = loadedIndex
     LaunchedEffect(index) {
         if (index != lastIdxHolder[0]) {
             // Pasando canales rápido solo se abre el último: los de en medio no gastan conexión del proveedor
@@ -580,7 +619,7 @@ fun PlayerScreen(req: PlayRequest) {
             prevIndex = lastIdxHolder[0]
             lastIdxHolder[0] = index
         }
-        if (cur.isLive && channel != null && src != null) {
+        if (cur.isLive && channel != null && src != null && fresh[0]) {
             val u = src.streamUrl(channel)
             if (u.isNotEmpty() && u != url) {
                 triedAlt = false
@@ -642,6 +681,15 @@ fun PlayerScreen(req: PlayRequest) {
     }
 
     LaunchedEffect(url) {
+        // Viene de estar en pequeño: ya está en marcha, no se vuelve a cargar
+        if (!fresh[0]) {
+            fresh[0] = true
+            cues = exo.currentCues.cues
+            tracksTick++
+            if (adopted != null && adopted.req !== req && !req.isLive && req.startMs == 0L) exo.seekTo(0L)
+            exo.playWhenReady = true
+            return@LaunchedEffect
+        }
         tap[0] = -1L; tap[1] = 0L
         intro[2] = 0L
         error = null
@@ -941,7 +989,10 @@ fun PlayerScreen(req: PlayRequest) {
             save()
             MainActivity.keyHandler = null
             exo.removeListener(listener)
-            exo.release()
+            viewRef[0]?.player = null
+            // En la tele, al salir, el vídeo puede seguir en pequeño
+            val go = if (nav.top !is Screen.Player && nav.top != Screen.Setup && life.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) toMini() else null
+            if (go != null) Mini.start(exo, go) else exo.release()
         }
     }
 
@@ -1266,6 +1317,13 @@ fun PlayerScreen(req: PlayRequest) {
                 }
             }
         }
+
+        if (peek) PeekOverlay(cur, channels, index, ::numberOf,
+            onChannel = { index = it; peek = false },
+            onEpisode = { playEpisode(it); peek = false },
+            onTab = { t -> TvTabs.tab.value = t; TvTabs.shown.value = t; TvTabs.toTop.intValue++; mem.restore = false; while (nav.stack.size > 1) nav.pop() },
+            onResume = { peek = false })
+        LaunchedEffect(peek) { if (!peek && dims.tv && askResume == 0L) viewRef[0]?.requestFocus() }
 
         // ¿Seguir viendo? (continuar donde lo dejaste o empezar de cero)
         if (askResume > 0) {

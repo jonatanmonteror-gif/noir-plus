@@ -153,7 +153,7 @@ fun App() {
             // Permiso por aparato (se comprueba al abrir y al volver a la app)
             val gate = com.noirplus.tv.data.DeviceGate.state.value
             LaunchedEffect(Repo.resumeCount.intValue) { com.noirplus.tv.data.DeviceGate.check() }
-            if (gate != com.noirplus.tv.data.DeviceGate.State.ALLOWED) { GateScreen(gate); return@CompositionLocalProvider }
+            if (gate != com.noirplus.tv.data.DeviceGate.State.ALLOWED) { LaunchedEffect(Unit) { Mini.close() }; GateScreen(gate); return@CompositionLocalProvider }
             BackHandler(enabled = nav.stack.size > 1) {
                 mem.restore = true
                 nav.pop()
@@ -190,6 +190,8 @@ fun App() {
                     if (withBar) PhoneBottomBar()
                 }
             }
+            // Tele: lo que sigues viendo, en pequeño
+            if (dims.tv) { MiniLayer(); TvOverlay.content.value?.invoke() }
             }
             LaunchedEffect(top) {
                 delay(1500)
@@ -236,7 +238,7 @@ fun App() {
             Repo.listNotice.value?.let { msg ->
                 LaunchedEffect(msg) { if (!msg.endsWith("…")) { delay(6000); Repo.listNotice.value = null } }
                 if (dims.tv && top !is Screen.Player && top != Screen.Welcome && top != Screen.Setup)
-                    Box(Modifier.fillMaxSize().padding(end = 28.dp, bottom = 22.dp), contentAlignment = Alignment.BottomEnd) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp), contentAlignment = if (Mini.active) Alignment.TopEnd else Alignment.BottomEnd) {
                         Text(msg, color = Color.White, fontSize = 13.sp,
                             modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xE61E1E22)).padding(horizontal = 16.dp, vertical = 9.dp))
                     }

@@ -211,6 +211,10 @@ fun CineScreen(
     val level = animLevel()
     val ctx = LocalContext.current
     val canTall = actions != null
+    // Lo que sigues viendo: en la portada de Inicio o de fondo de todo
+    val place = Mini.place(LocalNav.current)
+    val mini = Mini.session.value.takeIf { canTall && place == Mini.HERO }
+    val behind = place == Mini.BACK
     var tall by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(canTall) }
     val shown = chosen ?: featured.current
 
@@ -260,10 +264,13 @@ fun CineScreen(
         val btnFr = remember { FocusRequester() }
         val fm = LocalFocusManager.current
         Box(Modifier.fillMaxSize().bleedStart(rail)) {
-            CinePhoto(photo, zoom = tall, modifier = Modifier.fillMaxSize())
-            CineShade(Modifier.fillMaxSize())
+            if (mini != null) MiniHeroVideo(mini)
+            else if (!behind) {
+                CinePhoto(photo, zoom = tall, modifier = Modifier.fillMaxSize())
+                CineShade(Modifier.fillMaxSize())
+            }
             // Con la portada recogida, la imagen se queda arriba y se funde antes con el negro
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - t }
+            if (!behind) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - t }
                 .background(Brush.verticalGradient(0.06f to Color.Transparent, 0.38f to Col.Bg)))
         }
 
@@ -275,7 +282,8 @@ fun CineScreen(
             // Abierta: logo grande, datos y sinopsis encima de los botones
             Box(Modifier.graphicsLayer { alpha = (t * 2f - 1f).coerceIn(0f, 1f); translationY = (1f - t) * -40.dp.toPx() }
                 .padding(start = d.edge).width(560.dp).height(btnY - 14.dp), contentAlignment = Alignment.BottomStart) {
-                if (tall || t > 0f) CineInfo(item, details, art, emptyTitle, big = true, level = level)
+                if (mini != null) MiniHeroText(mini)
+                else if (tall || t > 0f) CineInfo(item, details, art, emptyTitle, big = true, level = level)
             }
             Box(Modifier.padding(start = d.edge, top = btnY).graphicsLayer {
                 alpha = (t * 2f - 1f).coerceIn(0f, 1f)
@@ -288,8 +296,8 @@ fun CineScreen(
                     runCatching { btnFr.requestFocus() }
                     fm.moveFocus(FocusDirection.Down)
                 }
-                .focusRequester(btnFr).focusGroup()) { acting?.let { actions?.invoke(it) } }
-            if (chosen == null && featured.items.size > 1) Row(
+                .focusRequester(btnFr).focusGroup()) { if (mini != null) MiniHeroActions() else acting?.let { actions?.invoke(it) } }
+            if (mini == null && chosen == null && featured.items.size > 1) Row(
                 Modifier.align(Alignment.TopEnd).padding(top = btnY + 12.dp, end = d.edge).graphicsLayer { alpha = (t * 2f - 1f).coerceIn(0f, 1f) },
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -318,7 +326,7 @@ fun CineScreen(
             }
             // Los nombres de la fila anterior se desvanecen bajo la cabecera, en vez de quedar cortados
             val scrolled by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || (canTall && state.firstVisibleItemScrollOffset > 0) } }
-            if (scrolled && !tall) Box(Modifier.fillMaxWidth().height(26.dp).background(Brush.verticalGradient(0f to Col.Bg, 0.5f to Col.Bg.copy(alpha = 0.85f), 1f to Color.Transparent)))
+            if (scrolled && !tall && !behind) Box(Modifier.fillMaxWidth().height(26.dp).background(Brush.verticalGradient(0f to Col.Bg, 0.5f to Col.Bg.copy(alpha = 0.85f), 1f to Color.Transparent)))
         }
     }
 }
