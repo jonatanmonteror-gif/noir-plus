@@ -405,6 +405,13 @@ fun PlayerScreen(req: PlayRequest) {
         showIntro = false
     }
 
+    /** «En esta serie no»: la intro cambia de sitio y el botón molesta. */
+    fun noIntro() {
+        prefs.setIntroOff(cur.parent ?: return, true)
+        showIntro = false
+        audioNote = "«Saltar intro» ya no saldrá en esta serie." + if (dims.tv) " Para recuperarlo: opciones › Más › Saltar intro." else ""
+    }
+
     fun handleKey(ev: KeyEvent): Boolean {
         val down = ev.action == KeyEvent.ACTION_DOWN
         // Parado por el apagado automático: OK sigue, Atrás sale
@@ -454,6 +461,8 @@ fun PlayerScreen(req: PlayRequest) {
             }
             return false
         }
+        // «Saltar intro» en pantalla: Atrás lo quita en esta serie (y el vídeo sigue)
+        if (showIntro && !controlsVisible && ev.keyCode == KeyEvent.KEYCODE_BACK) { if (!down) noIntro(); return true }
         if (ev.keyCode == KeyEvent.KEYCODE_MENU || ev.keyCode == KeyEvent.KEYCODE_CAPTIONS || ev.keyCode == KeyEvent.KEYCODE_SETTINGS ||
             ev.keyCode == KeyEvent.KEYCODE_INFO
         ) {
@@ -668,24 +677,27 @@ fun PlayerScreen(req: PlayRequest) {
     }
     LaunchedEffect(noChannel) { if (noChannel != null) { delay(1800); noChannel = null } }
 
-    // Se aprende la intro de cada serie: si al principio de un capítulo saltas un trozo de 25 a 150 s, la próxima vez se ofrece
+    // Se aprende la intro de cada serie: si en dos capítulos saltas al principio el mismo trozo (de 25 a 150 s), después se ofrece
     LaunchedEffect(introTick) {
         if (introTick == 0) return@LaunchedEffect
         delay(8000)
         val a = intro[0]; val b = intro[1]
         intro[2] = 0L
         val par = cur.parent
-        if (par != null && a in 3_000L..300_000L && b - a in 25_000L..150_000L) prefs.setIntro(par, a, b)
+        if (par != null && a in 3_000L..300_000L && b - a in 25_000L..150_000L) prefs.learnIntro(par, cur.key, a, b)
     }
     LaunchedEffect(cur.key) {
         showIntro = false
         val par = cur.parent
         if (cur.isLive || par == null) return@LaunchedEffect
+        var left = 12_000 // se ofrece 12 segundos y se quita solo, para que OK vuelva a ser la pausa
         while (true) {
             delay(700)
-            val r = prefs.introOf(par)
+            val r = if (!prefs.introButton || prefs.introOff(par)) null else prefs.introOf(par)
             val p = exo.currentPosition
-            showIntro = r != null && nextCountdown < 0 && p >= r.first - 5_000 && p < r.second - 8_000
+            val inside = r != null && nextCountdown < 0 && p >= r.first - 5_000 && p < r.second - 8_000
+            if (!inside) left = 12_000 else if (showIntro && exo.isPlaying && !controlsVisible) left -= 700
+            showIntro = inside && left > 0
         }
     }
 
@@ -1262,13 +1274,18 @@ fun PlayerScreen(req: PlayRequest) {
 
         // Saltar intro
         if (showIntro && !controlsVisible) {
-            Row(
-                Modifier.align(Alignment.BottomEnd).padding(horizontal = edge, vertical = 48.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Color.White).clickable { skipIntro() }.padding(horizontal = 20.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Saltar intro", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                if (dims.tv) Text("   OK", color = Color.Black.copy(alpha = 0.55f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.align(Alignment.BottomEnd).padding(horizontal = edge, vertical = 40.dp), horizontalAlignment = Alignment.End) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White).clickable { skipIntro() }.padding(horizontal = 20.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Saltar intro", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    if (dims.tv) Text("   OK", color = Color.Black.copy(alpha = 0.55f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(if (dims.tv) "Atrás: no en esta serie" else "No en esta serie",
+                    Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.55f))
+                        .then(if (dims.tv) Modifier else Modifier.clickable { noIntro() }).padding(horizontal = 12.dp, vertical = if (dims.tv) 5.dp else 9.dp),
+                    color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
         }
 
@@ -1593,6 +1610,13 @@ fun PlayerScreen(req: PlayRequest) {
                         2 -> "Diálogos claros, y los golpes y la música mucho más bajos."
                         else -> null
                     } ?.let { if (ownSound) it else "$it Si este vídeo suena en Dolby, sal y vuelve a entrar." }))
+                cur.parent?.takeIf { !cur.isLive && cur.episodeIndex >= 0 && prefs.introButton }?.let { par ->
+                    val off = prefs.introOff(par)
+                    add(OptItem("intro", "Saltar intro", com.noirplus.tv.R.drawable.ic_skip, if (off) "No" else "", listOf(
+                        OptChoice("Sí, en esta serie", !off) { prefs.setIntroOff(par, false) },
+                        OptChoice("No, en esta serie", off) { prefs.setIntroOff(par, true) },
+                    ), if (!off && prefs.introOf(par) == null) "Saldrá cuando hayas saltado la misma intro en dos capítulos." else null))
+                }
                 add(OptItem("format", "Imagen", com.noirplus.tv.R.drawable.ic_aspect, if (resize == 0) "" else ResizeModes[resize].second,
                     ResizeModes.mapIndexed { i, m -> OptChoice(m.second, resize == i) { resize = i } }))
                 }
