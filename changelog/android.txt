@@ -1,4 +1,6 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Tele: al empezar un vídeo, y siempre que se ven los controles, una etiqueta dice lo que trae de verdad: 4K, HDR10, HLG, Dolby Vision, Dolby Atmos… Si la tele no admite ese HDR, avisa.
+- Tele: en Ajustes › Reproducción, «Vídeo de prueba HDR» para comprobar si la tele pasa a HDR y ajustar su imagen. Ahí mismo dice qué formatos admite.
 - Tele: en Ajustes › Reproducción eliges qué opciones van en la barra del reproductor, cuáles en «Más» y cuáles no quieres ver. La letra, un punto más pequeña.
 - Tele: la botonera del reproductor es más pequeña y va menos apretada. Sonido, imagen y los ajustes de los subtítulos están ahora en «Más», al final.
 - Las recomendaciones ya no salen de haber visto un rato de algo: pesan las películas y temporadas enteras, tus estrellas y lo que se parece a lo que te gustó. Lo que adelantas no cuenta como visto.

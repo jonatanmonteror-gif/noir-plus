@@ -119,6 +119,7 @@ class H(BaseHTTPRequestHandler):
             if n in FILES: return self.out(FILES[n], "application/gzip")
             if n == "latest.json": return self.out(J({"tag": "v2.0.1", "code": 1}))
             return self.out(b"no", "text/plain", 404)
+        if u.path.startswith("/movie/") and "hdr" in os.environ.get("GITHUB_REF_NAME", ""): return self.media(os.path.join(W, "hdr.mkv" if int(u.path.split("/")[-1].split(".")[0]) % 2 else "hdrpq.mp4"), "video/x-matroska" if int(u.path.split("/")[-1].split(".")[0]) % 2 else "video/mp4")
         # Películas con sonido DTS, que la tele simulada no admite: las pares traen además otra pista en inglés
         if u.path.startswith("/movie/") and os.path.exists(os.path.join(W, "dts1.mkv")):
             i = u.path.split("/")[-1].split(".")[0]

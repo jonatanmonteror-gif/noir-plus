@@ -291,6 +291,10 @@ fun SettingsContent() {
                 }
                 if (d.tv) ChoiceRow("Igualar la pantalla a la película", listOf("Sí", "No"), if (prefs.matchFps) 0 else 1, "mfps",
                     note = "Películas y series sin tironcitos en los movimientos de cámara. Al empezar y al salir, la pantalla puede quedarse en negro un segundo. Si te molesta, quítalo.") { prefs.matchFps = it == 0 }
+                if (d.tv) {
+                    val act = androidx.compose.ui.platform.LocalContext.current.findActivity()
+                    LinkRow("Vídeo de prueba HDR", key = "hdrtest", note = remember { VideoInfo.screenText(act) } + " Ponlo para comprobar que la tele pasa a HDR y ajustar la imagen mientras se ve.") { nav.push(Screen.Player(hdrTest())) }
+                }
                 if (d.tv) ChoiceRow("Cambiar velocidad en la tele", listOf("Sí", "No"), if (prefs.speedOnTv) 0 else 1, "sptv",
                     note = "Permite acelerar o ralentizar en la tele (en las opciones, mientras ves algo). Mientras esté activado, el Dolby no va tal cual a la barra de sonido: lo descodifica la app. Sal y vuelve a entrar en la peli tras cambiarlo.") { prefs.speedOnTv = it == 0 }
             }
