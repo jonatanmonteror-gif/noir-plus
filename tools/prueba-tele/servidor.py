@@ -127,7 +127,7 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith("/movie/"): return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
         # En el PC, la temporada 2 dura 10 minutos (para probar «Saltar intro»)
         if u.path.startswith("/series/") and os.environ.get("BASE") and u.path.split("/")[-1].split(".")[0][-2:-1] == "2": return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
-        if u.path.startswith("/series/") and "menu" in os.environ.get("GITHUB_REF_NAME", ""): return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
+        if u.path.startswith("/series/") and any(x in os.environ.get("GITHUB_REF_NAME", "") for x in ("menu", "intro")): return self.media(os.path.join(W, "largo.mp4"), "video/mp4")
         if u.path.startswith("/series/"): return self.media(os.path.join(W, "corto.mp4"), "video/mp4")
         if u.path.startswith("/live/"):
             return self.media(os.path.join(W, "live.m3u8"), "application/vnd.apple.mpegurl") if u.path.endswith("m3u8") else self.media(os.path.join(W, "seg0.ts"), "video/mp2t")

@@ -152,7 +152,7 @@ def ready(limit=240):
 CORTA = "corta" in os.environ.get("GITHUB_REF_NAME", "")
 start(); log(f"TIEMPO recien instalada: {ready()}")
 time.sleep(12)
-for n_ in range(0 if CORTA or "hdr" in os.environ.get("GITHUB_REF_NAME", "") or "barra" in os.environ.get("GITHUB_REF_NAME", "") else 2):
+for n_ in range(0 if CORTA or "intro" in os.environ.get("GITHUB_REF_NAME", "") or "hdr" in os.environ.get("GITHUB_REF_NAME", "") or "barra" in os.environ.get("GITHUB_REF_NAME", "") else 2):
     sh(f"am force-stop {PKG}"); time.sleep(4); start(); log(f"TIEMPO con listas guardadas: {ready()}"); time.sleep(6)
 sh(f"am force-stop {PKG}"); time.sleep(4)
 
@@ -210,6 +210,38 @@ if "gustos" in os.environ.get("GITHUB_REF_NAME", ""):
         key(BACK, 2)
     tx = inicio(1); shot("cinco-minutos"); check("tras 5 minutos de verdad, si", corto in tx, tx[:300])
     lg = sh(f"run-as {PKG} cat shared_prefs/noirplus.xml"); m = re.search(r'name="taste">([^<]*)<', lg); log("cuenta: " + (m.group(1)[-160:].replace("&#9;", " ").replace("&#10;", " / ").replace("\t", " ").replace("\n", " / ") if m else "nada"))
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
+
+# «Saltar intro» (ramas con «intro»): aprender en dos capítulos, que se quite solo, y quitarlo con Atrás
+if "intro" in os.environ.get("GITHUB_REF_NAME", ""):
+    todo = lambda: " / ".join(x for x in texts(tree()) if x)
+    def salta(): sh("input keyevent 22 22 22 22"); time.sleep(11)   # 40 s de una vez
+    def capitulo(n):
+        """Abre el capítulo n de la temporada 1 desde «Capítulos»."""
+        key(U, 1.5)
+        for i in range(3): key(L, .5)
+        key(U, .8)
+        for i in range(8): key(L, .3)
+        for i in range(n - 1): key(R, .4)
+        log(f"capitulo {n}: {foc()[1][:3]}"); key(OK, 4)
+    pref = lambda: sh("run-as com.noirplus.tv cat shared_prefs/noirplus.xml")
+    intros = lambda: [l.strip()[:200] for l in pref().splitlines() if "intro" in l]
+    start(); ready(); time.sleep(3); goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 6); check("suena", sounding()); time.sleep(3); salta(); log(f"tras uno: {intros()}")
+    check("un solo salto no basta", any("introTry" in l for l in intros()) and not any('"intros"' in l for l in intros()), str(intros()))
+    capitulo(2); time.sleep(5); salta(); log(f"tras dos: {intros()}"); check("dos iguales si", any('"intros"' in l for l in intros()), str(intros()))
+    capitulo(3); time.sleep(5); shot("intro-sale"); tx = todo(); check("sale el boton", "Saltar intro" in tx and "no en esta serie" in tx, tx[:300])
+    time.sleep(14); tx = todo(); shot("intro-se-va"); check("se quita solo", "Saltar intro" not in tx, tx[:300]); key(OK, 2); check("y OK vuelve a pausar", not sounding()); key(OK, 2)
+    capitulo(4); time.sleep(4); shot("intro-otra"); key(BACK, 1.5); shot("intro-quitada"); tx = todo(); check("Atras lo quita y sigue el video", "ya no saldrá" in tx and "no en esta serie" not in tx and sounding(), tx[:300])
+    capitulo(5); time.sleep(6); tx = todo(); check("ya no sale en la serie", "Saltar intro" not in tx, tx[:300])
+    key(U, 1.5)
+    for i in range(8):
+        if tiene("Más"): break
+        key(R, .4)
+    key(OK, 1.2)
+    for i in range(5):
+        if tiene("Saltar intro"): break
+        key(R, .4)
+    check("en Mas esta Saltar intro", tiene("Saltar intro"), str(foc())); key(U, .7); shot("intro-opcion"); log(str(foc())); key(L, .5); key(OK, 1); log(f"al final: {intros()}"); tx = pref(); check("se recupera", "SERIES" not in tx.split('name="introOff"')[-1][:60] if 'name="introOff"' in tx else True, tx.split('name="introOff"')[-1][:120]); key(BACK, 1); key(BACK, 1)
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
 
 # Etiqueta de HDR y vídeo de prueba (ramas con «hdr»)
