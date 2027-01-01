@@ -237,7 +237,7 @@ if "hdr" in os.environ.get("GITHUB_REF_NAME", ""):
     for n in (0, 1):
         adb("logcat", "-c"); goto("Películas"); time.sleep(2); key(D, 1.5); key(D, 1.5)
         for _ in range(n): key(R, .6)
-        key(OK, 5); key(OK, 4); shot(f"peli-{n}"); t1 = todo(); time.sleep(3); lg = traza(); log(f"peli {n} {lg} {t1[:300]}")
+        key(OK, 5); key(OK, 1); shot(f"peli-{n}-a"); t1 = todo(); shot(f"peli-{n}-b"); t1 += " / " + todo(); time.sleep(3); lg = traza(); log(f"peli {n} {lg} {t1[:300]}")
         check(f"peli {n}: dice HDR10", "HDR10" in t1, t1[:300]); check(f"peli {n}: avisa", "no admite HDR10" in t1 or "no puede con este vídeo (SD · HDR10)" in t1, t1[:300])
         time.sleep(8); key(D, 1); shot(f"peli-{n}-controles"); key(BACK, 1); fuera(); largo_atras()
     adb("logcat", "-c"); goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 4); t1 = todo(); shot("normal"); time.sleep(3); lg = traza(); log(f"normal {lg} {t1[:200]}")
