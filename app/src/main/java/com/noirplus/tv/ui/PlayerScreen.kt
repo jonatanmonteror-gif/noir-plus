@@ -1585,10 +1585,9 @@ fun PlayerScreen(req: PlayRequest) {
                     }, if (subs.isEmpty()) noTracks(exo, MC.TRACK_TYPE_TEXT) else null))
                 add(OptItem("subs", "Ajustar subtítulos", com.noirplus.tv.R.drawable.ic_subtitle_tune, "", emptyList(), "Retardo, posición, altura, tamaño, letra y fondo.", open = { panelFrom = panelLevel; panelLevel = 2 }))
                 fun x(v: Float) = String.format(java.util.Locale("es", "ES"), "%.2f", v).trimEnd('0').trimEnd(',') + "×"
-                // Las cuatro que usa Jonatan. Si con este vídeo hay otra entre 1,20× y 1,30× que va más seguida, también
-                // (los de 25 fotogramas, a 1,20×, son 30 justos; los de 24 lo son a 1,25×)
+                // A prueba (1 ene 2027): Jonatan las compara en la tele y luego se quitan las que no convenzan
                 val smooth = remember(fps) { FrameRate.smooth(FrameRate.modes(activity).map { it.hz }, fps) }
-                val speeds = (listOf(0.75f, 1f, 1.25f, 1.5f) + smooth.filter { it in 1.19f..1.31f }).distinct().sorted()
+                val speeds = listOf(0.75f, 1f, 1.15f, 1.2f, 1.25f, 1.35f, 1.5f)
                 val best = speeds.filter { it in smooth }
                 add(OptItem("speed", "Velocidad", com.noirplus.tv.R.drawable.ic_speed, if (speed == 1f) "" else x(speed),
                     speeds.map { v -> OptChoice(x(v), abs(speed - v) < 0.01f) { speed = v } },

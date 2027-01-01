@@ -1,4 +1,5 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- Tele: más velocidades para elegir: 1,15×, 1,20×, 1,25×, 1,35× y 1,50×. Debajo dice con cuál va más seguida la imagen.
 - «Saltar intro» se puede quitar: con Atrás mientras sale, en esa serie; en Ajustes › Reproducción, en todas. Dura 12 segundos como mucho y solo aparece si has saltado la misma intro en dos capítulos.
 - Tele: al empezar un vídeo, y siempre que se ven los controles, una etiqueta dice lo que trae de verdad: 4K, HDR10, HLG, Dolby Vision, Dolby Atmos… Si la tele no admite ese HDR, avisa.
 - Tele: en Ajustes › Reproducción, «Vídeo de prueba HDR» para comprobar si la tele pasa a HDR y ajustar su imagen. Ahí mismo dice qué formatos admite.

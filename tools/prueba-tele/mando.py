@@ -325,7 +325,7 @@ if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
         time.sleep(10); v = [x.split("NoirVel")[-1] for x in adb("logcat", "-d", "-s", "NoirVel").decode(errors="replace").splitlines() if "real" in x]; r = float(v[-1].split("real")[-1]) if v else 0
         check("la velocidad cambia de verdad", 1.35 < r < 1.65, str(v[-2:]))
         log(f"IMAGEN 1,5: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}")
-        key(L, .5); key(OK, 14); log(f"IMAGEN 1,25: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}"); shot("opciones-125")
+        key(L, .5); key(L, .5); key(OK, 14); log(f"IMAGEN 1,25: {adb('logcat', '-d', '-s', 'NoirImagen').decode(errors='replace').splitlines()[-1:]}"); shot("opciones-125")
         key(BACK, 1.5); f = foc(); shot("opciones-cerradas"); check("Atras las cierra y la peli sigue", sounding() and "Velocidad" not in str(texts(tree())), str(f))
         key(D, 1.2); key(OK, 2); f = foc(); shot("desde-la-ruedita"); check("la ruedita abre las opciones", any("Audio" in (x or "") for x in f[1]), str(f)); key(BACK, 1.5)
     # Con «dos» en el nombre, solo series, búsqueda y «Porque viste…»
@@ -344,7 +344,7 @@ if "menu" in os.environ.get("GITHUB_REF_NAME", ""):
     key(U, 1.5); key(L, 1.2); f = foc(); shot("capitulos"); check("boton Capitulos", has("Capítulos"), str(f)); tx = todo(); check("salen los capitulos y las temporadas", "Capitulo 1" in tx and "Temporada 2" in tx and "Viendo" in tx, tx[:500])
     key(U, .8); f = foc(); check("arriba va al que estas viendo", has("Viendo"), str(f)); key(U, .8); check("arriba otra vez, las temporadas", has("Temporada 1"), str(foc())); key(R, .5); key(OK, 1); key(D, .8); key(R, .6); f = foc(); shot("capitulos-t2"); check("capitulos de la temporada 2", has("2. Capitulo 2"), str(f))
     key(D, .6); check("abajo vuelve a Capitulos", has("Capítulos"), str(foc())); key(U, .6); check("y arriba al mismo capitulo", has("2. Capitulo 2"), str(foc())); key(OK, 6); key(U, 1.5); tx = todo(); shot("t2e2"); check("salta al T2 E2", "T2 E2" in tx and sounding(), tx[:300])
-    key(R, .5); key(R, .5); key(U, .5); key(R, .5); key(OK, 1); check("serie a 1,25", has("1,25×"), str(foc())); key(BACK, 1); key(BACK, 3); f = foc(); log(f"fuera: {f}"); largo_atras()
+    key(R, .5); key(R, .5); key(U, .5); key(R, .4); key(R, .4); key(R, .5); key(OK, 1); check("serie a 1,25", has("1,25×"), str(foc())); key(BACK, 1); key(BACK, 3); f = foc(); log(f"fuera: {f}"); largo_atras()
     for i in range(6):
         if in_menu(foc()): break
         key(BACK, 2)
