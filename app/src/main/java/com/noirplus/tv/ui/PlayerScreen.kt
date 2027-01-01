@@ -1027,7 +1027,12 @@ fun PlayerScreen(req: PlayRequest) {
                         reconnecting = true
                         scope.launch { kotlinx.coroutines.delay(3000); exo.prepare(); exo.playWhenReady = true }
                     }
-                    else -> { reconnecting = false; error = playError(e) }
+                    else -> {
+                        reconnecting = false
+                        // El aparato no puede con la imagen: se dice qué trae
+                        val v = if (dims.tv && e.errorCode in 4000..4999) VideoInfo.of(exo.currentTracks, null) else null
+                        error = if (v == null) playError(e) else "Esta tele no puede con este vídeo (${listOfNotNull(v.rest.firstOrNull(), v.hdr).joinToString(" · ")}).\n(${e.errorCodeName})"
+                    }
                 }
             }
 
