@@ -230,7 +230,7 @@ if "intro" in os.environ.get("GITHUB_REF_NAME", ""):
     check("un solo salto no basta", any("introTry" in l for l in intros()) and not any('"intros"' in l for l in intros()), str(intros()))
     capitulo(2); time.sleep(5); salta(); log(f"tras dos: {intros()}"); check("dos iguales si", any('"intros"' in l for l in intros()), str(intros()))
     capitulo(3); time.sleep(5); shot("intro-sale"); tx = todo(); check("sale el boton", "Saltar intro" in tx and "no en esta serie" in tx, tx[:300])
-    time.sleep(14); tx = todo(); shot("intro-se-va"); check("se quita solo", "Saltar intro" not in tx, tx[:300]); key(OK, 2); check("y OK vuelve a pausar", not sounding()); key(OK, 2)
+    time.sleep(14); tx = todo(); shot("intro-se-va"); check("se quita solo", "Saltar intro" not in tx, tx[:300]); key(OK, 2); check("y OK vuelve a pausar", not sounding()); key(OK, 2); shot("intro-sigue"); check("y a seguir", sounding()); key(82, 1.5); key(BACK, 6)
     capitulo(4); time.sleep(4); shot("intro-otra"); key(BACK, 1.5); shot("intro-quitada"); tx = todo(); check("Atras lo quita y sigue el video", "ya no saldrá" in tx and "no en esta serie" not in tx and sounding(), tx[:300])
     capitulo(5); time.sleep(6); tx = todo(); check("ya no sale en la serie", "Saltar intro" not in tx, tx[:300])
     key(U, 1.5)
