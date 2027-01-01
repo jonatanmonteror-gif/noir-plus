@@ -1,4 +1,5 @@
 Novedades de la próxima versión de Android (tele y móvil). Una línea por punto, empezando por «- ». Empieza con «Tele:» o «Móvil:» lo que es solo de uno.
+- «Saltar intro» se puede quitar: con Atrás mientras sale, en esa serie; en Ajustes › Reproducción, en todas. Dura 12 segundos como mucho y solo aparece si has saltado la misma intro en dos capítulos.
 - Tele: al empezar un vídeo, y siempre que se ven los controles, una etiqueta dice lo que trae de verdad: 4K, HDR10, HLG, Dolby Vision, Dolby Atmos… Si la tele no admite ese HDR, avisa.
 - Tele: en Ajustes › Reproducción, «Vídeo de prueba HDR» para comprobar si la tele pasa a HDR y ajustar su imagen. Ahí mismo dice qué formatos admite.
 - Tele: en Ajustes › Reproducción eliges qué opciones van en la barra del reproductor, cuáles en «Más» y cuáles no quieres ver. La letra, un punto más pequeña.

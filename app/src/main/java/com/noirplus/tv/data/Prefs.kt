@@ -167,7 +167,7 @@ class Prefs(ctx: Context) {
 
     /** Accesos rápidos del reproductor (botones junto a la ruedita). */
     /** Tele: dónde va cada opción del reproductor. 0 = en la barra, 1 = en «Más», 2 = no se enseña. */
-    fun barPlace(k: String): Int = sp.getInt("bar_$k", if (k == "sound" || k == "format" || k == "subs") 1 else 0)
+    fun barPlace(k: String): Int = sp.getInt("bar_$k", if (k == "sound" || k == "format" || k == "subs" || k == "intro") 1 else 0)
     fun setBarPlace(k: String, v: Int) { sp.edit().putInt("bar_$k", v.coerceIn(0, 2)).apply(); bump() }
 
     fun quick(k: String): Boolean = sp.getBoolean("quick_$k", false)
@@ -671,6 +671,35 @@ class Prefs(ctx: Context) {
         val o = JSONObject(sp.getString("intros", "{}") ?: "{}").optJSONArray(parent) ?: return null
         o.getLong(0) to o.getLong(1)
     }.getOrNull()
+
+    /** El botón «Saltar intro», en todas las series. */
+    var introButton: Boolean
+        get() = sp.getBoolean("introButton", true)
+        set(v) { sp.edit().putBoolean("introButton", v).apply(); bump() }
+
+    /** Series en las que no se ofrece (la intro cambia de sitio en cada capítulo). */
+    fun introOff(parent: String): Boolean = parent in (sp.getStringSet("introOff", null) ?: emptySet())
+    fun setIntroOff(parent: String, off: Boolean) {
+        val all = (sp.getStringSet("introOff", null) ?: emptySet()).toMutableSet()
+        if (off) all.add(parent) else all.remove(parent)
+        sp.edit().putStringSet("introOff", all).apply(); bump()
+    }
+
+    /**
+     * Has saltado un trozo al principio de un capítulo. Solo se da por intro si en otro capítulo saltaste
+     * casi lo mismo y en el mismo sitio: así no se confunde con un resumen ni con una intro que va cambiando.
+     */
+    fun learnIntro(parent: String, episode: String, from: Long, to: Long) {
+        if (introOf(parent) != null) { if (near(introOf(parent)!!, from, to)) setIntro(parent, from, to); return }
+        val all = runCatching { JSONObject(sp.getString("introTry", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val old = all.optJSONArray(parent)
+        if (old != null && old.optString(0) != episode && near(old.optLong(1) to old.optLong(2), from, to)) { setIntro(parent, from, to); all.remove(parent) }
+        else all.put(parent, JSONArray().put(episode).put(from).put(to))
+        while (all.length() > 60) all.remove(all.keys().next())
+        sp.edit().putString("introTry", all.toString()).apply()
+    }
+
+    private fun near(a: Pair<Long, Long>, from: Long, to: Long) = kotlin.math.abs(a.first - from) < 25_000 && kotlin.math.abs(a.second - to) < 25_000
 
     fun setIntro(parent: String, from: Long, to: Long) {
         val all = runCatching { JSONObject(sp.getString("intros", "{}") ?: "{}") }.getOrDefault(JSONObject())

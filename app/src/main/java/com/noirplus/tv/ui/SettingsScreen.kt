@@ -277,7 +277,7 @@ fun SettingsContent() {
                 if (d.tv) {
                     Note("La botonera que sale con la flecha arriba mientras ves algo. Elige qué va en la barra, qué se guarda en «Más» y qué no quieres ver.")
                     listOf("eps" to "Capítulos", "audio" to "Audio", "cc" to "Subtítulos", "subs" to "Ajustar subtítulos", "speed" to "Velocidad",
-                        "sleep" to "Apagar", "sound" to "Sonido", "format" to "Imagen").forEach { (k, label) ->
+                        "sleep" to "Apagar", "intro" to "Saltar intro", "sound" to "Sonido", "format" to "Imagen").forEach { (k, label) ->
                         val at = remember(prefs.changes.intValue) { prefs.barPlace(k) }
                         ChoiceRow(label, listOf("En la barra", "En «Más»", "Oculto"), at, "bar-$k") { prefs.setBarPlace(k, it) }
                     }
@@ -289,6 +289,8 @@ fun SettingsContent() {
                     QuickToggle("Velocidad", "speed")
                     QuickToggle("Formato de imagen", "format")
                 }
+                ChoiceRow("Botón «Saltar intro»", listOf("Sí", "No"), if (prefs.introButton) 0 else 1, "introb",
+                    note = "Sale unos segundos en las series en las que ya has saltado la misma intro en dos capítulos. Con «No», no sale en ninguna.") { prefs.introButton = it == 0 }
                 if (d.tv) ChoiceRow("Igualar la pantalla a la película", listOf("Sí", "No"), if (prefs.matchFps) 0 else 1, "mfps",
                     note = "Películas y series sin tironcitos en los movimientos de cámara. Al empezar y al salir, la pantalla puede quedarse en negro un segundo. Si te molesta, quítalo.") { prefs.matchFps = it == 0 }
                 if (d.tv) {
