@@ -59,6 +59,9 @@ object FrameRate {
         return d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.map { Mode(it.modeId, it.refreshRate) }
     }
 
+    /** El reproductor solo deja un oyente de fotogramas a la vez. */
+    val listening = kotlinx.coroutines.sync.Mutex()
+
     /** Fotogramas por segundo del vídeo: los que dice el archivo o, si no los dice, medidos en los primeros segundos. */
     suspend fun detect(exo: ExoPlayer): Float? {
         var tries = 0
@@ -73,11 +76,13 @@ object FrameRate {
                 last = ptsUs
             }
         }
+        listening.lock()
         exo.setVideoFrameMetadataListener(listener)
         try {
             while (synchronized(lock) { n } < 60) delay(200)
         } finally {
             exo.clearVideoFrameMetadataListener(listener)
+            listening.unlock()
         }
         return synchronized(lock) { snap(1_000_000f * n / sum) }
     }

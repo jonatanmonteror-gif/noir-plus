@@ -152,7 +152,7 @@ def ready(limit=240):
 CORTA = "corta" in os.environ.get("GITHUB_REF_NAME", "")
 start(); log(f"TIEMPO recien instalada: {ready()}")
 time.sleep(12)
-for n_ in range(0 if CORTA or "barra" in os.environ.get("GITHUB_REF_NAME", "") else 2):
+for n_ in range(0 if CORTA or "hdr" in os.environ.get("GITHUB_REF_NAME", "") or "barra" in os.environ.get("GITHUB_REF_NAME", "") else 2):
     sh(f"am force-stop {PKG}"); time.sleep(4); start(); log(f"TIEMPO con listas guardadas: {ready()}"); time.sleep(6)
 sh(f"am force-stop {PKG}"); time.sleep(4)
 
@@ -210,6 +210,31 @@ if "gustos" in os.environ.get("GITHUB_REF_NAME", ""):
         key(BACK, 2)
     tx = inicio(1); shot("cinco-minutos"); check("tras 5 minutos de verdad, si", corto in tx, tx[:300])
     lg = sh(f"run-as {PKG} cat shared_prefs/noirplus.xml"); m = re.search(r'name="taste">([^<]*)<', lg); log("cuenta: " + (m.group(1)[-160:].replace("&#9;", " ").replace("&#10;", " / ").replace("\t", " ").replace("\n", " / ") if m else "nada"))
+    crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
+
+# Etiqueta de HDR y vídeo de prueba (ramas con «hdr»)
+if "hdr" in os.environ.get("GITHUB_REF_NAME", ""):
+    todo = lambda: " / ".join(x for x in texts(tree()) if x)
+    def fuera():
+        for i in range(6):
+            if in_menu(foc()): break
+            key(BACK, 2)
+    def traza(): return [l.split("NoirHdr")[-1][:260] for l in adb("logcat", "-d", "-s", "NoirHdr").decode(errors="replace").splitlines() if "NoirHdr" in l]
+    start(); ready(); time.sleep(3); goto("Ajustes")
+    for i in range(10):
+        if foc()[1][:1] == ["Reproducción"]: break
+        key(D, .5)
+    key(OK, 2.5)
+    for i in range(24):
+        if tiene("Vídeo de prueba HDR"): break
+        key(D, .6)
+    check("fila del vídeo de prueba", tiene("Vídeo de prueba HDR"), str(foc())); shot("hdr-ajustes"); adb("logcat", "-c")
+    key(OK, 3); shot("hdr-1"); t1 = todo(); time.sleep(2); shot("hdr-2"); lg = traza(); log(f"traza {lg} pantalla {t1[:300]}")
+    check("detecta HDR10", any("HDR10" in l for l in lg) or "HDR10" in t1, t1[:300]); check("avisa si la pantalla no puede", "no admite HDR10" in t1 or "no admite HDR10" in todo() or any("pantalla [HDR10" in l for l in lg), t1[:300])
+    time.sleep(14); key(D, 1); shot("hdr-controles"); log("controles " + todo()[:300]); key(BACK, 1); key(BACK, 3); tx = todo(); shot("hdr-vuelta"); check("vuelve a Ajustes", "Reproducción" in tx, tx[:200]); fuera(); goto("Inicio"); time.sleep(3)
+    tx = todo(); check("no sale en Continuar viendo", "prueba HDR" not in tx, tx[:300])
+    adb("logcat", "-c"); goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 4); t1 = todo(); shot("normal"); time.sleep(3); lg = traza(); log(f"normal {lg} {t1[:200]}")
+    check("vídeo normal sin HDR", bool(lg) and all("normal" in l for l in lg), str(lg)); time.sleep(8); key(D, 1); shot("normal-controles")
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
 
 # Qué va en la barra (ramas con «barra»): se cambia en Ajustes y se mira en el reproductor

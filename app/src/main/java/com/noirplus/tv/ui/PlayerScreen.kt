@@ -275,7 +275,7 @@ fun PlayerScreen(req: PlayRequest) {
 
     /** Lo que se está viendo, tal cual, para seguir con ello fuera del reproductor (o null si no toca). */
     fun toMini(): PlayRequest? {
-        if (!dims.tv || prefs.miniMode == Mini.OFF || error != null || askResume > 0 || !exo.playWhenReady) return null
+        if (!dims.tv || cur.isTest || prefs.miniMode == Mini.OFF || error != null || askResume > 0 || !exo.playWhenReady) return null
         if (exo.playbackState != Player.STATE_READY && exo.playbackState != Player.STATE_BUFFERING) return null
         val c = cur
         if (!c.isLive) {
@@ -739,6 +739,7 @@ fun PlayerScreen(req: PlayRequest) {
             exo.trackSelectionParameters = b.build()
         }
         exo.setMediaItem(MediaItem.fromUri(url))
+        exo.repeatMode = if (cur.isTest) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         com.noirplus.tv.data.DeviceGate.Qos.begin()
         exo.prepare()
         var ask = false
@@ -782,6 +783,28 @@ fun PlayerScreen(req: PlayRequest) {
         if (fps == 0f) fps = FrameRate.detect(exo) ?: return@LaunchedEffect
         else delay(900) // por si se pulsa varias veces seguidas
         FrameRate.match(activity, exo, fps, speed)
+    }
+
+    // Tele: qué trae el vídeo (4K, HDR, Dolby…). Sale unos segundos al empezar y, después, con los controles
+    var seenHdr by remember(url) { mutableStateOf<String?>(null) }
+    var showInfo by remember { mutableStateOf(false) }
+    val info = remember(tracksTick, seenHdr, url) { if (dims.tv) VideoInfo.of(exo.currentTracks, seenHdr)?.takeIf { !cur.isLive || it.hdr != null } else null }
+    LaunchedEffect(url, info?.hdr, info == null, askResume > 0) {
+        val i = info ?: return@LaunchedEffect
+        if (askResume > 0) return@LaunchedEffect
+        while (!exo.isPlaying) delay(200)
+        android.util.Log.d("NoirHdr", "${i.hdr ?: "normal"} ${i.rest} pantalla ${VideoInfo.screen(activity)} formato ${exo.videoFormat?.codecs} ${exo.videoFormat?.colorInfo}")
+        if (audioNote == null) VideoInfo.warning(i, VideoInfo.screen(activity))?.let { audioNote = it }
+        showInfo = true
+        try { delay(7000) } finally { showInfo = false }
+    }
+    LaunchedEffect(url) {
+        if (!dims.tv || cur.isLive) return@LaunchedEffect
+        while (exo.videoFormat == null || !exo.isPlaying) delay(300)
+        val f = exo.videoFormat ?: return@LaunchedEffect
+        // Solo si el archivo no dice nada y podría ser HDR
+        if (f.sampleMimeType !in listOf("video/hevc", "video/av01", "video/x-vnd.on2.vp9") || (f.colorInfo?.colorTransfer ?: -1) != -1) return@LaunchedEffect
+        seenHdr = VideoInfo.look(exo)
     }
 
     LaunchedEffect(audioNote) { if (audioNote != null) { delay(9000); audioNote = null } }
@@ -881,7 +904,7 @@ fun PlayerScreen(req: PlayRequest) {
     }
 
     // Lo que se ve de verdad, segundo a segundo (lo que se adelanta no cuenta): para «Continuar viendo» y las recomendaciones
-    LaunchedEffect(Unit) { while (true) { delay(1000); if (!cur.isLive && exo.isPlaying) com.noirplus.tv.data.Seen.tick(cur, exo.currentPosition, exo.duration) } }
+    LaunchedEffect(Unit) { while (true) { delay(1000); if (!cur.isLive && !cur.isTest && exo.isPlaying) com.noirplus.tv.data.Seen.tick(cur, exo.currentPosition, exo.duration) } }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -1258,6 +1281,7 @@ fun PlayerScreen(req: PlayRequest) {
                     color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
+                info?.let { VideoBadges(it, Modifier.padding(start = 16.dp, end = if (speed != 1f) 10.dp else 0.dp)) }
                 // Si no va a velocidad normal, se dice: puede que la pusieras otro día
                 if (speed != 1f && !cur.isLive) Text(String.format(java.util.Locale("es", "ES"), "%.2f", speed).trimEnd('0').trimEnd(',') + "×",
                     Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1270,6 +1294,8 @@ fun PlayerScreen(req: PlayRequest) {
                 }
             }
         }
+
+        else if (showInfo && !panelOpen && error == null) info?.let { VideoBadges(it, Modifier.align(Alignment.TopEnd).padding(horizontal = edge, vertical = 22.dp)) }
 
         // Banda de información del canal en directo
         if (cur.isLive && infoVisible) {

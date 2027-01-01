@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 
 /** Guarda por dónde vas (o que ya lo has terminado). Lo usan el reproductor y el vídeo en pequeño. */
 internal fun saveProgressOf(c: PlayRequest, url: String, p: Long, d: Long) {
-    if (c.isLive || d <= 0) return
+    if (c.isLive || c.isTest || d <= 0) return
     com.noirplus.tv.data.Seen.flush()
     val prefs = Repo.prefs
     // Visto al 95% o más = terminado: entra en "Recomendados para ti" y sale de "Continuar viendo"
