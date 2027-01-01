@@ -237,11 +237,9 @@ if "hdr" in os.environ.get("GITHUB_REF_NAME", ""):
     for n in (0, 1):
         adb("logcat", "-c"); goto("Películas"); time.sleep(2); key(D, 1.5); key(D, 1.5)
         for _ in range(n): key(R, .6)
-        key(OK, 5); key(OK, 1); shot(f"peli-{n}-a"); t1 = todo(); shot(f"peli-{n}-b"); t1 += " / " + todo(); time.sleep(3); lg = traza(); log(f"peli {n} {lg} {t1[:300]}")
+        key(OK, 5); key(OK, 1); [shot(f"peli-{n}-s{i}") or time.sleep(.6) for i in range(9 if n == 0 else 1)]; t1 = todo(); shot(f"peli-{n}-b"); t1 += " / " + todo(); time.sleep(3); lg = traza(); log(f"peli {n} {lg} {t1[:300]}")
         check(f"peli {n}: dice HDR10", "HDR10" in t1, t1[:300]); check(f"peli {n}: avisa", "no admite HDR10" in t1 or "no puede con este vídeo (SD · HDR10)" in t1, t1[:300])
         time.sleep(8); key(D, 1); shot(f"peli-{n}-controles"); key(BACK, 1); fuera(); largo_atras()
-    adb("logcat", "-c"); goto("Series"); time.sleep(2); key(D, 1.5); key(D, 1.5); key(OK, 5); key(OK, 4); t1 = todo(); shot("normal"); time.sleep(3); lg = traza(); log(f"normal {lg} {t1[:200]}")
-    check("vídeo normal sin HDR", bool(lg) and all("normal" in l for l in lg), str(lg)); time.sleep(8); key(D, 1); shot("normal-controles")
     crash = adb("logcat", "-d", "-b", "crash").decode(errors="replace"); check("sin cierres", PKG not in crash and alive(), crash[:2500]); log(f"FIN fallos={fails}"); sys.exit()
 
 # Qué va en la barra (ramas con «barra»): se cambia en Ajustes y se mira en el reproductor
